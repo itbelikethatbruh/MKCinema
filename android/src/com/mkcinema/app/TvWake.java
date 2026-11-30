@@ -13,7 +13,7 @@ import android.provider.Settings;
 
 import org.json.JSONObject;
 
-/** 1.17.21: "Open my Live TV channel when the TV wakes up" (opt-in, set in Settings › Home › Ambient Mode).
+/** 1.18.1: "Open my Live TV channel when the TV wakes up" (opt-in, set in Settings › Home › Ambient Mode).
     The page chooses the channel and turns this on with MKAndroid.wakeSet; the app keeps only on/off and the channel's
     name here (the channel itself stays in the page). When the screen comes back on after at least a minute off, MKCinema
     comes to the front and the page tunes the channel (window.MkFeeds.Wake.play). Android 10+ lets an app in the

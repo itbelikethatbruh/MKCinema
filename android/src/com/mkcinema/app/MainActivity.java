@@ -151,7 +151,7 @@ public class MainActivity extends Activity {
         PrivateDns.boot(getApplicationContext()); // 1.17.20: Private DNS, before the page's first request
         buildWeb();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        if (tv) TvWake.listen(this); // 1.17.21: Live TV channel when the TV wakes (only when the person turned it on)
+        if (tv) TvWake.listen(this); // 1.18.1: Live TV channel when the TV wakes (only when the person turned it on)
 
         if (b != null) web.restoreState(b);
         else if (debugTest() != null) { web.loadUrl("about:blank"); UnderPlayer.selfTest(this, debugTest()); } // emulator test only
@@ -830,7 +830,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String dnsGet(String k) { return ok(k) ? PrivateDns.state(getApplicationContext()) : "{}"; }
         @JavascriptInterface public String dnsSet(String k, String json) { return ok(k) && json != null && json.length() < 1000 ? PrivateDns.set(getApplicationContext(), json) : "error: not allowed here"; }
         @JavascriptInterface public String dnsTest(String k, String json) { return ok(k) && (json == null || json.length() < 1000) ? PrivateDns.test(getApplicationContext(), json) : "{}"; }
-        /** 1.17.21: Live TV channel when the TV wakes (TVs only): {on, name} in, state out */
+        /** 1.18.1: Live TV channel when the TV wakes (TVs only): {on, name} in, state out */
         @JavascriptInterface public String wakeGet(String k) { return ok(k) && tv ? TvWake.state(getApplicationContext(), tv) : "{}"; }
         @JavascriptInterface public String wakeSet(String k, String json) { return ok(k) && tv && json != null && json.length() < 1000 ? TvWake.set(getApplicationContext(), json, tv) : "{}"; }
         @JavascriptInterface public boolean wakePerm(String k) { return ok(k) && tv && TvWake.askPermission(MainActivity.this); }
@@ -1345,7 +1345,7 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().flush();
     }
     @Override protected void onResume() { super.onResume(); resumed = true; later.removeCallbacks(autoInstall); if (UpdateResult.ask) { UpdateResult.ask = false; js("window.MkAutoUpd&&MkAutoUpd.ask()"); } web.onResume(); if (webDead) reloadWeb(); if (tv && TvWake.take()) wakeTune(); if (wasPip && !(Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode())) wasPip = false; }
-    /** 1.17.21: the page tunes the person's wake channel (it closes Ambient Mode first and skips kids' seats) */
+    /** 1.18.1: the page tunes the person's wake channel (it closes Ambient Mode first and skips kids' seats) */
     void wakeTune() { callPage("MkFeeds", "MkFeeds.Wake.play('the TV waking up')", null); }
     @Override protected void onDestroy() { if (liveAct == this) liveAct = null; if (isFinishing()) new Thread(() -> { P2P.stop(getApplicationContext()); Lan.stop(); }).start(); if (recognizer != null) recognizer.destroy(); if (under != null) under.release(); if (web != null) { ((ViewGroup) web.getParent()).removeView(web); web.destroy(); } super.onDestroy(); }
 }
