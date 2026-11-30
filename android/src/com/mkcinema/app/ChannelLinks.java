@@ -78,7 +78,7 @@ final class ChannelLinks {
             super.onCreate(b);
             final List<JSONObject> l = list(this);
             if (l.isEmpty()) {
-                Toast.makeText(this, "First give a channel a button in MKCinema: Settings › Home › Ambient Mode › Live TV buttons.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "First give a channel a button in MKCinema: Settings › Music and Live TV › Live TV buttons.", Toast.LENGTH_LONG).show();
                 setResult(RESULT_CANCELED); finish(); return;
             }
             String[] names = new String[l.size()];

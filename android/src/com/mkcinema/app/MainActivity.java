@@ -668,7 +668,7 @@ public class MainActivity extends Activity {
                 case KeyEvent.KEYCODE_MEDIA_REWIND: k = "j"; break;
                 case KeyEvent.KEYCODE_MEDIA_NEXT: k = "n"; break;
                 case KeyEvent.KEYCODE_MENU: k = "o"; break;
-                // 1.18.1: the colour buttons open the Live TV channel the person gave them (Settings › Shortcuts)
+                // 1.18.1: the colour buttons open the Live TV channel the person gave them (Settings › Music and Live TV)
                 case KeyEvent.KEYCODE_PROG_RED: case KeyEvent.KEYCODE_PROG_GREEN: case KeyEvent.KEYCODE_PROG_YELLOW: case KeyEvent.KEYCODE_PROG_BLUE: {
                     String c = e.getKeyCode() == KeyEvent.KEYCODE_PROG_RED ? "red" : e.getKeyCode() == KeyEvent.KEYCODE_PROG_GREEN ? "green" : e.getKeyCode() == KeyEvent.KEYCODE_PROG_YELLOW ? "yellow" : "blue";
                     web.evaluateJavascript("window.MkFeeds&&MkFeeds.Keys.press('" + c + "')", null); return true;
