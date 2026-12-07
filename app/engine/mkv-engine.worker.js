@@ -726,7 +726,8 @@ async function runMp4(t, gen) {
 
 /* ---------------- MPEG-TS reader ----------------
    Broadcast recordings and Blu-ray .m2ts files: packets are grouped into PES units per stream; H.264/HEVC is turned
-   from start-code form into length-prefixed samples, AAC loses its ADTS headers, AC-3/E-AC-3 is split into frames.
+   from start-code form into length-prefixed samples, AAC loses its ADTS headers, AC-3/E-AC-3 is split into frames,
+   Blu-ray TrueHD loses the AC-3 frames carried alongside it, and Blu-ray picture subtitles (PGS) go to the page.
    TS files carry no index, so seeking guesses by byte position and narrows it down by reading timestamps. */
 const Ts = { on: false, pk: 188, off: 0, vpid: 0, apids: [], t0: null, streams: {} };
 const AC3_441 = [69, 70, 87, 88, 104, 105, 121, 122, 139, 140, 174, 175, 208, 209, 243, 244, 278, 279, 348, 349, 417, 418, 487, 488, 557, 558, 696, 697, 835, 836, 975, 976, 1114, 1115, 1253, 1254, 1393, 1394];
@@ -796,6 +797,8 @@ function tsKind(st) {
   if (t === 0x81 || (t === 0x06 && (d.includes(0x6A) || st.reg === 'AC-3'))) return ['a', 'ac3'];
   if (t === 0x87 || t === 0x84 || (t === 0x06 && (d.includes(0x7A) || st.reg === 'EAC3'))) return ['a', 'eac3'];
   if (t === 0x82 || t === 0x85 || t === 0x86 || (t === 0x06 && (d.includes(0x7B) || /^DTS/.test(st.reg)))) return ['a', 'dts'];
+  if (t === 0x83) return ['a', 'truehd']; // Blu-ray TrueHD (with its AC-3 frames in the same stream)
+  if (t === 0x90) return ['s', 'pgs']; // Blu-ray picture subtitles
   return ['', ''];
 }
 /* start-code NAL units */
@@ -858,6 +861,25 @@ function adtsFrames(u) {
   }
   return out;
 }
+/* Blu-ray TrueHD: the stream mixes TrueHD access units with AC-3 frames; the decoder gets the TrueHD units only */
+function truehdUnits(u) {
+  const out = []; let p = 0;
+  while (p + 4 <= u.length) {
+    if (u[p] === 0x0B && u[p + 1] === 0x77) { const f = ac3Frames(u.subarray(p, p + 4096))[0]; if (!f) break; p += f.length; continue; }
+    const len = (((u[p] & 15) << 8) | u[p + 1]) * 2; if (len < 4 || p + len > u.length) break;
+    out.push(u.subarray(p, p + len)); p += len;
+  }
+  return out.length === 1 ? out[0] : cat(out);
+}
+/* DTS core header: speakers (AMODE) plus the LFE channel */
+function dtsChannels(u) {
+  for (let p = 0; p + 11 <= u.length; p++) {
+    if (u[p] !== 0x7F || u[p + 1] !== 0xFE || u[p + 2] !== 0x80 || u[p + 3] !== 0x01) continue;
+    const amode = ((u[p + 7] & 15) << 2) | (u[p + 8] >> 6), lff = (u[p + 10] >> 1) & 3;
+    return ([1, 2, 2, 2, 2, 3, 3, 4, 4, 5, 6, 6, 6, 7, 8, 8][amode] || 2) + (lff ? 1 : 0);
+  }
+  return 0;
+}
 function ac3Frames(u) {
   const out = []; let p = 0;
   while (p + 6 <= u.length) {
@@ -892,6 +914,8 @@ async function probeTs(first, sync) {
         const f = ac3Frames(data)[0];
         if (f) { const bsid = f[5] >> 3; if (bsid > 10) { const acmod = (f[4] >> 1) & 7; st.ch = [2, 1, 2, 3, 3, 4, 4, 5][acmod] + (f[4] & 1); st.kind = 'eac3'; } else { const d = dac3(f); const b = d[9]; st.ch = [2, 1, 2, 3, 3, 4, 4, 5][(b >> 3) & 7] + ((b >> 2) & 1); st.kind = 'ac3'; } }
       }
+      if (st.kind === 'dts') st.ch = dtsChannels(data) || st.ch;
+      if (st.kind === 'truehd') st.ch = st.ch || 6; // the real layout is read by the decoder
     }
   }, (pid) => { const st = Ts.streams[pid]; if (!st) return false; if (!st.k) { const [k, kind] = tsKind(st); st.k = k; st.kind = kind; } return !!st.k; });
   dm.push(first.buf, sync.off); dm.flush();
@@ -904,10 +928,11 @@ async function probeTs(first, sync) {
   let seenDef = false;
   for (const s of Object.values(Ts.streams)) {
     if (s.k !== 'a' || !s.kind) continue;
-    const codec = { aac: 'A_AAC', ac3: 'A_AC3', eac3: 'A_EAC3', dts: 'A_DTS', mp2: 'A_MPEG/L2' }[s.kind];
+    const codec = { aac: 'A_AAC', ac3: 'A_AC3', eac3: 'A_EAC3', dts: 'A_DTS', truehd: 'A_TRUEHD', mp2: 'A_MPEG/L2' }[s.kind];
     File.tracks.push({ num: s.pid, type: 2, codec, priv: s.priv || null, noCopy: !!s.noCopy, lang: s.lang || '', name: '', def: !seenDef, forced: false, enabled: true, dur: 0, rate: s.rate || 48000, ch: s.ch || 2, bits: 0, strip: null, enc: false, dv: 0, delay: 0, ts: true });
     seenDef = true;
   }
+  for (const s of Object.values(Ts.streams)) if (s.k === 's') File.tracks.push({ num: s.pid, type: 17, codec: 'S_HDMV/PGS', priv: null, lang: s.lang || '', name: '', def: false, forced: false, enabled: true, enc: false, ts: true });
   // duration: the last video timestamp near the end of the file
   File.duration = 0;
   if (Net.size > first.buf.length && Ts.t0 != null) {
@@ -955,17 +980,19 @@ function tsPes(pid, pts, dts, data) {
     if (parts.length) pushVideo(cat(parts), tsSec(pts), key);
     return;
   }
+  if (St.subs.has(pid)) { const d = data.slice(); post({ op: 'sub', num: pid, pts: tsSec(pts), data: d.buffer }, [d.buffer]); return; }
   if (!St.a || pid !== St.a.num) return;
   const a = St.a, t = tsSec(pts);
   if (a.kind === 'aac') { const fr = adtsFrames(data), rate = a.rate || 48000; fr.forEach((f, i) => onAudio((a.noCopy ? f.raw : f.data).slice(), t + i * 1024 / rate)); return; } // channel layout in the stream: the decoder reads the ADTS headers itself
   if (a.kind === 'ac3' || a.kind === 'eac3') { const fr = ac3Frames(data); let tt = t; for (const f of fr) { onAudio(f.slice(), tt); tt += audioSamples(a, f) / audioRate(a); } return; }
+  if (a.kind === 'truehd') { const u = truehdUnits(data); if (u.length) onAudio(u.slice(), t); return; }
   // DTS, MPEG audio: only converted, and the decoder takes whole PES payloads
   onAudio(data.slice(), t);
 }
 async function runTs(t, gen) {
   const at = await tsSeekPos(t); if (gen !== St.gen) return;
   St.startT = at.t;
-  const dm = new TsDemux(tsPes, (pid) => (St.v && pid === St.v.num) || (St.a && pid === St.a.num));
+  const dm = new TsDemux(tsPes, (pid) => (St.v && pid === St.v.num) || (St.a && pid === St.a.num) || St.subs.has(pid));
   let buf = new Uint8Array(0), base = at.pos, retries = 0, started = false;
   const want = () => { const t = St.v ? St.lastVideoT : St.lastAudioT; return t == null || t < St.until; };
   while (gen === St.gen) {

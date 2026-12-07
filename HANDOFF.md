@@ -147,7 +147,7 @@ bug will not show locally. See Fragile Areas 3.1.
 8. **Engine worker / MSE.** SourceBuffer quota and `QuotaExceededError`, `abort()`/remove on seek, appending after
    `MediaSource` closed, worker and soft-HEVC worker termination on player close, WebGL context loss, libav.js
    instances not freed, MessagePort left open. Seek in MKV without Cues (max 8 reads) and TS seek guessing (max 10
-   reads). Not handled by design: fragmented MP4 input, AVI, TrueHD in TS, PGS in TS.
+   reads). Not handled by design: fragmented MP4 input, AVI.
 9. **WebAudio.** `createMediaElementSource` can be called once per `<video>`; a second call throws. `AudioContext`
    starts suspended until a user gesture. `Enh` is lazy (see 1).
 10. **Service worker (`app/sw.js`).** Must never cache a non-JS answer for `lz/` (the host answers missing paths with
@@ -549,6 +549,33 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Files: src/app/js/core-utilities-storage-audio-stremio.js, src/app/js/application-views-detail-player-studio.js, app/index.html
 - Verified by: patch test (patches/3.25.3-meta-fill/test/meta-fill.cjs) FAIL 4/5 on live 3.25.1, PASS 5/5 patched (minified); web-src check; minify + csp-hash; es-check 0 (1 allowed); onclick stub grep 0; smoke-web app + minified OK.
 - Not verified: the owner's exact saved id (his synced data was not read); real devices. No new strings.
+
+### 2026-12-07 19:40 · Accounts · Google-only account got a bare "Invalid login credentials" on the email form
+- Status: fixed+verified (headless, minified copy); not verified on a real iPhone
+- Symptom: someone whose account was made with Continue with Google types the Gmail address and a password into the email form; the toast only says "Sign in: Invalid login credentials" with no hint that the account signs in with Google (auth logs 12-07: one iPhone tried 5 times). Device: all.
+- Root cause: account-keys-sign-unlock-new.js A.signIn rethrew the server error as is; a Google account has no password.
+- Fix: when Google sign-in is on (Account.google) and the error is invalid credentials, the error says to use the Continue with Google button.
+- Files: src/app/js/account-keys-sign-unlock-new.js, app/index.html
+- Commit: (this commit)
+- Verified by: web-src check OK; minify + csp-hash; es-check 0 failures; onclick stubs 0; smoke-web /tmp/web desktop+phone ok; Playwright stub test on the minified copy: Google on -> new message, Google off -> old message.
+- Risk/rollback: message text only; no rollback switch needed.
+- New UI text: "Wrong email or password. If you made this account with Continue with Google, sign in with that button instead."
+
+### 2026-12-07 20:50 · Engine · DTS/TrueHD sound and PGS subtitles on Safari (iPhone, iPad, Mac)
+- Status: fixed+verified (WebKit 26.6 Playwright build + Chromium, minified copy); not verified on a real iPhone/iPad/Mac Safari
+- Checked in WebKit with generated files (H.264 + DTS 5.1 + TrueHD 5.1 + PGS; MKV, MP4, TS, M2TS): MKV DTS/TrueHD converted to AAC and PGS drawn already worked.
+- Bugs found and fixed:
+  1. Switching the sound track mid-film (DTS → TrueHD) stopped the engine in WebKit ("append failed (The object is in an invalid state)", video error 3) and fell back to Safari's own player, which can't open MKV: the film went to 0:00 and died. Cause: `E.setAudio` always called `SourceBuffer.changeType` even when the type stayed AAC. Fix: changeType only when the audio MIME really changes (`E.aMime`). 5/5 WebKit runs, Chromium unchanged.
+  2. TrueHD inside TS/M2TS (Blu-ray remuxes, stream type 0x83) was ignored: the film played with no sound. Fix: `tsKind` 0x83 → truehd; `truehdUnits` drops the AC-3 frames carried in the same stream and feeds TrueHD units to the decoder.
+  3. PGS subtitles inside TS/M2TS (stream type 0x90) were never listed. Fix: they become S_HDMV/PGS tracks and their PES payloads go to the page's PGS painter (same as MKV).
+  4. TS DTS tracks were labelled "stereo" for 5.1 (channel count read from the DTS core header now).
+  5. MP4 with DTS/TrueHD sound whose name doesn't say so played silent on Safari: Safari has no decoded-byte counter and `Rescue.silent()` only saw `audioTracks`. Fix: `Rescue.unheard()` reads the file's own track list (engine peek, cached) when the browser has no decoded-byte counter; a default DTS/TrueHD/MLP track hands the film to the engine. Rollback mkc:unheardOff=1.
+- Engine cache key 3210 → 3256 (page + worker) so the new worker loads.
+- Cost: DTS 5.1 → AAC stereo conversion measured at about 7 % of one server core (libav.js WASM in node); TrueHD is about 3x DTS (native ffmpeg ratio). Runs in the worker.
+- Files: app/engine/mkv-engine.js, app/engine/mkv-engine.worker.js, app/engine/README.md, src/app/js/player-extras-title-logo-loading.js, src/app/index.html, app/index.html
+- Verified by: web-src check; minify + csp-hash; es-check 0 (1 allowed); onclick stubs 0; smoke-web minified desktop+phone OK; WebKit harness (7 files: engine active, sound converted, PGS pixels on canvas for MKV + M2TS, in-place switch both ways); Chromium switch/M2TS runs.
+- Not verified: real Apple devices (Linux WebKit uses GStreamer, not AVFoundation, and decodes DTS itself), whether Apple Safari lists an undecodable DTS track in audioTracks (fix 5 doesn't depend on it), real Blu-ray M2TS TrueHD with Atmos (decoder plays the TrueHD core), PGS in iPhone native fullscreen (not drawn there, by design).
+- New UI text: none.
 ### 2026-12-07 09:50 · tools · journey-check fails phone "home settles" when the banner turns on its own timer
 - Status: fixed+verified (tool)
 - Symptom: Web checks / full journey runs fail now and then with `img moved 34-73 px` on phone Home (PR 546 CI); phone-only reruns pass.
