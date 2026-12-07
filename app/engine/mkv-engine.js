@@ -26,7 +26,7 @@
      after the resolver). The worker file carries the same cache key as this file, so the pair always matches. */
   const PF = (() => { const g = (k) => { try { return localStorage.getItem(k) === '1'; } catch (e) { return false; } }; const off = g('mkc:playFastOff'); return { off, head: !off && !g('mkc:pfHeadOff'), yld: !off && !g('mkc:pfYieldOff'), direct: !off && !g('mkc:pfDirectOff') }; })();
   const PF_MSG = PF.off ? null : { head: PF.head, yld: PF.yld, direct: PF.direct };
-  const WORKER_URL = 'engine/mkv-engine.worker.js?v=3210';
+  const WORKER_URL = 'engine/mkv-engine.worker.js?v=3256';
   const PS2_OFF = (() => { try { return localStorage.getItem('mkc:ps2Off') === '1' || localStorage.getItem('mkc:playStartOff') === '1'; } catch (e) { return false; } })(); // mk-3121-ps2
   const RESCUE = new Set(['ac3', 'eac3', 'dts', 'truehd', 'mlp', 'flac', 'opus', 'vorbis', 'mp3', 'mp2', 'aac', 'alac', 'pcm_s16le', 'pcm_s24le', 'pcm_s32le', 'pcm_f32le', 'pcm_s16be', 'pcm_s24be']);
   const AHEAD = TOUCH_UI ? 30 : 60, BEHIND = 15;
@@ -251,7 +251,7 @@
       try {
         if (isFinite(info.duration) && info.duration > 0) this.ms.duration = info.duration;
         if (!this.soft) this.sb.v = this.ms.addSourceBuffer(`video/mp4; codecs="${info.video.useMime || info.video.mime}"`);
-        if (a && this.aMode !== 'none') this.sb.a = this.ms.addSourceBuffer(this.aMode === 'aac' ? 'audio/mp4; codecs="mp4a.40.2"' : `audio/mp4; codecs="${a.mime}"`);
+        if (a && this.aMode !== 'none') { this.aMime = this.aMode === 'aac' ? 'audio/mp4; codecs="mp4a.40.2"' : `audio/mp4; codecs="${a.mime}"`; this.sb.a = this.ms.addSourceBuffer(this.aMime); }
       } catch (e) { this.fail(`the browser refused the stream (${e.message})`); return; }
       for (const k of ['v', 'a']) if (this.sb[k]) { this.sb[k].addEventListener('updateend', () => { this.busy[k] = false; this.drain(k); }); this.sb[k].addEventListener('error', () => this.fail('the browser could not decode the stream')); }
       const start = { op: 'start', t: startAt || 0, audio: this.sb.a ? this.aIdx : -1, mode: this.aMode, surround: surroundOut(), vmime: info.video.useMime || info.video.mime, dv: !!this.dv, gen: this.gen, until: (startAt || 0) + this.ahead() };
@@ -368,7 +368,8 @@
       this.gen++; this.aGen = this.gen; const t = video.currentTime || 0; this.reqT = t; this.reqAt = performance.now(); this.eos = false;
       this.q.v = this.q.v.filter((j) => j.init); this.q.a = [];
       this.q.a.push({ fn: (sb) => { sb.remove(0, Infinity); } });
-      this.q.a.push({ fn: (sb) => { if (sb.changeType) sb.changeType(mime); return false; } });
+      if (mime !== this.aMime) this.q.a.push({ fn: (sb) => { if (sb.changeType) sb.changeType(mime); return false; } });
+      this.aMime = mime;
       this.drain('a');
       if (this.sw) this.sw.reset(this.gen, t);
       this.w.postMessage({ op: 'audio', audio: i, mode, surround: surroundOut(), t, gen: this.gen, vmime: this.info.video.useMime || this.info.video.mime, dv: !!this.dv, until: t + AHEAD });

@@ -9774,10 +9774,23 @@ const Rescue = {
     if (video.audioTracks) return video.audioTracks.length === 0 && video.videoWidth > 0;
     return false;
   },
+  /* Safari can't say whether it decodes a file's sound (no decoded-byte count, and it lists tracks it can't play), so the
+     file's own track list is read: DTS or TrueHD as the track Safari plays means a silent film (rollback mkc:unheardOff=1) */
+  async unheard(stream) {
+    if ('webkitAudioDecodedByteCount' in video || 'mozHasAudio' in video) return false;
+    const E = window.MkEngine;
+    try { if (localStorage.getItem('mkc:unheardOff') === '1') return false; } catch (e) { /* storage blocked */ }
+    if (!E || typeof E.peek !== 'function' || !E.canPeek || !E.canPeek(stream)) return false;
+    let info = null; try { info = await E.peek(stream); } catch (e) { return false; }
+    const list = info && info.audio ? info.audio.filter((x) => !x.enc) : [];
+    const a = list.find((x) => x.def) || list[0];
+    if (!a || P.stream !== stream || video.paused) return false;
+    return a.kind === 'dts' || a.kind === 'truehd' || a.kind === 'mlp';
+  },
   watch(stream) {
     clearTimeout(this.checkT);
     if (!stream || stream._local || P.hls || P.remux || !stream.url) return;
-    const go = () => { this.checkT = setTimeout(() => { if (P.stream === stream && !video.paused && !P.remux && this.silent()) this.found(stream); }, 2600); };
+    const go = () => { this.checkT = setTimeout(async () => { if (P.stream === stream && !video.paused && !P.remux && (this.silent() || await this.unheard(stream)) && P.stream === stream && !P.remux) this.found(stream); }, 2600); };
     // playback may already be running by the time the stream is reported started
     if (!video.paused && video.readyState >= 3) go(); else video.addEventListener('playing', go, { once: true });
   },
@@ -39895,7 +39908,7 @@ const TourDeep = {
 const tdInit = () => { try { TourDeep.init(); } catch (e) { console.warn('Tour in depth:', e); } };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tdInit, { once: true }); else tdInit();
 </script>
-<script src="engine/mkv-engine.js?v=3210" defer></script>
+<script src="engine/mkv-engine.js?v=3256" defer></script>
 <script src="captions/auto-captions.js" defer></script>
 <!-- mk-steady-open:start -->
 <style>
