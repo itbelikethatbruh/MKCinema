@@ -576,3 +576,11 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: web-src check; minify + csp-hash; es-check 0 (1 allowed); onclick stubs 0; smoke-web minified desktop+phone OK; WebKit harness (7 files: engine active, sound converted, PGS pixels on canvas for MKV + M2TS, in-place switch both ways); Chromium switch/M2TS runs.
 - Not verified: real Apple devices (Linux WebKit uses GStreamer, not AVFoundation, and decodes DTS itself), whether Apple Safari lists an undecodable DTS track in audioTracks (fix 5 doesn't depend on it), real Blu-ray M2TS TrueHD with Atmos (decoder plays the TrueHD core), PGS in iPhone native fullscreen (not drawn there, by design).
 - New UI text: none.
+### 2026-12-07 09:50 · tools · journey-check fails phone "home settles" when the banner turns on its own timer
+- Status: fixed+verified (tool)
+- Symptom: Web checks / full journey runs fail now and then with `img moved 34-73 px` on phone Home (PR 546 CI); phone-only reruns pass.
+- Root cause: the Home banner turns to its next title on a timer; when that lands inside the settle watch window, the new title's art and the dots match the old marks by name and width and count as moved.
+- Fix: marks record whether they are inside #hero; the step reads the banner title before and after the watch and ignores #hero marks when it changed. Everything else on the page is still checked.
+- Files: tools/journey-check.mjs
+- Verified by: forced banner turn inside the watch window: origin/main tool FAIL `img moved 34 px; button "Show featured 2" moved 24 px`, this tool PASS; normal phone run on live 53/0.
+- Risk/rollback: a real jump inside the banner during a turn is no longer caught in that one window (banner jumps without a turn still are).
