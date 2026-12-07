@@ -30,7 +30,7 @@
   When the browser can't play HEVC itself, the automatic pick prefers a 720p-or-better copy it plays natively. Stutter
   guard: three catch-up holds in 30 s, or 8 s straight behind, marks the computer slow for 14 days (`mkc.softSlow`,
   cleared by switching the setting on again) and moves to the next non-HEVC copy.
-- **Not handled:** fragmented MP4 input, AVI. (TrueHD and PGS inside Blu-ray TS/M2TS play since 3.25.6: the AC-3 frames
+- **Not handled:** fragmented MP4 input, AVI. (TrueHD and PGS inside Blu-ray TS/M2TS play: the AC-3 frames
   carried in the TrueHD stream are dropped before decoding.)
 - **Settings:** Settings › Playback › "Play MKV and TS files in MKCinema" (`CFG.engine`, on by default).
 
