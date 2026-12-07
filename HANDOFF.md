@@ -549,3 +549,14 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Files: src/app/js/core-utilities-storage-audio-stremio.js, src/app/js/application-views-detail-player-studio.js, app/index.html
 - Verified by: patch test (patches/3.25.3-meta-fill/test/meta-fill.cjs) FAIL 4/5 on live 3.25.1, PASS 5/5 patched (minified); web-src check; minify + csp-hash; es-check 0 (1 allowed); onclick stub grep 0; smoke-web app + minified OK.
 - Not verified: the owner's exact saved id (his synced data was not read); real devices. No new strings.
+
+### 2026-12-07 19:40 · Accounts · Google-only account got a bare "Invalid login credentials" on the email form
+- Status: fixed+verified (headless, minified copy); not verified on a real iPhone
+- Symptom: someone whose account was made with Continue with Google types the Gmail address and a password into the email form; the toast only says "Sign in: Invalid login credentials" with no hint that the account signs in with Google (auth logs 12-07: one iPhone tried 5 times). Device: all.
+- Root cause: account-keys-sign-unlock-new.js A.signIn rethrew the server error as is; a Google account has no password.
+- Fix: when Google sign-in is on (Account.google) and the error is invalid credentials, the error says to use the Continue with Google button.
+- Files: src/app/js/account-keys-sign-unlock-new.js, app/index.html
+- Commit: (this commit)
+- Verified by: web-src check OK; minify + csp-hash; es-check 0 failures; onclick stubs 0; smoke-web /tmp/web desktop+phone ok; Playwright stub test on the minified copy: Google on -> new message, Google off -> old message.
+- Risk/rollback: message text only; no rollback switch needed.
+- New UI text: "Wrong email or password. If you made this account with Continue with Google, sign in with that button instead."
