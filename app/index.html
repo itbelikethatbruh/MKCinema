@@ -40928,7 +40928,12 @@ MkTidy.init();
       this.pendingPass = password; let done; this.kdfD = new Promise((res) => { done = res; });
       let r; try { r = await Kdf2.signIn(this.client, email, password); } catch (e) { done(null); this.pendingPass = ''; this.kdfD = null; throw e; }
       done(r.d);
-      if (r.error) { this.pendingPass = ''; this.kdfD = null; throw r.error; }
+      if (r.error) {
+        this.pendingPass = ''; this.kdfD = null;
+        // an account made with Continue with Google has no password: say so instead of the server's bare "Invalid login credentials"
+        if (this.google && /invalid_credentials|invalid login/i.test(`${r.error.code || ''} ${r.error.message || ''}`)) throw new Error('Wrong email or password. If you made this account with Continue with Google, sign in with that button instead.');
+        throw r.error;
+      }
       this.kdf = { mode: r.mode, d: r.d };
       setTimeout(() => { if (this.pendingPass && this.user) this.pull({ force: true, quiet: true }); }, 1500);
     });
