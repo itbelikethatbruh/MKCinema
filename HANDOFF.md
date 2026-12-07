@@ -576,3 +576,14 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: web-src check; minify + csp-hash; es-check 0 (1 allowed); onclick stubs 0; smoke-web minified desktop+phone OK; WebKit harness (7 files: engine active, sound converted, PGS pixels on canvas for MKV + M2TS, in-place switch both ways); Chromium switch/M2TS runs.
 - Not verified: real Apple devices (Linux WebKit uses GStreamer, not AVFoundation, and decodes DTS itself), whether Apple Safari lists an undecodable DTS track in audioTracks (fix 5 doesn't depend on it), real Blu-ray M2TS TrueHD with Atmos (decoder plays the TrueHD core), PGS in iPhone native fullscreen (not drawn there, by design).
 - New UI text: none.
+
+### 2026-12-07 18:45 · counters · Problem counters stacking (err:stall and others)
+- Status: fixed+verified (counting logic; real-device stalls not reproduced)
+- Symptom: err:stall, err:back_noop, err:meta_empty, err:pv_trail piled up per person instead of per problem; Pulse showed them as many problems. all devices.
+- Root cause: configuration-effects-presets.js Health.init counted every wait over 5 s as a stall (also the load after a seek and a wait the viewer paused through), up to 20 per visit for one film; Health.backCheck counted every Back press on the same stuck screen; StremioEngine.fetchMeta counted err:meta_empty per call (each screen asking for the same title); mk-3218 counted YouTube embed refusals (150/101/100, outside cause) as err:pv_trail.
+- Fix: stall = once per film (+ err:stall:native|page), repeats note:stall_again, seek loads note:stall_seek, pause/hidden page ends the wait; repeat Back on the same stuck screen within 60 s = note:back_noop_again; meta_empty once per title per visit; pv_trail 150/101/100 = note:pv_trail:<code>.
+- Files: src/app/js/configuration-effects-presets.js, src/app/js/core-utilities-storage-audio-stremio.js, src/app/js/mk-3218-tv-fixes-idle-trailer-tv.js, app/index.html
+- Commit: see PR
+- Verified by: web-src check ok; minify + csp-hash; es-check minified 0; stub grep 0; smoke-web /tmp/web desktop+phone ok; stall test (patches/3.25.7-stall-once/test/stall.cjs) PASS on repo build and on b2967+patch, FAIL on live d2967 (paused wait and seek load counted as stalls, 2 stalls and 2 Back presses each counted twice).
+- Risk/rollback: rates drop on Pulse from this version on (counts become per problem). localStorage mkc:stallOnceOff=1 restores the old stall/back_noop counting.
+- New UI text: none
