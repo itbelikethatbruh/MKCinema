@@ -541,6 +541,14 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Fix: #dxSpot keeps its CSS height while data-wait; #dxPickWait place-holder replaced/removed by CriticsPick.place(). Rollback mkc:dxWaitOff=1. Verified by test/disc.cjs.
 - Not verified: real devices; WebKit.
 
+### 2026-12-07 07:30 · Title page · details never load ("No synopsis available.", no picture, no episodes)
+- Status: fixed+verified (harness), handed to release as patch 3.25.3-meta-fill
+- Found (owner's phone, The Boroughs, for weeks): `StremioEngine.fetchMeta` took the first addon answer and stopped. (a) A title saved under an id no installed addon looks up (tmdb: id, an id from a removed addon) got no answer at all, and the built-in TMDB stand-in only takes IMDb ids, so the page showed only the card's name, forever. Reproduced pixel for pixel with `tmdb:224941`. (b) Cinemeta answers some shows with only an episode list (Criminal Minds tt0460633: no name, synopsis or pictures); that answer won, so the page lost even its name. (c) `deEntMeta` wrote `name: undefined` into answers without a name, which hid the card's own name. (d) An IMDb id Cinemeta and TMDB don't know (One Tree Hill tt3224092 in a catalog addon) had no way back.
+- Fix: an answer without name, synopsis or picture keeps the search going; later addons (incl. MKCinema Meta / TMDB) fill only the empty fields, so the first addon's id and episodes stay. If nothing knows the id: TMDB id → IMDb id (own key, else tmdb-person `ids`), else exact name (+ year ±1) in a Cinemeta search; anime, own-file and MKCinema row ids are never name-matched. A watchlist entry saved under the old id moves to the IMDb id. `deEntMeta` only touches keys that exist. Counter `err:meta_empty` (max 5 per session) when a page is still empty after all of this. Rollback mkc:metaFillOff=1.
+- Sweep: 1,450 catalog titles (Cinemeta top + 2026, Streaming Catalogs Netflix/HBO/Disney+/Prime/Apple TV+, TMDB on the air/airing today/popular/upcoming/now playing): 8 episodes-only answers, 2 no answer, 1 with no IMDb id (11 empty pages, 0.8 %), 18 more without a synopsis.
+- Files: src/app/js/core-utilities-storage-audio-stremio.js, src/app/js/application-views-detail-player-studio.js, app/index.html
+- Verified by: patch test (patches/3.25.3-meta-fill/test/meta-fill.cjs) FAIL 4/5 on live 3.25.1, PASS 5/5 patched (minified); web-src check; minify + csp-hash; es-check 0 (1 allowed); onclick stub grep 0; smoke-web app + minified OK.
+- Not verified: the owner's exact saved id (his synced data was not read); real devices. No new strings.
 ### 2026-12-07 09:50 · tools · journey-check fails phone "home settles" when the banner turns on its own timer
 - Status: fixed+verified (tool)
 - Symptom: Web checks / full journey runs fail now and then with `img moved 34-73 px` on phone Home (PR 546 CI); phone-only reruns pass.
