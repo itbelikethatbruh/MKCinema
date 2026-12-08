@@ -30,6 +30,9 @@ logLine('started ' + VERSION + ' on macOS ' + $.NSProcessInfo.processInfo.operat
 (function () { const a = $.NSProcessInfo.processInfo.environment.objectForKey('MKC_ARCH'); logLine('running as ' + (a.isNil() ? 'unknown' : a.js)); })();
 // The launch test (.github/workflows/mac-smoke.yml) sets this flag: once the page has loaded, ping the bridge, then quit.
 const SELFTEST = $.NSFileManager.defaultManager.fileExistsAtPath($.NSHomeDirectory().js + '/Library/Caches/MKCinema/selftest');
+// With a second flag the self-test first opens a pop-up and a target=_blank link from the page (the Update button and
+// "Open the addon's page" work this way), so the launch test proves the app survives them.
+const LINKTEST = SELFTEST && $.NSFileManager.defaultManager.fileExistsAtPath($.NSHomeDirectory().js + '/Library/Caches/MKCinema/selftest-links');
 const app = $.NSApplication.sharedApplication;
 app.setActivationPolicy($.NSApplicationActivationPolicyRegular);
 
@@ -47,6 +50,7 @@ function openOutside(url) {
   const scheme = url.isNil() || url.scheme.isNil() ? '' : url.scheme.js.toLowerCase();
   if (OUTSIDE.indexOf(scheme) < 0) return;
   $.NSWorkspace.sharedWorkspace.openURL(url);
+  if (SELFTEST) logLine('opened outside ' + (url.host.isNil() ? scheme + ':' : url.host.js));
 }
 
 // The same address on HOME's host: app.mkcinema.app links open on the app's own origin, where the user is signed in.
@@ -328,8 +332,11 @@ const bridgeJs = "(function(){if(location.protocol!=='https:'||" + JSON.stringif
   + "var off=false;try{off=localStorage.getItem('mkc:guardOff')==='1';}catch(x){}"
   + "call('guard',{how:(nav?'nav':'legacy')+(off?':off':'')}).catch(function(){});"
   + (SELFTEST ? "var get=function(u){return fetch(u,{mode:'no-cors',cache:'no-store'}).then(function(x){return x.type==='opaque'?'loaded':String(x.status)},function(){return 'blocked'})};"
-    + "var pg=function(){setTimeout(function(){Promise.all([get('https://popads.net/'),get('https://cdn.doubleverify.com/'),get('https://example.com/')]).then(function(r){"
-    + "call('ping',{json:JSON.stringify({popads:r[0],doubleverify:r[1],control:r[2]})})})},1500)};if(document.readyState==='complete')pg();else addEventListener('load',pg,{once:true});" : '') + "})();";
+    + (LINKTEST ? "var lt=function(then){logp('links');window.open('https://example.com/?mkc=open','_blank','noopener');setTimeout(function(){var a=document.createElement('a');a.href='https://example.org/?mkc=link';a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();setTimeout(then,4000)},1500)};" : '')
+    + "var logp=function(x){call('note',{text:x}).catch(function(){})};"
+    + "var pg0=function(){setTimeout(function(){Promise.all([get('https://popads.net/'),get('https://cdn.doubleverify.com/'),get('https://example.com/')]).then(function(r){"
+    + "call('ping',{json:JSON.stringify({popads:r[0],doubleverify:r[1],control:r[2]})})})},1500)};"
+    + (LINKTEST ? "var pg=function(){setTimeout(function(){lt(pg0)},1500)};" : "var pg=pg0;") + "if(document.readyState==='complete')pg();else addEventListener('load',pg,{once:true});" : '') + "})();";
 
 // ---- Request filter ----
 // The same blocked-domain list as MKCinema's other apps (blocklist/blocklist.txt, with blocklist/keep.txt always
@@ -483,6 +490,7 @@ function bridge(msg) {
   try {
     if (cmd === 'out') { const v = body.objectForKey('url'); if (!v.isNil()) pageAsks(v.js); }
     else if (cmd === 'guard') { const v = body.objectForKey('how'); guardSet(v.isNil() ? '' : v.js); }
+    else if (cmd === 'note' && SELFTEST) { const v = body.objectForKey('text'); logLine('selftest: page ' + (v.isNil() ? '' : v.js)); }
     else if (cmd === 'ping') {
       val = 'pong'; logLine('bridge ping ok');
       if (SELFTEST) { const v = body.objectForKey('json'); logLine('selftest: ' + (v.isNil() ? '' : v.js)); }
