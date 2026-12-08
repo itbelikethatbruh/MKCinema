@@ -7,6 +7,8 @@
   // a Stremio addon's own pages: never a video
   const PAGE = /\/(configure|install|login|signin|sign-in|signup|sign-up|register|subscribe|upgrade|donate|account)\/?$/i;
   const WORDS = /\bre-?install\b|\breconfigure\b|\bnew addon link\b|\bconfigure\b[^\n]{0,40}\baddon\b|\baddon\b[^\n]{0,40}\b(configure|re-?install|new link)\b/i;
+  // 3.26.1: an addon's advice row ("Tip: use an external player", link to its status page) is not a source: it is left out
+  const TIP = /\b(external|another|other|outside) (video )?player\b/i;
   const txt = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
   const host = (u) => { try { return new URL(u).host; } catch (e) { return ''; } };
   const pathOf = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.pathname : null; } catch (e) { return null; } };
@@ -18,6 +20,11 @@
       if (p == null || MEDIA.test(p)) return false;
       if (PAGE.test(p)) return true;
       return WORDS.test([s.name, s.title, s.description].filter((x) => typeof x === 'string').join(' '));
+    },
+    tip(s) {
+      if (!s || typeof s !== 'object' || typeof s.url !== 'string' || s.infoHash || s.ytId || s._local) return false;
+      const p = pathOf(s.url);
+      return p != null && !MEDIA.test(p) && TIP.test([s.name, s.title, s.description].filter((x) => typeof x === 'string').join(' '));
     },
     addon(s) { const a = (engine.addons || []).find((x) => x && x.manifest && x.manifest.id === s._addonId); return (a && a.manifest && a.manifest.name) || s._addon || ''; },
     note(s) { const addon = txt(this.addon(s), 40), name = txt(s.name, 60); return { addon, title: name && name.toLowerCase() !== addon.toLowerCase() ? name : '', text: txt(s.title || s.description, 220), url: typeof safeHref === 'function' ? safeHref(s.url) : s.url }; },
