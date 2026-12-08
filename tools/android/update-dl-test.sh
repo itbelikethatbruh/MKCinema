@@ -6,7 +6,8 @@
 set -u
 mkdir -p "$OUT"; P=com.mkcinema.app
 note() { echo "[$(date +%T)] $*" | tee -a "$OUT/steps.txt"; }
-screen() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | python3 -c "
+# uiautomator dump fails ("could not get idle state") while Home's banner moves; retry, and keep the old dump out
+screen() { local i; for i in 1 2 3 4; do adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump --compressed /sdcard/ui.xml 2>/dev/null | grep -q "dumped to" && break; sleep 2; done; adb shell cat /sdcard/ui.xml 2>/dev/null | python3 -c "
 import sys, re, html; x = sys.stdin.read(); print(' | '.join(html.unescape(t) for t in re.findall(r'(?:text|content-desc)=\"([^\"]+)\"', x)))"; }
 # 12-08: fresh installs open on the first-run screens (language, then any start screens). The update waits until they
 # are done, so tap through them. tap "<exact text>" taps the centre of the first node with that text or description.
