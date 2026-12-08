@@ -38,6 +38,7 @@ for i in $(seq 1 60); do
   if echo "$s" | grep -q "not signed by MKCinema"; then note "page: $(echo "$s" | grep -oE "The update did not finish[^|]*\| [^|]*")"; res=PASS; break; fi
   if echo "$s" | grep -qiE "did not start|Reason:"; then note "page: $s"; break; fi
 done
+[ "$res" = PASS ] || note "last screen: $(screen | cut -c1-1500)"
 adb exec-out screencap -p > "$OUT/end.png"
 note "RESULT: $res (progress seen: ${seenMB:-none})"
 kill $LC 2>/dev/null
