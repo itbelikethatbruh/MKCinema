@@ -19619,7 +19619,7 @@ const Updater = {
     if (v.web && this.newer(v.web, APP_VERSION)) this.swFetch();
     if (v.web && this.newer(v.web, APP_VERSION) && Store.raw.get('updSkip', '') !== `web:${v.web}`) { if (!this.quiet()) return this.bar('web', v); if (this.pend !== v.web) { this.pend = v.web; try { Usage.add('feat', 'upd_quiet'); } catch (e) { /* counts off */ } } } // 3.12.1
     const app = this.appVer();
-    if (app && v.android && this.newer(v.android, app) && Store.raw.get('updSkip', '') !== `app:${v.android}`) { if (window.MkNt && MkNt.take({ key: `upd:${v.android}`, ic: 'refresh-cw', tag: 'Updates', text: `${IS_TV ? 'TV app' : 'Android app'} ${v.android} is ready`, go: { a: 'set', s: 'updates' } })) return; return this.bar('app', v); } // 3.26.2 to the bell
+    if (app && v.android && this.newer(v.android, app) && Store.raw.get('updSkip', '') !== `app:${v.android}`) { if (window.MkAutoUpd && MkAutoUpd.start(v)) return; /* 3.26.3: the app updates itself first */ if (window.MkNt && MkNt.take({ key: `upd:${v.android}`, ic: 'refresh-cw', tag: 'Updates', text: `${IS_TV ? 'TV app' : 'Android app'} ${v.android} is ready`, go: { a: 'set', s: 'updates' } })) return; return this.bar('app', v); } // 3.26.2 to the bell
   },
   /* 3.21.6-tv-update */
   tvDlNeed() { try { if (!IS_TV || localStorage.getItem('mkc:tvUpdOff') === '1') return false; } catch (e) { /* storage off */ } try { return this.noPerm === true || !(window.MKAndroid && typeof MKAndroid.updateProgress === 'function'); } catch (e) { return true; } },
@@ -52551,6 +52551,15 @@ html.tv .cw-menu button:focus{background:rgba(var(--kffffff-c,255,255,255),.12);
   const MkAutoUpd = {
     can() { return !!(window.MKAndroid && typeof MKAndroid.updateAuto === 'function'); },
     ready() { /* downloaded; it installs a few minutes after the app is left */ },
+    /* the app downloads the update by itself; true when it took it. 3.26.3: Updater.check calls this before an update
+       goes to the bell (3.26.2 sent every app update there, so the app never downloaded one by itself) */
+    start(v) {
+      if (!this.can() || CFG.autoUpdate === false || !v || !v.android) return false;
+      const url = v.apk || 'https://mkcinema.app/download/MKCinema.apk';
+      if (safe(() => MKAndroid.updateAuto(url))) { safe(() => localStorage.setItem('mkc:autoUpd', String(v.android))); return true; }
+      if (IS_TV && !Updater.noPerm) { Updater.noPerm = true; safe(() => Usage.add('feat', 'upd_tv_noperm')); } // 3.21.6
+      return false;
+    },
     ask() {
       if (!(window.MKAndroid && typeof MKAndroid.updateInstall === 'function')) return;
       let el = $('#updBar'); if (el) el.remove();
@@ -52570,11 +52579,7 @@ html.tv .cw-menu button:focus{background:rgba(var(--kffffff-c,255,255,255),.12);
       if (typeof Updater === 'undefined' || !this.can()) return;
       const bar = Updater.bar.bind(Updater);
       Updater.bar = function (kind, v) {
-        if (kind === 'app' && CFG.autoUpdate !== false && v && v.android) {
-          const url = v.apk || 'https://mkcinema.app/download/MKCinema.apk';
-          if (safe(() => MKAndroid.updateAuto(url))) { safe(() => localStorage.setItem('mkc:autoUpd', String(v.android))); return; }
-          if (IS_TV && !Updater.noPerm) { Updater.noPerm = true; safe(() => Usage.add('feat', 'upd_tv_noperm')); } // 3.21.6
-        }
+        if (kind === 'app' && MkAutoUpd.start(v)) return;
         return bar(kind, v);
       };
       const sec = typeof secById === 'function' && (secById('updates') || secById('about'));
