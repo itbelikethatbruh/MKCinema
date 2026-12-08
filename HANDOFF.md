@@ -707,6 +707,16 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Risk/rollback: localStorage mkc:ntInboxOff=1 brings back the old pop-ups and banners.
 - New UI text: "Notifications in one place", "One note in Notifications, once per update.", What's new body (47 languages)
 - 2026-12-08 (release thread): tablets missed the 3.24 layout because fit() excluded html.mk-pad; fixed in 3.25.7-tablet-layout, rollback mkc:padPhOff=1. Live since web 3.25.8; source synced here with web 3.26.1.
+### 2026-12-08 07:20 · Updater.check / MkAutoUpd · Android apps stopped updating themselves (3.26.2 "to the bell")
+- Status: fixed+verified (page); device run via own-download CI
+- Symptom: own-download CI: a 1.0.0 test app sits on Home for 15+ min and never downloads the update. Live page with a fake MKAndroid (version 1.0.0): Updater.check(true) calls neither updateAuto nor update, and no bar shows.
+- Root cause: 3.26.2 sends "Android app N is ready" to the bell (MkNt.take) and returns before Updater.bar; the automatic download lived only in MkAutoUpd's bar wrapper, so it never ran on any phone with the bell.
+- Fix: MkAutoUpd.start(v) holds the automatic download; Updater.check calls it first, the bar wrapper uses it too. The bell/bar only get the update when the app can't take it by itself (setting off, no install permission, old app).
+- Files: src/app/js/mkc-28-big-screen-release.js, src/app/js/mkc-270gp-household-gaps-continue.js, app/index.html
+- Commit: see PR
+- Verified by: fake-MKAndroid page test 4 cases 8/8 PASS on the minified build (auto: updateAuto called, no bar; no permission / setting off / old app: no forced download); same test on origin/main FAIL (no call). es-check 0, stub grep 0, smoke-web minified desktop+phone OK.
+- Risk/rollback: Settings › Updates › "Update the app by itself" off restores bell-only.
+- New UI text: none
 
 ### 2026-12-08 16:10 · UI / What's new · versions shipped without notes left the list skipping the version you are on, and the bell note opened to nothing
 - Status: fixed+verified
