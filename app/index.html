@@ -260,7 +260,7 @@ try{sessionStorage.setItem('mkc:seatOk','1')}catch(e){}try{if(!sessionStorage.ge
 })();</script>
 <script id="mkc-evt">/* image fallbacks, font swap and the import button, handled here instead of in on*= attributes */(function(){function fx(e){var t=e.target,g,p;if(!t||t.nodeType!==1)return;if(e.type==='error'){g=t.getAttribute('data-gone');if(g===null)return;p=t.parentNode;if(g==='label'&&p){p.textContent=p.getAttribute('aria-label')||'';return}if(g==='logo'&&p&&p.classList)p.classList.remove('has-logo');t.remove();return}if(t.hasAttribute('data-fadein'))t.classList.add('in');if(t.hasAttribute('data-print-swap'))t.media='all'}document.addEventListener('error',fx,true);document.addEventListener('load',fx,true);document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('[data-see-home]');if(!b)return;closeLayer('stremioImport');closeLayer('settings');go('home')})})();</script>
 <script>/* settings are read and parsed once here and reused below and by CFG */window.__CFG0={};/* 3.12.1: a phone opened from another screen's QR code is a helper visit: no first-open picker or tour */try{window.__mkHelper=localStorage.getItem('mkc:helpOff')!=='1'&&/^#(dkey|login|tvlist|keylink|lssend|ambsend|mirror)=/.test(location.hash)}catch(e){window.__mkHelper=false}try{window.__mkFresh=!localStorage.getItem("mkc:cfg")}catch{}try{window.__CFG0=JSON.parse(localStorage.getItem('mkc:cfg')||'{}')||{}}catch(e){}try{window.__mkBoost=function(){var w=innerWidth;return w<=760&&matchMedia('(pointer:coarse)').matches&&!/AFT|Android TV|GoogleTV|BRAVIA|SMART-TV|SmartTV|Web0S|Tizen|MKCinemaTV|Xbox|PlayStation/i.test(navigator.userAgent)?Math.min(1.3,Math.max(1.06,w/390)):1};var _ts=+window.__CFG0.textScale;if(!(_ts>=85&&_ts<=130))_ts=100;var _v=_ts/100*window.__mkBoost();if(_v!==1)document.documentElement.style.setProperty('--ts',String(+_v.toFixed(3)))}catch(e){}</script>
-<script>try{var _ul=(window.__CFG0||{}).uiLang||'auto',_uc=_ul!=='auto'?_ul:((navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||'en']).map(function(x){x=String(x).toLowerCase().split('-')[0];return {fil:'tl','in':'id',iw:'he',bs:'hr'}[x]||x}).filter(function(x){return /^(en|es|pt|fr|de|it|hi|ta|te|bn|ml|sm|zh|ar|ru|ur|id|ja|mr|tr|vi|ko|fa|tl|sw|pa|gu|th|pl|kn|ha|nl|uk|ro|el|cs|hu|sv|he|ms|ne|my|am|uz|af|zu|xh|hr)$/.test(x)})[0]||'en');if(/^(es|pt|fr|de|it|hi|ta|te|bn|ml|sm|zh|ar|ru|ur|id|ja|mr|tr|vi|ko|fa|tl|sw|pa|gu|th|pl|kn|ha|nl|uk|ro|el|cs|hu|sv|he|ms|ne|my|am|uz|af|zu|xh|hr)$/.test(_uc))window.__i18nP=fetch('i18n/'+_uc+'.json')}catch(e){}if (/MKCinemaTV|Android TV|GoogleTV|AFT[A-Z]|SMART-TV|SmartTV|Web0S|webOS|Tizen|BRAVIA|Xbox|PlayStation/i.test(navigator.userAgent)) document.documentElement.classList.add('tv');try{/*side-default*//*2.81 one menu: no side menu*/if(false){document.documentElement.classList.add('nav-side');if(document.documentElement.classList.contains('tv')||innerWidth<1200)document.documentElement.classList.add('side-mini')}}catch(e){}try{var _fn=(window.__CFG0||{}).font,_FF={"editorial":"Bodoni+Moda:opsz,wght@6..96,400..900&family=Manrope:wght@400..800","classic":"DM+Serif+Display&family=DM+Sans:opsz,wght@9..40,400..700","wide":"Unbounded:wght@400..800&family=Inter:opsz,wght@14..32,400..700","condensed":"Oswald:wght@400..700&family=Barlow:wght@400;500;600;700","rounded":"Nunito:wght@400..900","deco":"Josefin+Sans:wght@300..700&family=Jost:wght@400..700","slab":"Zilla+Slab:wght@400;600;700&family=IBM+Plex+Sans:wght@400;500;600;700","techno":"Chakra+Petch:wght@400;600;700&family=Barlow:wght@400;500;600;700","groovy":"Shrikhand","bubble":"Bagel+Fat+One","graffiti":"Sedgwick+Ave+Display","gothic":"Pirata+One","street":"Bungee","outline":"Rampart+One","drip":"Rubik+Wet+Paint","heavy":"Climate+Crisis","brush":"Kaushan+Script"};if(_FF[_fn]){document.documentElement.setAttribute('data-font',_fn);var _fl=document.createElement('link');_fl.rel='stylesheet';_fl.id='mkcFont';_fl.href='https://fonts.googleapis.com/css2?family='+_FF[_fn]+'&display=swap';document.head.appendChild(_fl)}}catch(e){}try{var _lk=(window.__CFG0||{}).look;/* 3.3.0 dark looks only */if(_lk==='daylight'||_lk==='linen'){_lk='noir';try{window.__CFG0.look='noir'}catch(e){}}if(_lk&&_lk!=='noir'&&/^[a-z]+$/.test(_lk))document.documentElement.setAttribute('data-look',_lk);if(_lk==='atelier'){var _ac=JSON.parse(localStorage.getItem('mkc:atelierCss')||'null');if(typeof _ac==='string'){var _st=document.createElement('style');_st.id='atelier';_st.textContent=_ac;document.head.appendChild(_st);}}}catch(e){}</script>
+<script>try{var _ul=(window.__CFG0||{}).uiLang||'auto',_uc=_ul!=='auto'?_ul:((navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||'en']).map(function(x){x=String(x).toLowerCase().split('-')[0];return {fil:'tl','in':'id',iw:'he',bs:'hr'}[x]||x}).filter(function(x){return /^(en|es|pt|fr|de|it|hi|ta|te|bn|ml|sm|zh|ar|ru|ur|id|ja|mr|tr|vi|ko|fa|tl|sw|pa|gu|th|pl|kn|ha|nl|uk|ro|el|cs|hu|sv|he|ms|ne|my|am|uz|af|zu|xh|hr)$/.test(x)})[0]||'en');if(/^(es|pt|fr|de|it|hi|ta|te|bn|ml|sm|zh|ar|ru|ur|id|ja|mr|tr|vi|ko|fa|tl|sw|pa|gu|th|pl|kn|ha|nl|uk|ro|el|cs|hu|sv|he|ms|ne|my|am|uz|af|zu|xh|hr)$/.test(_uc))window.__i18nP=fetch('i18n/'+_uc+'.json')}catch(e){}if (/MKCinemaTV|Android TV|GoogleTV|AFT[A-Z]|SMART-TV|SmartTV|Web0S|webOS|Tizen|BRAVIA|Xbox|PlayStation/i.test(navigator.userAgent)) document.documentElement.classList.add('tv');try{/*3.25.8 side menu from the first paint, not 1 s later (Home jumped 84 px right)*/if(document.documentElement.classList.contains('tv')&&localStorage.getItem('mkc:sideOff')!=='1'){document.documentElement.classList.add('mks-on');document.documentElement.classList.add('mks-tv')}}catch(e){}try{/*side-default*//*2.81 one menu: no side menu*/if(false){document.documentElement.classList.add('nav-side');if(document.documentElement.classList.contains('tv')||innerWidth<1200)document.documentElement.classList.add('side-mini')}}catch(e){}try{var _fn=(window.__CFG0||{}).font,_FF={"editorial":"Bodoni+Moda:opsz,wght@6..96,400..900&family=Manrope:wght@400..800","classic":"DM+Serif+Display&family=DM+Sans:opsz,wght@9..40,400..700","wide":"Unbounded:wght@400..800&family=Inter:opsz,wght@14..32,400..700","condensed":"Oswald:wght@400..700&family=Barlow:wght@400;500;600;700","rounded":"Nunito:wght@400..900","deco":"Josefin+Sans:wght@300..700&family=Jost:wght@400..700","slab":"Zilla+Slab:wght@400;600;700&family=IBM+Plex+Sans:wght@400;500;600;700","techno":"Chakra+Petch:wght@400;600;700&family=Barlow:wght@400;500;600;700","groovy":"Shrikhand","bubble":"Bagel+Fat+One","graffiti":"Sedgwick+Ave+Display","gothic":"Pirata+One","street":"Bungee","outline":"Rampart+One","drip":"Rubik+Wet+Paint","heavy":"Climate+Crisis","brush":"Kaushan+Script"};if(_FF[_fn]){document.documentElement.setAttribute('data-font',_fn);var _fl=document.createElement('link');_fl.rel='stylesheet';_fl.id='mkcFont';_fl.href='https://fonts.googleapis.com/css2?family='+_FF[_fn]+'&display=swap';document.head.appendChild(_fl)}}catch(e){}try{var _lk=(window.__CFG0||{}).look;/* 3.3.0 dark looks only */if(_lk==='daylight'||_lk==='linen'){_lk='noir';try{window.__CFG0.look='noir'}catch(e){}}if(_lk&&_lk!=='noir'&&/^[a-z]+$/.test(_lk))document.documentElement.setAttribute('data-look',_lk);if(_lk==='atelier'){var _ac=JSON.parse(localStorage.getItem('mkc:atelierCss')||'null');if(typeof _ac==='string'){var _st=document.createElement('style');_st.id='atelier';_st.textContent=_ac;document.head.appendChild(_st);}}}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script id="mkc-lite-head">/* 2.87 Snappy mode (was Lite mode): decided before the first paint, so a slow device never builds the heavy page first.
    Automatic (default) turns it on for every Fire TV, for TVs with 2 GB of memory or less or 2 cores, and for phones and
@@ -2690,16 +2690,18 @@ html[data-look="matinee"] img.hero-logo{filter:brightness(0) opacity(.9)!importa
     var box = function (o) { return 'position:absolute;left:' + (+o.x) + 'px;top:' + (+o.y) + 'px;width:' + (+o.w) + 'px;height:' + (+o.h) + 'px;' + (o.r ? 'border-radius:' + esc(o.r) + ';' : ''); };
     var h = '', hb = '', bar = null; /* 2.96.2 tv speed */
     for (var n0 = 0; n0 < s.i.length; n0++) if (s.i[n0].k === 'box') bar = s.i[n0];
-    var inBar = function (o) { return bar && o.k !== 'hero' && o.k !== 'img' && o.y >= bar.y - 2 && o.y + o.h <= bar.y + bar.h + 2; };
+    var inBar = function (o) { return bar && o.k !== 'hero' && o.k !== 'img' && o.k !== 'blk' && o.y >= bar.y - 2 && o.y + o.h <= bar.y + bar.h + 2; };
     for (var n = 0; n < s.i.length; n++) {
       var o = s.i[n], h0 = h;
       if (o.k === 'hero') {
-        h += '<div style="' + box(o) + 'overflow:hidden;background:#0b0b0d">' + (url(o.src) ? '<img alt="" src="' + url(o.src) + '" style="position:absolute;left:' + (+o.ix) + 'px;top:' + (+o.iy) + 'px;width:' + (+o.iw) + 'px;height:' + (+o.ih) + 'px;object-fit:cover;object-position:' + esc(o.op || '50% 50%') + ';opacity:' + (+o.io || 1) + (o.fl ? ';filter:' + esc(o.fl) : '') + '">' : '') +
+        h += '<div style="' + box(o) + 'overflow:hidden;background:' + esc(o.hb || '#0b0b0d') + '">' + (url(o.src) ? '<img alt="" src="' + url(o.src) + '" style="position:absolute;left:' + (+o.ix) + 'px;top:' + (+o.iy) + 'px;width:' + (+o.iw) + 'px;height:' + (+o.ih) + 'px;object-fit:cover;object-position:' + esc(o.op || '50% 50%') + ';opacity:' + (+o.io || 1) + (o.fl ? ';filter:' + esc(o.fl) : '') + '">' : '') +
           (o.sc ? o.sc.split('|').map(function (g) { return '<div style="position:absolute;inset:0;background:' + esc(g) + '"></div>'; }).join('') + (o.bd ? '<div style="position:absolute;inset:0;border-radius:inherit;box-sizing:border-box;border:' + esc(o.bd) + '"></div>' : '') + '</div>' :
           '<div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.88) 0%,rgba(0,0,0,.55) 38%,rgba(0,0,0,0) 72%),linear-gradient(0deg,rgba(0,0,0,.7) 0%,rgba(0,0,0,0) 45%)"></div></div>');
         if (o.hid) window.__mkFastHero = String(o.hid);
       } else if (o.k === 'img') {
-        if (url(o.src)) h += '<img alt="" src="' + url(o.src) + '" style="' + box(o) + 'object-fit:' + (o.fit === 'contain' ? 'contain;object-position:left bottom' : 'cover') + '">';
+        if (url(o.src)) h += '<img alt="" src="' + url(o.src) + '" style="' + box(o) + 'object-fit:' + (o.fit === 'contain' ? 'contain;object-position:left bottom' : 'cover') + (o.fl ? ';filter:' + esc(o.fl) : '') + '">';
+      } else if (o.k === 'blk') { /* 3.25.8 page-colour fades, the TV side menu strip */
+        h += '<div style="' + box(o) + (o.bg ? 'background:' + esc(o.bg) + ';' : '') + (o.bgi ? 'background-image:' + esc(o.bgi) + ';' : '') + '"></div>';
       } else if (o.k === 'box') {
         h += '<div style="' + box(o) + 'background:' + esc(o.bg || 'transparent') + ';' + (o.bd ? 'border:' + esc(o.bd) + ';box-sizing:border-box;' : '') + '"></div>';
       } else if (o.k === 'txt') {
@@ -5134,6 +5136,8 @@ async function renderHome() {
   const jobs = (cats.map(async (cat, i) => {
     const sec = rowShell(cat.name, `${cat.type} · ${cat.addon.manifest.name}`, { more: () => openCatalog(cat) }); sec.dataset.rk = `cat:${cat.addon.manifest.id}/${cat.type}/${cat.id}${cat._fix && cat._fix.genre ? `/${cat._fix.genre}` : ''}`; rows.appendChild(sec);
     const late = i >= AllRows.NOW; if (late) { await AllRows.slot(); if (!sec.isConnected) { AllRows.free(); return; } }
+    // 3.25.8 a slow addon keeps its row waiting, not the rows behind it: its turn passes on after 2.5 s
+    let held = late; const pass = () => { if (held) { held = false; AllRows.free(); } }, passT = late ? setTimeout(pass, 2500) : 0;
     try {
       const metas = await engine.fetchCatalog(cat);
       // Home only shows rows that have something in them; empty or failing catalogs stay in Discover and the addon manager
@@ -5141,7 +5145,7 @@ async function renderHome() {
       { const shown = IS_TV ? (window.MK_LITE ? 12 : 24) : (typeof HomeLazy !== 'undefined' ? HomeLazy.first() : 40); const ax = typeof AddonUI === 'undefined' ? 'poster' : AddonUI.layout(cat, metas); sec._ax = ax; if (ax !== 'poster') sec.classList.add(`ax-${ax}`); fillRail(sec, metas.slice(0, shown).map((m, k) => (ax === 'poster' ? cardHTML(m) : AddonUI.card(m, ax, k))).join('')); if (typeof Endless !== 'undefined') Endless.attach(sec, cat, metas, Math.min(shown, metas.length)); }
       if (!heroSet && (bHas ? cat.type === bType : i <= 2)) { const hl = metas.filter((m) => m.background || m.poster).slice(0, 8), fh = window.__mkFastHero; /*mk-311-home*/ if (fh && !bHas && !hl.some((m) => m && m.id === fh)) { if (!heroAlt) heroAlt = hl; } else { heroSet = true; setHeroList(hl); } }
     } catch (e) { sec.remove(); console.warn('Home row skipped:', cat.name, e.message); }
-    finally { if (late) { AllRows.free(); AllRows.after(); } }
+    finally { if (late) { clearTimeout(passT); pass(); AllRows.after(); } }
   }));
   await Promise.allSettled(jobs.slice(0, AllRows.NOW));
   if (!heroSet && heroAlt && heroAlt.length) { heroSet = true; setHeroList(heroAlt); } /*mk-311-home*/
@@ -56951,7 +56955,10 @@ svg.lucide,.qp-ck .lucide,.btn-bolt>svg.lucide,.gs-n svg.lucide,.dock .ibtn .luc
   html:not(.tv):not(.nav-side) .dock,html:not(.tv) .wrap{max-width:min(2240px,92vw)}
 }
 /* 2.91.4: TVs use the whole screen: no 1480 px column, a TV-safe edge that grows with the screen, rows run to the edge */
-html.tv{--tv-g:max(16px,calc(5vw - 48px))}
+/* 3.25.8: 5vw - 48px left 16 px on a 960 px TV page, inside the part many TVs crop. Top menu: the TV-safe 5 %; side menu: the rail is the left margin.
+   Plain values first: TV engines before Chrome 79 have no max(), and a max() here left those TVs with no edge at all */
+html.tv{--tv-g:48px}html.tv.mks-tv{--tv-g:16px}
+@supports (width:max(1px,2px)){html.tv{--tv-g:max(48px,5vw)}html.tv.mks-tv{--tv-g:max(16px,calc(5vw - 48px))}}
 html.tv .wrap{max-width:none;padding-left:var(--tv-g);padding-right:var(--tv-g)}
 html.tv:not(.nav-side) .dock-wrap{padding-left:var(--tv-g);padding-right:var(--tv-g)}
 html.tv:not(.nav-side) .dock{max-width:none}
@@ -60772,9 +60779,15 @@ Spot.init();
         if (bg && bg.complete && bg.naturalWidth) { const b = R(bg); const bc = getComputedStyle(bg); Object.assign(o, { src: src(bg), ix: b.x - r.x, iy: b.y - r.y, iw: b.w, ih: b.h, op: bc.objectPosition, io: bc.opacity, fl: bc.filter === 'none' ? '' : bc.filter }); }
         o.sc = [[hero, '::before'], [hero, '::after'], [document.getElementById('heroBg'), '::before'], [document.getElementById('heroBg'), '::after']].map(([e, p]) => { try { const c = getComputedStyle(e, p); return c.content !== 'none' && c.backgroundImage !== 'none' && c.display !== 'none' ? c.backgroundImage : ''; } catch (e2) { return ''; } }).filter(Boolean).join('|').slice(0, 1500);
         o.bd = `${getComputedStyle(hero).borderTopWidth} solid ${getComputedStyle(hero).borderTopColor}`;
+        /* 3.25.8 the next start draws this title with the art kept for it (a late answer last time changed it only for next
+           time), in the page's own colour behind it, under the premiere banner's page-colour fades, so the picture does not
+           swap when the real Home takes over */
+        try { const m = S.hero && S.hero[S.heroIdx], v = typeof ArtFix !== 'undefined' && m && ArtFix.peek(m), pa = v && (v[0] || v[1]); if (pa && o.src && o.src.indexOf(pa) < 0) o.src = ArtFix.IMG + pa; } catch (e) { /* keep the shown one */ }
+        { const hc = getComputedStyle(hero).backgroundColor; o.hb = /rgba\(0, 0, 0, 0\)|transparent/.test(hc) ? getComputedStyle(document.body).backgroundColor : hc; }
         out.push(o);
+        { const sc = document.getElementById('pvScrim'); if (sc && getComputedStyle(sc).display !== 'none' && getComputedStyle(sc).backgroundImage !== 'none') out.push({ k: 'blk', x: 0, y: 0, w: innerWidth, h: innerHeight, bgi: getComputedStyle(sc).backgroundImage.slice(0, 1500) }); }
         const logo = document.querySelector('#heroLogoWrap img'), title = document.querySelector('#heroLogoWrap .hero-title');
-        if (logo && logo.complete && logo.naturalWidth && shown(logo)) out.push({ k: 'img', ...R(logo), src: src(logo), fit: 'contain' });
+        if (logo && logo.complete && logo.naturalWidth && shown(logo)) out.push({ k: 'img', ...R(logo), src: src(logo), fit: 'contain', fl: (getComputedStyle(logo).filter || '').replace(/^none$/, '') }); // 3.25.8 light looks darken the logo
         else if (title && shown(title)) { const c = getComputedStyle(title); out.push({ k: 'txt', ...R(title), t: title.textContent.trim().slice(0, 80), f: font(c), c: c.color }); }
       }
       if (hero && !hero.hidden) {
@@ -60798,6 +60811,8 @@ Spot.init();
         const card = i.closest('.card, .net-tile, .uni-card') || i; if (i !== card && R(i).w < R(card).w * 0.6) { out.push({ k: 'img', ...r, src: src(i), fit: 'contain' }); return; }
         out.push({ k: 'img', ...r, src: src(i), r: getComputedStyle(card).borderRadius }); pics++;
       });
+      /* 3.25.8 the TV side menu's strip, so the picture does not lose it and get it back at the switch */
+      { const sd = document.getElementById('mkSide'); if (sd && de.classList.contains('mks-tv')) { const c = getComputedStyle(sd, '::before'), w = parseFloat(c.width) || 0; if (w > 8 && c.display !== 'none') out.push({ k: 'blk', x: 0, y: 0, w: Math.round(w), h: innerHeight, bg: c.backgroundColor }); } }
       if (pics < 3 && !(out[0] && out[0].k === 'hero' && out[0].src)) return false;
       const json = JSON.stringify({ v: 1, w: innerWidth, h: innerHeight, bg: getComputedStyle(document.body).backgroundColor, i: out });
       if (json.length > 24000) return false;
@@ -70914,13 +70929,15 @@ html.pv.tv.pv-home .pv-away{opacity:0;pointer-events:none;transition:opacity var
 html.pv.tv.pv-home.pv-tall #hero .hero-body{opacity:0}
 html.pv.tv.pv-home #hero .hero-body{transition:opacity var(--dur-quick) linear}
 html.pv.tv.pv-home #homeRows .row-head{padding-left:25px}
+/* 3.25.8 posters start under their row title (they started 25 px left of it, at the TV's cropped edge with the top menu) */
+html.pv.tv.pv-home #homeRows .rail{padding-left:calc(var(--tv-g,16px) + 25px);scroll-padding-inline-start:calc(var(--tv-g,16px) + 25px)}html.pv.tv.pv-home #homeRows .yh-addg{padding-left:27px;scroll-padding-inline-start:27px}
 html.pv.tv.pv-home #homeRows .t10-bar{display:none}
 html.pv .pv-of{margin-left:10px;font-size:calc(var(--fs-micro) * var(--ts,1));font-weight:var(--fw-medium,500);letter-spacing:.12em;text-transform:uppercase;color:var(--text-faint)}
 
 /* film-strip marker: where you are among the rows */
 #pvStrip{display:none}
 html.pv.tv.pv-home.pv-rows #pvStrip{display:flex}
-#pvStrip{position:fixed;left:5px;top:calc(var(--pv-top,250px) + 34px);z-index:3;flex-direction:column;gap:6px;pointer-events:none}
+#pvStrip{position:fixed;left:calc(var(--tv-g,16px) + 8px);top:calc(var(--pv-top,250px) + 34px);z-index:3;flex-direction:column;gap:6px;pointer-events:none}
 #pvStrip i{display:block;width:4px;height:9px;border-radius:var(--r-xs);background:rgba(var(--brand-rgb),.22);transition:transform var(--dur-quick) var(--ease-out),background-color var(--dur-quick) linear}
 #pvStrip i.cur{background:var(--brand);transform:scaleY(1.6)}
 html.pv-nums #pvStrip{display:none!important}
@@ -80099,7 +80116,7 @@ html.mks-pc.mks-mini #mkSide .mks-tog{transform:scaleX(-1)}
     },
     apply: function () {
       var w = this.want(), app = q('#app'); if (!app || !q('#tabs')) return;
-      if (w === this.mode) { if (w) this.sync(); return; }
+      if (w === this.mode && (w || !de.classList.contains('mks-on'))) { if (w) this.sync(); return; } // the page head marks a TV side menu before this runs
       this.mode = w;
       de.classList.toggle('mks-on', !!w); de.classList.toggle('mks-tv', w === 'tv'); de.classList.toggle('mks-pc', w === 'pc');
       de.classList.toggle('mks-mini', w === 'pc' && get('mkc:sideMini') === '1');
@@ -84526,7 +84543,7 @@ html.tv #trBar .sl-skip { height: 44px; font-size: 18px; }
 html:not(.mk-menufix-off) #mkSide .mks-h{text-align:left;unicode-bidi:normal}
 /* TV: the row-position dots sat over the side menu rail and over the open menu. They now sit just right of the rail and
    hide while the menu is open. */
-html.mks-tv:not(.mk-menufix-off) #pvStrip{left:calc(var(--mks-w,84px) + 5px)}
+html.mks-tv:not(.mk-menufix-off) #pvStrip{left:calc(var(--mks-w,84px) + var(--tv-g,16px) + 8px)}
 html.mks-tv.mk-mks-open:not(.mk-menufix-off) #pvStrip{visibility:hidden}
 /* Computer, icons-only side menu on shorter windows: rows were taller than in the full menu, so the last items (Watch from
    a link, More) fell behind the Settings/Account footer. Rows are tighter below 900 px and a fade shows there is more. */
