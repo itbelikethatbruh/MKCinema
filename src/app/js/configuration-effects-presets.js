@@ -111,7 +111,12 @@ const Health = {
         s: [open.join(','), h.classList.contains('ezb-menu-open'), !!x && x.className, !!document.fullscreenElement, (window.S && S.view) || '', more].join('|') };
     } catch (e) { return { any: false, s: '' }; }
   },
-  backCheck(before) { /* 3.0.3 health clear */ if (!before.any) return; setTimeout(() => { if (this.sig().s !== before.s) return; setTimeout(() => { if (this.sig().s === before.s) { this.add('err:back_noop', 20); this.add(`err:back_noop:${before.top || ''}`, 20); } }, 1300); }, 700); },
+  backCheck(before) { /* 3.0.3 health clear */ if (!before.any) return; setTimeout(() => { if (this.sig().s !== before.s) return; setTimeout(() => { if (this.sig().s === before.s) {
+    /* 3.25.7 stall once: Back pressed again on the same stuck screen is one problem, not one per press. Off: mkc:stallOnceOff=1 */
+    const again = this.noop && this.noop.s === before.s && Date.now() - this.noop.at < 60000; this.noop = { s: before.s, at: Date.now() };
+    let off = false; try { off = localStorage.getItem('mkc:stallOnceOff') === '1'; } catch (e) { off = false; }
+    if (again && !off) { this.add('note:back_noop_again', 20); return; }
+    this.add('err:back_noop', 20); this.add(`err:back_noop:${before.top || ''}`, 20); } }, 1300); }, 700); },
   // the film is drawn by the app's own engine under the page: is something solid drawn over it?
   covered() {
     const W = innerWidth, H = innerHeight, own = document.getElementById('video');
@@ -221,14 +226,28 @@ const Health = {
         this.add(`play_wait:${s < 2 ? '0-2s' : s < 5 ? '2-5s' : s < 10 ? '5-10s' : s < 30 ? '10-30s' : '30s+'}`);
       }
     });
-    v.addEventListener('waiting', () => { const x = this.play; if (x && x.started) x.waitAt = Date.now(); });
+    /* 3.25.7 stall once: a wait right after a seek is the seek loading (note:stall_seek), not a stall; a pause or a hidden
+       page ends the wait; one film counts err:stall once, repeats are note:stall_again. Off: mkc:stallOnceOff=1 */
+    const so = (() => { try { return localStorage.getItem('mkc:stallOnceOff') !== '1'; } catch (e) { return true; } })();
+    v.addEventListener('seeking', () => { const x = this.play; if (x) x.seekAt = Date.now(); });
+    v.addEventListener('waiting', () => { const x = this.play; if (x && x.started) { x.waitAt = Date.now(); x.waitSeek = so && (v.seeking || Date.now() - (x.seekAt || 0) < 3000); } });
     v.addEventListener('playing', () => { const x = this.play; if (x) x.waitAt = 0; });
     v.addEventListener('error', () => { if (v.currentSrc && !pl.hidden) this.add('err:video_error', 10); });
     setInterval(() => {
       const x = this.play; if (!x || x.done) return;
       if (pl.hidden) { done(!x.started && Date.now() - x.at > 8000 ? 'err:play_left_waiting' : ''); return; }
       if (!x.started && Date.now() - x.at > 30000 && !v.paused) done('err:play_never');
-      if (x.started && x.waitAt && Date.now() - x.waitAt > 5000) { x.waitAt = 0; this.add('err:stall', 20); }
+      if (so && x.waitAt && (v.paused || document.hidden)) x.waitAt = 0;
+      if (x.started && x.waitAt && Date.now() - x.waitAt > 5000) {
+        x.waitAt = 0;
+        if (!so) this.add('err:stall', 20);
+        else if (x.waitSeek) this.add('note:stall_seek', 20);
+        else {
+          let fk = ''; try { const c = P.ctx; fk = c && c.meta ? String(c.video ? c.video.id : c.meta.id) : ''; } catch (e) { fk = ''; }
+          if (x.stalled || (fk && fk === this.stallKey)) this.add('note:stall_again', 20);
+          else { x.stalled = true; this.stallKey = fk; this.add('err:stall', 20); this.add(`err:stall:${document.documentElement.classList.contains('mk-native-on') ? 'native' : 'page'}`, 20); }
+        }
+      }
       // sound with no picture: the film runs but its picture is hidden or has not arrived
       if (x.started && !v.paused && !v.muted && v.volume > 0) {
         if (document.documentElement.classList.contains('mk-native-on')) {

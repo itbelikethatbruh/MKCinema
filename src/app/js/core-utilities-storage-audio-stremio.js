@@ -930,7 +930,8 @@ class StremioEngine {
         const tt = await this.altId(type, id, part);
         if (tt) { const m = await this.fetchMeta(type, tt, true); if (m && !StremioEngine.thinMeta(m)) return part && part.id === id && /^tt\d+$/.test(String(id)) ? StremioEngine.fillMeta(part, m) : { ...StremioEngine.fillMeta(m, part || {}), id: m.id || tt, _fromId: id }; }
       } catch (e) { /* the page keeps what it has */ }
-      if (!part || StremioEngine.thinMeta(part)) { try { Health.add('err:meta_empty', 5); } catch (e) { /* counts off */ } }
+      // 3.25.7 stall once: one empty title counts once per visit, not once per screen that asks for it
+      if (!part || StremioEngine.thinMeta(part)) { try { const mk = `meta_empty:${type}:${id}`; if (!Health.once.has(mk)) { Health.once.add(mk); Health.add('err:meta_empty', 5); } } catch (e) { /* counts off */ } }
     }
     if (part) return part;
     // an addon that answered "not mine" counts; throw only when every addon failed

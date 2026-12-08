@@ -584,6 +584,57 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Files: tools/journey-check.mjs
 - Verified by: forced banner turn inside the watch window: origin/main tool FAIL `img moved 34 px; button "Show featured 2" moved 24 px`, this tool PASS; normal phone run on live 53/0.
 - Risk/rollback: a real jump inside the banner during a turn is no longer caught in that one window (banner jumps without a turn still are).
+### 2026-12-08 08:25 · Mac app · Any pop-up or new-window link closes the Mac app (Update button, "Open the addon's page")
+- Status: fixed+verified (macOS 15 and 26 runners)
+- Symptom: the Mac app quits at once when the page opens a new window: Settings › Updates › Update (window.open) and "Open the addon's page" on "The addon sent a message, not a video" (target=_blank link). Reported on 1.4.0/1.4.1; device: desktop (Mac).
+- Root cause: `mac/main.js` implemented `webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:` in JXA. Whatever a JXA method returns for an `id` result reaches WebKit as a bad pointer: EXC_BAD_ACCESS in `WebKit::UIDelegate::UIClient::createNewPage` (crash report from the runner). Every version with that method crashed; the launch test never opened a window, so CI stayed green.
+- Fix: the method is gone (WebKit then opens no second window and asks nothing). The page bridge reports new windows instead: `window.open` with no target or a non-_self target, and target=_blank or Cmd-clicked links that the page did not cancel, send `open`; `bridge()` (main frame of MKCinema's page only) loads MKCinema pages in the window and hands the rest to `openOutside` (same scheme list). Frames still can't open anything.
+- Files: mac/main.js, .github/workflows/mac-smoke.yml
+- Verified by: new launch-test step (flag `selftest-links`: window.open + target=_blank link click from the page, then the normal ping). Before the fix: both runners crashed (osascript .ips, `missing: opened outside example.com`, run 48016340151). After: macOS 15 and 26 PASS, `opened outside example.com` and `example.org` logged, app quits by itself (run 48017357990).
+- Not verified: a real person's Mac; middle-click (auxclick) on links opens nothing now.
+- New UI text: none.
+### 2026-12-08 08:25 · Mac app · Mac app 1.4.1 says it is 1.4.0, so Updates offers 1.4.1 forever
+- Status: fixed+verified (macOS 15 and 26 runners)
+- Symptom: after installing 1.4.1, Settings › Updates still shows "On this device: 1.4.0 · Newest: 1.4.1" with an Update button; device: desktop (Mac).
+- Root cause: `mac/main.js` had `VERSION = '1.4.0'` hard-coded; the 1.4.1 package bump changed Info.plist and package.sh only.
+- Fix: VERSION is read from the bundle's Info.plist (CFBundleShortVersionString), falling back to 1.4.1.
+- Files: mac/main.js, .github/workflows/mac-smoke.yml (checks the log says `started <Info.plist version>`)
+- Verified by: runners log `started 1.4.1`; the new check passes.
+
+### 2026-12-08 04:30 · UI/TV · TV Home: posters at the screen edge, start jumps, a slow addon holding rows back
+- Status: fixed+verified in emulated TV (960x540, TV user agent, Playwright Chromium, minified + lazy-split build); not verified on a real TV
+- Symptom (Android TV, Reddit): with the Top menu, posters and wide cards sat on the left edge of the screen (Interface size made no difference); Home jumped at start; rows filled slowly.
+- Root causes:
+  1. `--tv-g` was `max(16px, 5vw - 48px)` = 16 px on 960 px TV pages (most TVs), inside the part TVs crop. Premiere Home also indents row titles 25 px but not the posters, so posters started 25 px left of their titles. On TV engines before Chrome 79 `max()` is unknown, so the value was invalid and the edge was 0. (mkc-ds-css, mk-330-premiere css)
+  2. TV side menu classes (`mks-on mks-tv`) were set by `MKRail.apply()` ~1 s after first paint: `main` moved 84 px right (layout shift 0.565 in Chrome's own measure). (mk-3152-side)
+  3. Instant Home picture (mk-289-fast-save/-show) did not match the real Home on premiere/light looks: no side menu strip, a dark box and dark fade instead of the page-colour fades (#pvScrim), logo filter lost, and the banner art saved before a late art answer that the next start does use. The swap at the end of the start looked like a jump.
+  4. `renderHome` late rows hold one of 3 turns (`AllRows.slot`) for the whole fetch (15 s timeout): a slow addon's catalogs stopped every row behind them.
+- Fix: TV-safe edge 48 px (5 %) with the Top menu, 16 px with the side menu, plain values first and max() under @supports; premiere Home posters start under their row titles and the row marker strip sits in that gap; side menu classes set in the head script `side-default.js` (apply() takes them off when the device should not have them); the instant picture records the page-colour fades, the side strip, logo filter and the cached art; a late row passes its turn on after 2.5 s (its own row keeps waiting).
+- Files: src/app/css/mkc-ds-css-design-system-one.css, src/app/css/mk-330-premiere-css-tokens-only-premiere.css, src/app/css/mk-3201-menu-css-menu-polish-rollback.css, src/app/js/side-default.js, src/app/js/mk-3152-side-side-menu-rollback.js, src/app/js/mk-289-fast-save-instant-home-tvs.js, src/app/js/mk-289-fast-show-instant-home-tvs.js, src/app/js/application-views-detail-player-studio.js, app/index.html
+- Commit: (this commit)
+- Verified by: web-src check OK; minify + csp-hash; es-check minified 0 (1 allowed), live-style build + 36 lz files 0; onclick stubs 0; smoke-web minified desktop+phone ok; layout-check 12/12; rig on build 3.25.6 vs patched: Top menu first poster x 16 -> 73 (= title), side menu 100 -> 125 (= title); start layout shift side menu 0.60 -> 0.04; second start picture matches (frames); fake addon with 4 catalogs answering in 9 s: rows behind them asked at 10.3 s+ -> 3.5 s; boot rig TV cold 5+5 runs Home ready median 10.1 -> 9.4 s (within noise); journey-check --devices=tv live 66/0, patched 66/0.
+- Risk/rollback: TV layout only (html.tv). Side menu rollback mkc:sideOff=1 still works (Top menu then gets the 48 px edge). A late row can now run 4+ fetches at once while slow ones finish.
+- New UI text: none.
+
+### 2026-12-08 Phone banner soft and swapping pictures; phone trailers boxed (web patch 3.25.7-phone-art-trailers, tmdb-person v16)
+- Symptom: on phones the Home banner looked blurry, pictures could change after they showed, and trailers played in a small box in landscape with the bar under them.
+- Root cause: the tall phone banner (412x705) cuts the middle third out of a 1280x720 wide picture and scales it about 2.5x; the 2.46.4 first-screen rule also turned every phone banner into the 1280 px copy and swapped a small copy for the full one on screen; a late art answer could repaint the banner while the start-up class was still on. Trailers only went full screen from the bar button, and full screen kept 16 px padding and the bar below the video.
+- Fix: phones (html.mk-ph, tall banner) show the title's best-liked textless 2:3 poster at full size (w780 on Data Saver/2g/3g), else the full-size wide picture; the picture a title first shows with is kept for the visit (heroArt/HeroPic), the first banner waits up to 1.2 s for it; tmdb-person v16 returns `poster` in a=art. Touch devices open trailers full screen + landscape (retry on next tap if refused), video fills the screen, bar floats and hides after 3 s, leaving full screen closes the trailer; iPhone fills the window. YouTube page keeps its own layout.
+- Files: app/index.html (web patch, via release), app/supabase/functions/tmdb-person/index.ts
+- Verified by: Pixel 7 rig with a v16 stand-in: banner naturalWidth 2000 (was 1280), one picture per title from first paint; trailer frame 915x412 full screen (was 590x332), es-check 0, smoke ok.
+- Risk/rollback: original posters are 0.5-2 MB each (the next one is fetched ahead); textless posters on TMDB can be fan-made (filtered to vote average >= 5). Rollbacks mkc:phArtOff=1, mkc:trFullOff=1.
+
+
+### 2026-12-07 18:45 · counters · Problem counters stacking (err:stall and others)
+- Status: fixed+verified (counting logic; real-device stalls not reproduced)
+- Symptom: err:stall, err:back_noop, err:meta_empty, err:pv_trail piled up per person instead of per problem; Pulse showed them as many problems. all devices.
+- Root cause: configuration-effects-presets.js Health.init counted every wait over 5 s as a stall (also the load after a seek and a wait the viewer paused through), up to 20 per visit for one film; Health.backCheck counted every Back press on the same stuck screen; StremioEngine.fetchMeta counted err:meta_empty per call (each screen asking for the same title); mk-3218 counted YouTube embed refusals (150/101/100, outside cause) as err:pv_trail.
+- Fix: stall = once per film (+ err:stall:native|page), repeats note:stall_again, seek loads note:stall_seek, pause/hidden page ends the wait; repeat Back on the same stuck screen within 60 s = note:back_noop_again; meta_empty once per title per visit; pv_trail 150/101/100 = note:pv_trail:<code>.
+- Files: src/app/js/configuration-effects-presets.js, src/app/js/core-utilities-storage-audio-stremio.js, src/app/js/mk-3218-tv-fixes-idle-trailer-tv.js, app/index.html
+- Commit: see PR
+- Verified by: web-src check ok; minify + csp-hash; es-check minified 0; stub grep 0; smoke-web /tmp/web desktop+phone ok; stall test (patches/3.25.7-stall-once/test/stall.cjs) PASS on repo build and on b2967+patch, FAIL on live d2967 (paused wait and seek load counted as stalls, 2 stalls and 2 Back presses each counted twice).
+- Risk/rollback: rates drop on Pulse from this version on (counts become per problem). localStorage mkc:stallOnceOff=1 restores the old stall/back_noop counting.
+- New UI text: none
 
 ### 2026-12-08 08:50 · module 1 playback · live HLS on Safari stays black when Safari's own player can't load it
 - Status: fixed, not verified on device

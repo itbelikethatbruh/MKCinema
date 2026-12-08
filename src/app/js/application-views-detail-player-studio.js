@@ -172,6 +172,8 @@ async function renderHome() {
   const jobs = (cats.map(async (cat, i) => {
     const sec = rowShell(cat.name, `${cat.type} · ${cat.addon.manifest.name}`, { more: () => openCatalog(cat) }); sec.dataset.rk = `cat:${cat.addon.manifest.id}/${cat.type}/${cat.id}${cat._fix && cat._fix.genre ? `/${cat._fix.genre}` : ''}`; rows.appendChild(sec);
     const late = i >= AllRows.NOW; if (late) { await AllRows.slot(); if (!sec.isConnected) { AllRows.free(); return; } }
+    // 3.25.8 a slow addon keeps its row waiting, not the rows behind it: its turn passes on after 2.5 s
+    let held = late; const pass = () => { if (held) { held = false; AllRows.free(); } }, passT = late ? setTimeout(pass, 2500) : 0;
     try {
       const metas = await engine.fetchCatalog(cat);
       // Home only shows rows that have something in them; empty or failing catalogs stay in Discover and the addon manager
@@ -179,7 +181,7 @@ async function renderHome() {
       { const shown = IS_TV ? (window.MK_LITE ? 12 : 24) : (typeof HomeLazy !== 'undefined' ? HomeLazy.first() : 40); const ax = typeof AddonUI === 'undefined' ? 'poster' : AddonUI.layout(cat, metas); sec._ax = ax; if (ax !== 'poster') sec.classList.add(`ax-${ax}`); fillRail(sec, metas.slice(0, shown).map((m, k) => (ax === 'poster' ? cardHTML(m) : AddonUI.card(m, ax, k))).join('')); if (typeof Endless !== 'undefined') Endless.attach(sec, cat, metas, Math.min(shown, metas.length)); }
       if (!heroSet && (bHas ? cat.type === bType : i <= 2)) { const hl = metas.filter((m) => m.background || m.poster).slice(0, 8), fh = window.__mkFastHero; /*mk-311-home*/ if (fh && !bHas && !hl.some((m) => m && m.id === fh)) { if (!heroAlt) heroAlt = hl; } else { heroSet = true; setHeroList(hl); } }
     } catch (e) { sec.remove(); console.warn('Home row skipped:', cat.name, e.message); }
-    finally { if (late) { AllRows.free(); AllRows.after(); } }
+    finally { if (late) { clearTimeout(passT); pass(); AllRows.after(); } }
   }));
   await Promise.allSettled(jobs.slice(0, AllRows.NOW));
   if (!heroSet && heroAlt && heroAlt.length) { heroSet = true; setHeroList(heroAlt); } /*mk-311-home*/

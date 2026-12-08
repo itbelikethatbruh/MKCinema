@@ -36,7 +36,10 @@
     P.stopTrailer = function () {
       var code = this.lastErr;
       if (code != null) {
-        this.lastErr = null; H('err:pv_trail:' + String(code).replace(/[^\w]/g, '').slice(0, 8));
+        // 3.25.7 stall once: YouTube refusing an embed (150/101/100: the owner switched embedding off) is outside the app,
+        // like trailer:150 (note:); other codes stay err:
+        var cd = String(code).replace(/[^\w]/g, '').slice(0, 8);
+        this.lastErr = null; H((/^(150|101|100)$/.test(cd) ? 'note:pv_trail:' : 'err:pv_trail:') + cd);
         var next = this.cands && this.cands.shift();
         if (next && this.allowed()) { try { if (this.yt && this.yt.destroy) this.yt.destroy(); } catch (e) { /* gone */ } this.yt = null; return play0.call(this, null, next); }
       }

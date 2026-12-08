@@ -83,13 +83,15 @@ html.pv.tv.pv-home .pv-away{opacity:0;pointer-events:none;transition:opacity var
 html.pv.tv.pv-home.pv-tall #hero .hero-body{opacity:0}
 html.pv.tv.pv-home #hero .hero-body{transition:opacity var(--dur-quick) linear}
 html.pv.tv.pv-home #homeRows .row-head{padding-left:25px}
+/* 3.25.8 posters start under their row title (they started 25 px left of it, at the TV's cropped edge with the top menu) */
+html.pv.tv.pv-home #homeRows .rail{padding-left:calc(var(--tv-g,16px) + 25px);scroll-padding-inline-start:calc(var(--tv-g,16px) + 25px)}html.pv.tv.pv-home #homeRows .yh-addg{padding-left:27px;scroll-padding-inline-start:27px}
 html.pv.tv.pv-home #homeRows .t10-bar{display:none}
 html.pv .pv-of{margin-left:10px;font-size:calc(var(--fs-micro) * var(--ts,1));font-weight:var(--fw-medium,500);letter-spacing:.12em;text-transform:uppercase;color:var(--text-faint)}
 
 /* film-strip marker: where you are among the rows */
 #pvStrip{display:none}
 html.pv.tv.pv-home.pv-rows #pvStrip{display:flex}
-#pvStrip{position:fixed;left:5px;top:calc(var(--pv-top,250px) + 34px);z-index:3;flex-direction:column;gap:6px;pointer-events:none}
+#pvStrip{position:fixed;left:calc(var(--tv-g,16px) + 8px);top:calc(var(--pv-top,250px) + 34px);z-index:3;flex-direction:column;gap:6px;pointer-events:none}
 #pvStrip i{display:block;width:4px;height:9px;border-radius:var(--r-xs);background:rgba(var(--brand-rgb),.22);transition:transform var(--dur-quick) var(--ease-out),background-color var(--dur-quick) linear}
 #pvStrip i.cur{background:var(--brand);transform:scaleY(1.6)}
 html.pv-nums #pvStrip{display:none!important}
