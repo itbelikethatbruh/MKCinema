@@ -48,7 +48,8 @@ const Remind = {
     if (!due.length) return;
     due.forEach(([k]) => delete o[k]); Store.set('reminders', o);
     const t = due.map(([, r]) => `${r.name}${r.sub ? ` ${r.sub}` : ''}`);
-    toast(`Out now: ${t.slice(0, 2).join(', ')}${t.length > 2 ? ` and ${t.length - 2} more` : ''}`, 'info', 7000);
+    const nb = window.MkNt && due.every(([k, r]) => MkNt.take({ key: `out:${k}`, ic: 'bell-ring', text: `Out now: ${r.name}${r.sub ? ` ${r.sub}` : ''}`, go: /^tt\d+/.test(k) ? { a: 'detail', id: k.split(':')[0], t: k.indexOf(':') > 0 ? 'series' : 'movie' } : null })); // 3.26.2 to the bell
+    if (!nb) toast(`Out now: ${t.slice(0, 2).join(', ')}${t.length > 2 ? ` and ${t.length - 2} more` : ''}`, 'info', 7000);
     if (typeof Alerts !== 'undefined' && Alerts.on()) Alerts.send(`Out now\n${t.map((x) => `• ${x}`).join('\n')}`);
   },
   /* at the end of the newest episode: when the next one airs, with Remind me */

@@ -138,6 +138,7 @@ const Friends = {
   },
   /* a quiet note: never over a film. While a film plays, only the badge on the Friends button changes. */
   note(text, chatWith) {
+    if (window.MkNt && MkNt.take({ key: `fr:${text}`, ic: chatWith ? 'message-circle' : 'users', tag: 'Social Hub', text, go: { a: 'friends', id: chatWith || '' }, renew: true })) return; // 3.26.2 to the bell
     if (this.playerOpen() || this.layerOpen()) return;
     toast(text, 'info', 4200, 'friends');
     if (chatWith) this.pendingChat = chatWith;

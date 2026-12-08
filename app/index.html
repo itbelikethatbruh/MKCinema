@@ -12483,7 +12483,8 @@ const Governor = {
     const changed = CFG.quality !== 'low' || P.amb;
     if (CFG.quality !== 'low') { CFG.quality = 'low'; applyPreset('low'); saveCfg(); applyAll(); }
     if (P.amb && why.startsWith('Battery')) { P.amb = false; $('#pAmb').classList.remove('on'); $('#amb').style.opacity = '0'; }
-    if (changed) toast(`${why}, so effects are now Low${why.startsWith('Battery') ? ' and ambilight is off' : ''}. Change it in Settings › Performance.`, 'info', 6000);
+    const lowT = `${why}, so effects are now Low${why.startsWith('Battery') ? ' and ambilight is off' : ''}. Change it in Settings › Performance.`;
+    if (changed && !(window.MkNt && MkNt.take({ key: 'perf:low', ic: 'gauge', text: lowT, go: { a: 'set', s: 'performance' } }))) toast(lowT, 'info', 6000); // 3.26.2 to the bell
   },
 };
 
@@ -12663,6 +12664,7 @@ const Notice = {
     } catch (e) { /* offline or blocked: keep what is shown */ } finally { this.busy = false; this.at = Date.now(); }
   },
   show(t) {
+    if (document.readyState === 'loading') { addEventListener('DOMContentLoaded', () => this.show(t), { once: true }); return; } // 3.26.2 the bell is made by then
     this.text = t;
     let el = $('#mkNotice');
     let seen = ''; try { seen = localStorage.getItem('mkc:noticeSeen') || ''; } catch (e) { /* private mode */ }
@@ -12673,6 +12675,7 @@ const Notice = {
       el.querySelector('button').addEventListener('click', () => { try { localStorage.setItem('mkc:noticeSeen', this.text); } catch (e) { /* private mode */ } el.hidden = true; });
       document.body.appendChild(el); icons();
     }
+    if (window.MkNt && MkNt.take({ key: `notice:${t}`, ic: 'megaphone', tag: 'MKCinema', text: t })) { try { localStorage.setItem('mkc:noticeSeen', t); } catch (e) { /* private mode */ } el.hidden = true; return; } // 3.26.2 to the bell
     el.querySelector('span').textContent = t; el.hidden = false;
   },
   async save(t) {
@@ -19137,7 +19140,8 @@ const NewEps = {
     const fresh = found.filter((e) => !old.has(e.vid));
     if (fresh.length) {
       const f = fresh[0], more = fresh.length - 1;
-      toast(`New episode: ${f.name} S${f.s} · E${f.e}${more ? ` and ${more} more` : ''}`, 'info', 5200, 'newEps');
+      if (window.MkNt) fresh.slice(0, 6).forEach((x) => MkNt.take({ kind: 'ep', key: `ep:${x.vid}`, text: x.name, name: x.name, poster: x.poster, id: x.metaId, vid: x.vid, s: x.s, e: x.e, title: x.title })); // 3.26.2 to the bell
+      else toast(`New episode: ${f.name} S${f.s} · E${f.e}${more ? ` and ${more} more` : ''}`, 'info', 5200, 'newEps');
       if (typeof Alerts !== 'undefined') Alerts.episodes(fresh);
     }
     if (S.view === 'home') this.row();
@@ -19553,7 +19557,7 @@ const Updater = {
     if (v.web && this.newer(v.web, APP_VERSION)) this.swFetch();
     if (v.web && this.newer(v.web, APP_VERSION) && Store.raw.get('updSkip', '') !== `web:${v.web}`) { if (!this.quiet()) return this.bar('web', v); if (this.pend !== v.web) { this.pend = v.web; try { Usage.add('feat', 'upd_quiet'); } catch (e) { /* counts off */ } } } // 3.12.1
     const app = this.appVer();
-    if (app && v.android && this.newer(v.android, app) && Store.raw.get('updSkip', '') !== `app:${v.android}`) return this.bar('app', v);
+    if (app && v.android && this.newer(v.android, app) && Store.raw.get('updSkip', '') !== `app:${v.android}`) { if (window.MkNt && MkNt.take({ key: `upd:${v.android}`, ic: 'refresh-cw', tag: 'Updates', text: `${IS_TV ? 'TV app' : 'Android app'} ${v.android} is ready`, go: { a: 'set', s: 'updates' } })) return; return this.bar('app', v); } // 3.26.2 to the bell
   },
   /* 3.21.6-tv-update */
   tvDlNeed() { try { if (!IS_TV || localStorage.getItem('mkc:tvUpdOff') === '1') return false; } catch (e) { /* storage off */ } try { return this.noPerm === true || !(window.MKAndroid && typeof MKAndroid.updateProgress === 'function'); } catch (e) { return true; } },
@@ -27380,6 +27384,7 @@ try { FromStremio.init(); } catch (e) { console.warn('From Stremio:', e); }
 .wn-new .wn-tag{color:var(--gold);border-color:rgba(205,180,126,.35)}
 .wn-fixed .wn-tag{color:var(--ink)}
 .wn-foot{justify-content:space-between;margin-top:6px}
+.wn-modal .wn-foot{position:sticky;bottom:0;z-index:1;margin-top:0;padding:12px 0 2px;background:var(--glass-solid,rgba(9,9,10,.97))}
 .wn-all .wn-rel:first-of-type{padding-top:0}
 @media (max-width:520px){.wn-items li{grid-template-columns:minmax(0,1fr);gap:6px}}
 </style>
@@ -28616,7 +28621,9 @@ const WhatsNew = {
       return `<li class="wn-${esc(k)}"><span class="wn-tag"><i data-lucide="${ic}"></i>${label}</span><div><b>${esc(t)}</b><small>${esc(d)}</small></div></li>`;
     }).join('')}</ul></section>`).join('');
   },
-  open(prev) {
+  open(prev) { return this.card(prev); },
+  /* 3.26.2 the card itself; open() is what the start-up gates wrap, the bell calls card() */
+  card(prev) {
     const all = this.since(prev || '0'); if (!all.length) return;
     const shown = all.slice(0, 3), more = all.length - shown.length;
     const el = X8.layer('whatsNew', { label: 'What’s new', icon: 'sparkles', eyebrow: 'Updated' });
@@ -28641,7 +28648,7 @@ const WhatsNew = {
   },
   section() {
     return { id: 'whatsnew', icon: 'sparkles', label: 'What’s new', intro: `You’re on MKCinema ${APP_VERSION}. Every update in the last few days, newest first. The full history is in CHANGELOG.md on GitHub.`, rows: () => [
-      { key: 'wnCard', label: 'Show what’s new after an update', help: 'One card, once per update, the first time MKCinema opens on the new version.', type: 'toggle', get: () => !Store.raw.get(this.OFF, false), set: (v) => Store.raw.set(this.OFF, !v) },
+      { key: 'wnCard', label: 'Show what’s new after an update', help: 'One note in Notifications, once per update.', type: 'toggle', get: () => !Store.raw.get(this.OFF, false), set: (v) => Store.raw.set(this.OFF, !v) },
       { html: () => { /* 3.5.4 newest first, older on request */ const all = RELEASES.filter((r) => !this.newer(r.v, APP_VERSION)); this.rest = all.slice(12); return `<div class="wn-all">${this.list(all.slice(0, 12))}</div>${this.rest.length ? '<div class="inrow wn-more"><button class="btn btn-ghost btn-sm" type="button" data-nav data-wn-more><i data-lucide="history"></i>Older updates</button></div>' : ''}`; } },
       { html: () => '<p class="tour-note"><a class="u" href="https://github.com/itbelikethatbruh/MKCinema/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Full changelog on GitHub</a> · <a class="u" href="https://github.com/itbelikethatbruh/mkcinema/issues/new/choose" target="_blank" rel="noopener">Report a problem</a></p>' },
     ] };
@@ -28661,7 +28668,9 @@ const WhatsNew = {
     if (!prev) prev = Store.get('toured', false) ? (RELEASES[1] && RELEASES[1].v) || '' : APP_VERSION;
     Store.raw.set(this.KEY, APP_VERSION);
     if (!this.newer(APP_VERSION, prev) || Store.raw.get(this.OFF, false)) return;
-    this.later(prev);
+    // 3.26.2 a note in Notifications instead of a card over the page (the bell's code is read later in the page)
+    const note = () => { if (window.MkNt && MkNt.take({ key: `wn:${APP_VERSION}`, ic: 'sparkles', tag: 'What’s new', text: `What’s new in MKCinema ${APP_VERSION}`, go: { a: 'wn', p: prev } })) return; this.later(prev); };
+    if (document.readyState === 'loading') addEventListener('DOMContentLoaded', note, { once: true }); else note();
   },
 };
 try { WhatsNew.init(); } catch (e) { console.warn('What’s new:', e); }
@@ -45311,7 +45320,7 @@ const PeakUp = {
   C.tune = function (c, metaIn) {
     if (!c) return;
     if (c.drm && !c._drmOk) {
-      toast(`${c.name} is a protected channel (DRM). MKCinema can’t play protected channels yet. Open it in another player if your service allows it.`, 'err', 7000);
+      toast(`${c.name} is a protected channel (DRM). MKCinema can’t play protected channels yet.`, 'err', 7000);
       return;
     }
     const d = this.data.get(c.list);
@@ -45669,6 +45678,7 @@ const Friends = {
   },
   /* a quiet note: never over a film. While a film plays, only the badge on the Friends button changes. */
   note(text, chatWith) {
+    if (window.MkNt && MkNt.take({ key: `fr:${text}`, ic: chatWith ? 'message-circle' : 'users', tag: 'Social Hub', text, go: { a: 'friends', id: chatWith || '' }, renew: true })) return; // 3.26.2 to the bell
     if (this.playerOpen() || this.layerOpen()) return;
     toast(text, 'info', 4200, 'friends');
     if (chatWith) this.pendingChat = chatWith;
@@ -49229,7 +49239,9 @@ body.mk-player-on .rec-pill,html.tv .rec-pill{bottom:auto;top:calc(14px + env(sa
       if (r.why === 'stopped') r.why = '';
       this.persist(r); this.tick();
       const dot = (t) => (/[.!?]$/.test(t) ? t : `${t}.`);
-      if (r.state === 'done') toast(`${r.name} is recorded${r.why ? ` (it ended early: ${r.why.replace(/[.]$/, '')})` : ''}. Save it from Live TV › Recordings.`, r.why ? 'info' : 'ok', 7000, `recd${r.id}`);
+      const recT = r.state === 'done' ? `${r.name} is recorded${r.why ? ` (it ended early: ${r.why.replace(/[.]$/, '')})` : ''}. Save it from Live TV › Recordings.` : dot(`${r.name} wasn’t recorded: ${r.why || 'nothing arrived from the channel'}`);
+      if (window.MkNt && MkNt.take({ key: `rec:${r.id}`, ic: 'circle-dot', text: recT, go: { a: 'view', v: 'tv' }, renew: true })) { /* 3.26.2 to the bell */ }
+      else if (r.state === 'done') toast(`${r.name} is recorded${r.why ? ` (it ended early: ${r.why.replace(/[.]$/, '')})` : ''}. Save it from Live TV › Recordings.`, r.why ? 'info' : 'ok', 7000, `recd${r.id}`);
       else toast(dot(`${r.name} wasn’t recorded: ${r.why || 'nothing arrived from the channel'}`), 'err', 8000, `recd${r.id}`);
       if (!this.list().some((x) => x.state === 'rec')) this.paint();
     },
@@ -53693,7 +53705,7 @@ const Lite = {
   init() {
     try { MKLog.add('info', `lite: ${window.MK_LITE || 'off'} (setting ${this.mode()}, ram ${navigator.deviceMemory || '?'} GB, cpus ${navigator.hardwareConcurrency || '?'})`); } catch (e) { /* log is optional */ }
     if (IS_TV && window.MK_LITE && window.MK_LITE !== 'on' && !Store.raw.get('liteTold', false)) {
-      const tell = () => { if (!$('#player').hidden) { setTimeout(tell, 20000); return; } Store.raw.set('liteTold', true); toast('Snappy mode is on for this TV, so the remote stays quick. Settings › Performance.', 'info', 7000); }; setTimeout(tell, 9000); /* 3.12.1: never over a film */
+      const tell = () => { if (!$('#player').hidden) { setTimeout(tell, 20000); return; } Store.raw.set('liteTold', true); if (!(window.MkNt && MkNt.take({ key: 'perf:lite', ic: 'gauge', text: 'Snappy mode is on for this TV, so the remote stays quick. Settings › Performance.', go: { a: 'set', s: 'performance' } }))) toast('Snappy mode is on for this TV, so the remote stays quick. Settings › Performance.', 'info', 7000); }; /* 3.26.2 to the bell */ setTimeout(tell, 9000); /* 3.12.1: never over a film */
     }
     if (IS_TV && !window.MK_LITE && this.mode() === 'auto' && !Store.raw.get('liteAsked', false)) this.watch();
   },
@@ -53958,16 +53970,18 @@ html.tv .lh-g.nav-focus,html.tv .lh-sw button.nav-focus{outline:2px solid var(--
       const tabs = q('#tabs'), tools = q('.dock-tools'); if (!tabs || !tools) return;
       qa('.tab', tabs).forEach((t) => t.classList.toggle('ezb-off', !KEEP.includes(t.dataset.view)));
       if (!q('#ezbSearch', tabs)) {
-        tabs.insertAdjacentHTML('beforeend', `<span class="ezb-sep" aria-hidden="true"></span><button type="button" class="ezb-ib" id="ezbSearch" data-nav aria-label="Search" title="Search">${ic('search')}</button><button type="button" class="ezb-ib" id="ezbMenuB" data-nav aria-label="Menu" title="Menu" aria-haspopup="menu" aria-expanded="false">${ic('menu')}</button>`);
+        tabs.insertAdjacentHTML('beforeend', `<span class="ezb-sep" aria-hidden="true"></span><button type="button" class="ezb-ib" id="ezbSearch" data-nav aria-label="Search" title="Search">${ic('search')}</button><button type="button" class="ezb-ib mk-ntb" id="ezbNt" data-nav aria-label="Notifications" title="Notifications" aria-haspopup="dialog" aria-expanded="false">${ic('bell')}</button><button type="button" class="ezb-ib" id="ezbMenuB" data-nav aria-label="Menu" title="Menu" aria-haspopup="menu" aria-expanded="false">${ic('menu')}</button>`);
         q('#ezbSearch').addEventListener('click', (e) => { e.stopPropagation(); const s = q('#openPalette'); if (s) s.click(); });
         q('#ezbMenuB').addEventListener('click', (e) => { e.stopPropagation(); this.toggle(e.currentTarget); });
+        q('#ezbNt').addEventListener('click', (e) => { e.stopPropagation(); if (window.MkNt) MkNt.toggle(e.currentTarget); }); if (window.MkNt) MkNt.badge(); // 3.26.2
         paint();
       } else if (tabs.lastElementChild && tabs.lastElementChild.id !== 'ezbMenuB') {   // a tab added later goes before Search
-        qa('.ezb-sep, #ezbSearch, #ezbMenuB', tabs).forEach((n) => tabs.appendChild(n));
+        qa('.ezb-sep, #ezbSearch, #ezbNt, #ezbMenuB', tabs).forEach((n) => tabs.appendChild(n));
       }
       if (!q('#ezbMenuP', tools)) {
-        tools.insertAdjacentHTML('beforeend', `<button type="button" class="ibtn" id="ezbMenuP" data-nav aria-label="Menu" title="Menu" aria-haspopup="menu" aria-expanded="false">${ic('menu')}</button>`);
+        tools.insertAdjacentHTML('beforeend', `<button type="button" class="ibtn mk-ntb" id="ezbNtP" data-nav aria-label="Notifications" title="Notifications" aria-haspopup="dialog" aria-expanded="false">${ic('bell')}</button><button type="button" class="ibtn" id="ezbMenuP" data-nav aria-label="Menu" title="Menu" aria-haspopup="menu" aria-expanded="false">${ic('menu')}</button>`);
         q('#ezbMenuP').addEventListener('click', (e) => { e.stopPropagation(); this.toggle(e.currentTarget); });
+        q('#ezbNtP').addEventListener('click', (e) => { e.stopPropagation(); if (window.MkNt) MkNt.toggle(e.currentTarget); }); if (window.MkNt) MkNt.badge(); // 3.26.2
         paint();
       }
       try { if (typeof DockFit !== 'undefined') DockFit.run(); } catch (e) { /* layout still fits */ }
@@ -56577,7 +56591,7 @@ const SportsPlus = {
           if (g.state === 'in') next = 60e3; else if (g.state === 'pre' && g.date - Date.now() < 20 * 60e3) next = Math.min(next, 2 * 60e3);
           if (was && was !== now && !this.hide()) {
             const fin = g.state === 'post';
-            this.alert(fin ? 'Full time' : 'Score', `${g.away.short} ${g.away.score} – ${g.home.score} ${g.home.short}${fin ? '' : ` · ${g.detail}`}`);
+            this.alert(fin ? 'Full time' : 'Score', `${g.away.short} ${g.away.score} – ${g.home.score} ${g.home.short}${fin ? '' : ` · ${g.detail}`}`, key);
           }
           this.seen[key] = now;
         });
@@ -56585,8 +56599,8 @@ const SportsPlus = {
     } catch (e) { /* try again later */ }
     this.wt = setTimeout(() => this.watch(), next);
   },
-  alert(title, body) {
-    toast(`${title}: ${body}`, 'ok', 8000, 'spxa');
+  alert(title, body, key) {
+    if (!(window.MkNt && MkNt.take({ key: `score:${key || body}`, ic: 'activity', text: `${title}: ${body}`, renew: true }))) toast(`${title}: ${body}`, 'ok', 8000, 'spxa'); // 3.26.2 to the bell
     try { if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification(title, { body, icon: '/icon-192.png', tag: 'mkc-score' }); } catch (e) { /* no notifications */ }
   },
   kids() { try { return typeof Seats !== 'undefined' && Seats.kids(); } catch (e) { return false; } },
@@ -58208,7 +58222,8 @@ const Remind = {
     if (!due.length) return;
     due.forEach(([k]) => delete o[k]); Store.set('reminders', o);
     const t = due.map(([, r]) => `${r.name}${r.sub ? ` ${r.sub}` : ''}`);
-    toast(`Out now: ${t.slice(0, 2).join(', ')}${t.length > 2 ? ` and ${t.length - 2} more` : ''}`, 'info', 7000);
+    const nb = window.MkNt && due.every(([k, r]) => MkNt.take({ key: `out:${k}`, ic: 'bell-ring', text: `Out now: ${r.name}${r.sub ? ` ${r.sub}` : ''}`, go: /^tt\d+/.test(k) ? { a: 'detail', id: k.split(':')[0], t: k.indexOf(':') > 0 ? 'series' : 'movie' } : null })); // 3.26.2 to the bell
+    if (!nb) toast(`Out now: ${t.slice(0, 2).join(', ')}${t.length > 2 ? ` and ${t.length - 2} more` : ''}`, 'info', 7000);
     if (typeof Alerts !== 'undefined' && Alerts.on()) Alerts.send(`Out now\n${t.map((x) => `• ${x}`).join('\n')}`);
   },
   /* at the end of the newest episode: when the next one airs, with Remind me */
@@ -80253,7 +80268,7 @@ html.mks-pc.mks-mini #mkSide .mks-tog{transform:scaleX(-1)}
       var pc = this.mode === 'pc', brand = q('.dock .brand svg');
       var top = pc ? '<div class="mks-top"><span class="mks-logo" translate="no">' + (brand ? brand.outerHTML : '') + '<b>MKCINEMA</b></span><button type="button" class="mks-tog" data-k="mini" aria-label="Side menu" title="Side menu">' + ic('panel-left') + '</button></div>' : '';
       var search = this.row('search', ic('search'), 'Search', pc ? '<kbd class="mks-st" translate="no">/</kbd>' : '', pc ? 'mks-search' : '');
-      var settings = this.row('#openSettings', ic('settings-2'), 'Settings');
+      var settings = this.row('nt', ic('bell'), 'Notifications', '', 'mk-ntb' + (window.MkNt && MkNt.has() ? ' has' : '')) + this.row('#openSettings', ic('settings-2'), 'Settings'); // 3.26.2 the bell
       n.innerHTML = (pc ? '' : '<div class="mks-pan"></div>') + '<div class="mks-col">' + top + (pc ? '' : this.me()) +
         (pc ? search : '') + '<div class="mks-list">' + (pc || this.more ? '' : search) + (this.more ? this.extra() : this.main()) + '</div>' +
         '<div class="mks-foot">' + settings + (pc ? this.me() : '') + '</div></div>';
@@ -80321,6 +80336,7 @@ html.mks-pc.mks-mini #mkSide .mks-tog{transform:scaleX(-1)}
       if (k === 'search') { var s = q('#openPalette'); if (s) s.click(); return; }
       if (k === 'tour') { try { openTour(0); } catch (e) { /* walkthrough missing */ } return; }
       if (k === 'updates') { try { openSettings('updates'); } catch (e) { /* settings missing */ } return; }
+      if (k === 'nt') { if (window.MkNt) { if (tv) this.close(true); MkNt.toggle(b); } return; } // 3.26.2
       if (k.indexOf('view:') === 0) {
         var t = q('#tabs .tab[data-view="' + k.slice(5) + '"]'); if (t) t.click(); else try { go(k.slice(5)); } catch (e) { /* view gone */ }
         this.mark(); if (this.more) { this.more = false; this.build(true); }
@@ -86634,18 +86650,18 @@ html.mk-ph #mkPill #mkPillSearch svg,html.mk-ph #mkPill #mkPillMenu svg{display:
 /* updates panel */
 html.mk-ph #mkNt{display:block;position:fixed;z-index:62;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));top:calc(62px + env(safe-area-inset-top,0px));max-height:min(70vh,560px);overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border-radius:24px;padding:18px 16px 12px;box-sizing:border-box;background:rgba(var(--k121216-c,18,18,22),.97);border:1px solid rgba(var(--kffffff-c,255,255,255),.08);box-shadow:0 24px 60px rgba(var(--k000000-c,0,0,0),.6);opacity:0;transform:translate3d(0,-8px,0) scale(.98);transform-origin:100% 0;pointer-events:none;transition:opacity .22s ease,transform .3s cubic-bezier(.2,.75,.2,1)}
 html.mk-ph #mkNt.open{opacity:1;transform:none;pointer-events:auto}
-#mkNt h2{margin:0 4px 12px!important;font-size:calc(19px * var(--ts,1))!important;font-weight:700!important;line-height:1.2!important;letter-spacing:0!important;text-transform:none!important;color:var(--kf4f1ea,#f4f1ea)!important}
-#mkNt .nt-empty{text-align:center;padding:26px 14px 30px;color:rgba(var(--kffffff-c,255,255,255),.62);font-size:calc(14.5px * var(--ts,1));line-height:1.5}
-#mkNt .nt-empty svg{width:30px;height:30px;opacity:.7;margin-bottom:12px}
-#mkNt .nt-empty b{display:block;margin-bottom:6px;color:var(--kf4f1ea,#f4f1ea);font-size:calc(18px * var(--ts,1))}
-#mkNt .nt-it{all:unset;box-sizing:border-box;display:flex;gap:12px;align-items:center;width:100%;padding:8px;border-radius:16px;cursor:pointer;-webkit-tap-highlight-color:transparent}
-#mkNt .nt-it:active,#mkNt .nt-it:focus-visible{background:rgba(var(--kffffff-c,255,255,255),.07)}
-#mkNt .nt-it img{width:48px;height:72px;border-radius:10px;object-fit:cover;flex:none;background:rgba(var(--kffffff-c,255,255,255),.06)}
-#mkNt .nt-tx{min-width:0;flex:1}
-#mkNt .nt-tx b{display:block;color:var(--kf4f1ea,#f4f1ea);font-size:calc(15px * var(--ts,1));line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#mkNt .nt-tx span{display:block;margin-top:3px;color:rgba(var(--kffffff-c,255,255,255),.62);font-size:calc(13px * var(--ts,1));line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#mkNt .nt-tx em{font-style:normal;color:var(--brand,#e8b04a);font-weight:700;font-size:calc(11px * var(--ts,1));letter-spacing:.08em;text-transform:uppercase}
-#mkNt .nt-new{width:8px;height:8px;border-radius:50%;background:var(--brand,#e8b04a);flex:none}
+#mkNt h2,#mkNtL h2{margin:0 4px 12px!important;font-size:calc(19px * var(--ts,1))!important;font-weight:700!important;line-height:1.2!important;letter-spacing:0!important;text-transform:none!important;color:var(--kf4f1ea,#f4f1ea)!important}
+#mkNt .nt-empty,#mkNtL .nt-empty{text-align:center;padding:26px 14px 30px;color:rgba(var(--kffffff-c,255,255,255),.62);font-size:calc(14.5px * var(--ts,1));line-height:1.5}
+#mkNt .nt-empty svg,#mkNtL .nt-empty svg{width:30px;height:30px;opacity:.7;margin-bottom:12px}
+#mkNt .nt-empty b,#mkNtL .nt-empty b{display:block;margin-bottom:6px;color:var(--kf4f1ea,#f4f1ea);font-size:calc(18px * var(--ts,1))}
+#mkNt .nt-it,#mkNtL .nt-it{all:unset;box-sizing:border-box;display:flex;gap:12px;align-items:center;width:100%;padding:8px;border-radius:16px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#mkNt .nt-it:active,#mkNt .nt-it:focus-visible,#mkNtL .nt-it:active,#mkNtL .nt-it:focus-visible{background:rgba(var(--kffffff-c,255,255,255),.07)}
+#mkNt .nt-it img,#mkNtL .nt-it img{width:48px;height:72px;border-radius:10px;object-fit:cover;flex:none;background:rgba(var(--kffffff-c,255,255,255),.06)}
+#mkNt .nt-tx,#mkNtL .nt-tx{min-width:0;flex:1}
+#mkNt .nt-tx b,#mkNtL .nt-tx b{display:block;color:var(--kf4f1ea,#f4f1ea);font-size:calc(15px * var(--ts,1));line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mkNt .nt-tx span,#mkNtL .nt-tx span{display:block;margin-top:3px;color:rgba(var(--kffffff-c,255,255,255),.62);font-size:calc(13px * var(--ts,1));line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mkNt .nt-tx em,#mkNtL .nt-tx em{font-style:normal;color:var(--brand,#e8b04a);font-weight:700;font-size:calc(11px * var(--ts,1));letter-spacing:.08em;text-transform:uppercase}
+#mkNt .nt-new,#mkNtL .nt-new{width:8px;height:8px;border-radius:50%;background:var(--brand,#e8b04a);flex:none}
 /* banner colour behind the top of Home */
 html.mk-ph #view-home{position:relative;isolation:isolate}
 html.mk-ph #view-home::before{content:"";position:absolute;z-index:-1;top:0;left:calc(-1 * max(16px,env(safe-area-inset-left,0px)));right:calc(-1 * max(16px,env(safe-area-inset-right,0px)));height:calc(150vh / var(--zoom,1));background-color:rgb(var(--mk-amb,24,24,28));-webkit-mask-image:linear-gradient(180deg,#000 0,#000 45%,transparent 100%);mask-image:linear-gradient(180deg,#000 0,#000 45%,transparent 100%);transition:background-color 1s ease;pointer-events:none}
@@ -86817,11 +86833,9 @@ html.mk-ph #view-explore #dxRows #dxPick:not([hidden]){margin:4px 0 30px!importa
       try { if (typeof S !== 'undefined' && S.view === v) { scrollTo({ top: 0, behavior: 'smooth' }); return; } go(v); } catch (er) {}
     });
     // corner pill: updates bell before the menu button
-    var bell = document.createElement('button'); bell.type = 'button'; bell.id = 'mkNtBtn'; bell.setAttribute('data-nav', ''); bell.setAttribute('aria-haspopup', 'dialog'); bell.setAttribute('aria-expanded', 'false'); bell.setAttribute('aria-label', tr('Notifications'));
-    bell.innerHTML = SVG(IC.bell); pill.insertBefore(bell, pill.firstChild);
+    pillBell(); /* 3.26.2 the pill's bell is made by core(), on every screen that has the pill */
     // Miko joins the pill, left of the bell (it comes back to the page when the phone layout is off)
     seatMiko(); new MutationObserver(seatMiko).observe(document.body, { childList: true });
-    bell.addEventListener('click', function (e) { e.stopPropagation(); if (nt && nt.classList.contains('open')) closeNt(); else openNt(); });
     var menu = document.getElementById('mkPillMenu'); if (menu) menu.addEventListener('click', closeNt, true);
     // the brand mark on the banner
     var hero = document.getElementById('hero'), brand = document.querySelector('.dock .brand svg');
@@ -86847,9 +86861,7 @@ html.mk-ph #view-explore #dxRows #dxPick:not([hidden]){margin:4px 0 30px!importa
     // banner colour
     var bg = document.getElementById('heroBg');
     if (bg && window.MutationObserver) { new MutationObserver(amb).observe(bg, { childList: true }); amb(); }
-    nt = document.createElement('div'); nt.id = 'mkNt'; nt.setAttribute('role', 'dialog'); nt.setAttribute('aria-label', tr('Notifications')); document.body.appendChild(nt);
-    document.addEventListener('click', function (e) { if (nt.classList.contains('open') && !nt.contains(e.target) && e.target !== bell && !bell.contains(e.target)) closeNt(); }, true);
-    addEventListener('popstate', closeNt);
+    core(); paintBadge(); /* 3.26.2 the panel itself is made for every device (core) */
     setTimeout(check, 4000);
   }
 
@@ -86984,23 +86996,118 @@ html.mk-ph #view-explore #dxRows #dxPick:not([hidden]){margin:4px 0 30px!importa
       paintBadge();
     });
   }
-  function paintBadge() { var b = document.getElementById('mkNtBtn'); if (!b) return; var c = get(KEY, { items: [] }), s = get(SEEN, 0); b.classList.toggle('has', (c.items || []).some(function (x) { return x.at > s; })); }
-  function when(at) { var d = Math.round((Date.now() - at) / DAY); return d <= 0 ? tr('Today') : d === 1 ? tr('Yesterday') : new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
-  function paint() {
-    var c = get(KEY, { items: [] }), s = get(SEEN, 0), it = c.items || [];
-    var h = '<h2>' + esc2(tr('Notifications')) + '</h2>';
-    if (!it.length) h += '<div class="nt-empty">' + SVG(IC.bell) + '<b>' + esc2(tr('Nothing new')) + '</b>' + esc2(tr('New episodes, new seasons, 4K copies and new films in a series, for the titles you watch or saved.')) + '</div>';
-    else h += it.map(function (x, k) {
-      return '<button type="button" class="nt-it" data-nav data-k="' + k + '">' + (x.poster ? '<img src="' + esc2(x.poster) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">' : '<img alt="">') +
-        '<span class="nt-tx"><em>' + esc2(x.kind === '4k' ? tr('Now in 4K') : x.kind === 'film' ? tr('New film in a series') : x.season ? tr('New season') : tr('New episode')) + '</em><b>' + esc2(x.name) + '</b><span>' + esc2(x.kind === '4k' ? when(x.at) : x.kind === 'film' ? (x.sub ? x.sub + ' · ' : '') + when(x.at) : 'S' + x.s + ' · E' + x.e + (x.title ? ' · ' + x.title : '') + ' · ' + when(x.at)) + '</span></span>' + (x.at > s ? '<i class="nt-new" aria-hidden="true"></i>' : '') + '</button>';
-    }).join('');
-    nt.innerHTML = h;
-    [].forEach.call(nt.querySelectorAll('.nt-it'), function (b) { b.addEventListener('click', function () { var x = it[+b.getAttribute('data-k')]; closeNt(); try { if (x.kind === '4k' || x.kind === 'film') openDetail({ id: x.id, type: 'movie', name: x.name, poster: x.poster }); else openDetail({ id: x.id, type: 'series', name: x.name, poster: x.poster }, { videoId: x.vid }); } catch (e) {} }); });
+  /* 3.26.2 one place for news: notices that used to pop up on screen by themselves (friend messages, Out now reminders,
+     app updates, What's new, score alerts, finished recordings, the owner's notice, effects turned down) land here, in
+     the same panel as the series updates, and light the bell until it is opened. The bell is in the corner pill on
+     phones and tablets, in the side menu on TVs and computers, and in the top bar's menu (Easy bar) when the top menu is used.
+     Pop-ups that need you now (errors, calls, the answer to something you just did) are unchanged.
+     Rollback on one device: localStorage mkc:ntInboxOff=1 (every notice pops up again). */
+  var NOTES = 'mkc:ntNotes', inboxOff = false;
+  try { inboxOff = localStorage.getItem('mkc:ntInboxOff') === '1'; } catch (e) {}
+  var isTv = function () { try { return !!IS_TV; } catch (e) { return R.classList.contains('tv'); } };
+  function notes() { var l = get(NOTES, []), now = Date.now(); return (Array.isArray(l) ? l : []).filter(function (x) { return x && x.at && now - x.at < 14 * DAY; }); }
+  /* n: { key, ic (icon name), tag, text, sub, poster, go: { a: 'wn'|'set'|'friends'|'detail'|'view', ... }, renew }.
+     The same key replaces the older note; it lights the bell again only with renew (a new score), so a check that runs
+     every half hour never re-lights it for the same update. */
+  function take(n) {
+    if (inboxOff || !n || !n.text) return false;
+    try {
+      var l = notes(), k = String(n.key || n.text), old = null;
+      l = l.filter(function (x) { if (x.key === k) { old = x; return false; } return true; });
+      var it = { kind: n.kind === 'ep' ? 'ep' : 'note', key: k, ic: n.ic || 'bell', tag: n.tag || '', text: String(n.text).slice(0, 300), sub: String(n.sub || '').slice(0, 200), name: n.name || '', poster: n.poster || '', go: n.go || null, at: old && !n.renew ? old.at : Date.now() };
+      if (it.kind === 'ep') { it.id = n.id; it.vid = n.vid; it.s = n.s; it.e = n.e; it.title = n.title || ''; it.season = +n.e === 1 && +n.s > 1; }
+      l.unshift(it); l.sort(function (a, b) { return b.at - a.at; }); put(NOTES, l.slice(0, 40));
+    } catch (e) { return false; }
+    if (shown()) { paint(); markSeen(); } else paintBadge();
+    return true;
   }
-  function openNt() { if (!nt) return; paint(); nt.classList.add('open'); var b = document.getElementById('mkNtBtn'); if (b) b.setAttribute('aria-expanded', 'true'); var c = get(KEY, { items: [] }); put(SEEN, Math.max.apply(null, [get(SEEN, 0)].concat((c.items || []).map(function (x) { return x.at; })))); setTimeout(paintBadge, 600); var f = nt.querySelector('.nt-it'); if (f && document.body.classList.contains('kbd')) f.focus(); if (Date.now() - (get(KEY, { at: 0 }).at || 0) > 36e5) check(true); }
-  function closeNt() { if (!nt || !nt.classList.contains('open')) return; nt.classList.remove('open'); var b = document.getElementById('mkNtBtn'); if (b) b.setAttribute('aria-expanded', 'false'); }
+  function all() {
+    var c = get(KEY, { items: [] }), it = (c.items || []).slice(), vids = {};
+    it.forEach(function (x) { if (x.vid) vids[x.vid] = 1; });
+    notes().forEach(function (x) { if (x.kind === 'ep' && vids[x.vid]) return; it.push(x); });
+    return it.sort(function (a, b) { return b.at - a.at; });
+  }
+  var lastSeen = 0; // what was seen before this opening: rows newer than it keep their dot while the panel is open
+  function markSeen() { put(SEEN, Math.max.apply(null, [get(SEEN, 0)].concat(all().map(function (x) { return x.at; })))); }
+  function shown() { var L = document.getElementById('mkNtL'); return !!(nt && nt.classList.contains('open')) || !!(L && !L.hidden); }
+  function core() {
+    if (nt) return; nt = document.createElement('div'); nt.id = 'mkNt'; nt.setAttribute('role', 'dialog'); nt.setAttribute('aria-label', tr('Notifications')); document.body.appendChild(nt);
+    document.addEventListener('click', function (e) { if (nt.classList.contains('open') && !nt.contains(e.target) && !(e.target.closest && e.target.closest('.mk-ntb'))) closeNt(); }, true);
+    addEventListener('keydown', function (e) { if (e.key !== 'Escape' || !nt.classList.contains('open')) return; var b = document.querySelector('.mk-ntb[aria-expanded=true]'); closeNt(); e.stopPropagation(); try { if (b && b.getClientRects().length) b.focus(); } catch (x) {} }, true);
+    addEventListener('popstate', closeNt);
+    pillBell(); paintBadge();
+  }
+  // the bell in the corner pill (phones, tablets) and at the start of the bottom pill of narrow windows
+  function pillBell() {
+    var pill = document.getElementById('mkPill'); if (!pill || document.getElementById('mkNtBtn')) return;
+    var bell = document.createElement('button'); bell.type = 'button'; bell.id = 'mkNtBtn'; bell.className = 'mk-ntb'; bell.setAttribute('data-nav', ''); bell.setAttribute('aria-haspopup', 'dialog'); bell.setAttribute('aria-expanded', 'false'); bell.setAttribute('aria-label', tr('Notifications'));
+    bell.innerHTML = SVG(IC.bell); pill.insertBefore(bell, pill.firstChild);
+    bell.addEventListener('click', function (e) { e.stopPropagation(); toggle(bell); });
+  }
+  function toggle(from) { if (shown()) closeNt(); else openNt(from); }
+  var MK = window.MkNt = { take: take, open: function (f) { core(); openNt(f); }, close: function () { closeNt(); }, toggle: function (f) { core(); toggle(f); }, has: function () { return unseen(); }, badge: function () { paintBadge(); }, check: function () { check(true); } };
+  function unseen() { var s = get(SEEN, 0); return all().some(function (x) { return x.at > s; }); }
+  function paintBadge() {
+    var has = unseen(); MK.unseen = has;
+    [].forEach.call(document.querySelectorAll('.mk-ntb'), function (b) { b.classList.toggle('has', has); });
+  }
+  function when(at) { var d = Math.round((Date.now() - at) / DAY); return d <= 0 ? tr('Today') : d === 1 ? tr('Yesterday') : new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
+  function row(x, k, s) {
+    var dot = x.at > s ? '<i class="nt-new" aria-hidden="true"></i>' : '';
+    if (x.kind === 'note') {
+      return '<button type="button" class="nt-it nt-note" data-nav data-k="' + k + '"><span class="nt-ic"><i data-lucide="' + esc2(x.ic || 'bell') + '"></i></span>' +
+        '<span class="nt-tx">' + (x.tag ? '<em>' + esc2(tr(x.tag)) + '</em>' : '') + '<b>' + esc2(tr(x.text)) + '</b>' + (x.sub ? '<span class="nt-sub">' + esc2(tr(x.sub)) + '</span>' : '') + '<span>' + esc2(when(x.at)) + '</span></span>' + dot + '</button>';
+    }
+    return '<button type="button" class="nt-it" data-nav data-k="' + k + '">' + (x.poster ? '<img src="' + esc2(x.poster) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">' : '<img alt="">') +
+      '<span class="nt-tx"><em>' + esc2(x.kind === '4k' ? tr('Now in 4K') : x.kind === 'film' ? tr('New film in a series') : x.season ? tr('New season') : tr('New episode')) + '</em><b>' + esc2(x.name) + '</b><span>' + esc2(x.kind === '4k' ? when(x.at) : x.kind === 'film' ? (x.sub ? x.sub + ' · ' : '') + when(x.at) : 'S' + x.s + ' · E' + x.e + (x.title ? ' · ' + x.title : '') + ' · ' + when(x.at)) + '</span></span>' + dot + '</button>';
+  }
+  function act(x) {
+    var g = x.go || {};
+    try {
+      if (x.kind === '4k' || x.kind === 'film') { openDetail({ id: x.id, type: 'movie', name: x.name, poster: x.poster }); return true; }
+      if (x.kind !== 'note') { openDetail({ id: x.id, type: 'series', name: x.name, poster: x.poster }, { videoId: x.vid }); return true; }
+      if (g.a === 'wn' && typeof WhatsNew !== 'undefined') { (WhatsNew.card || WhatsNew.open).call(WhatsNew, g.p || ''); return true; }
+      if (g.a === 'set') { openSettings(g.s); return true; }
+      if (g.a === 'friends' && typeof Friends !== 'undefined') { Friends.open(g.id || undefined); return true; }
+      if (g.a === 'detail' && g.id) { openDetail({ id: g.id, type: g.t || 'movie', name: x.name || '' }); return true; }
+      if (g.a === 'view' && g.v) { go(g.v); return true; }
+    } catch (e) {}
+    return false;
+  }
+  function paint(into) {
+    var box = into || (document.getElementById('mkNtL') && !document.getElementById('mkNtL').hidden ? X8.body('mkNtL') : nt); if (!box) return;
+    var s = into || shown() ? lastSeen : get(SEEN, 0), it = all();
+    var h = '<h2' + (box === nt ? '' : ' class="x8-h"') + '>' + esc2(tr('Notifications')) + '</h2>';
+    if (!it.length) h += '<div class="nt-empty">' + SVG(IC.bell) + '<b>' + esc2(tr('Nothing new')) + '</b>' + esc2(tr('New episodes, new seasons, 4K copies and new films in a series, for the titles you watch or saved.')) + '</div>';
+    else h += '<div class="nt-list">' + it.map(function (x, k) { return row(x, k, s); }).join('') + '</div>';
+    box.innerHTML = h; try { icons(); } catch (e) {}
+    [].forEach.call(box.querySelectorAll('.nt-it'), function (b) { b.addEventListener('click', function () { var x = it[+b.getAttribute('data-k')]; if (!x) return; var can = x.kind !== 'note' || (x.go && x.go.a); if (!can) return; closeNt(); act(x); }); });
+  }
+  function openNt(from) {
+    core(); if (!nt) return; lastSeen = get(SEEN, 0);
+    if (isTv() && typeof X8 !== 'undefined') {
+      // TVs: the house pop-up, so the remote, OK and Back work as in every other panel
+      var L = X8.layer('mkNtL', { label: 'Notifications', icon: 'bell' }); var m = L.querySelector('.x8-modal'); if (m) m.classList.add('nt-x8');
+      paint(X8.body('mkNtL')); X8.open('mkNtL'); markSeen(); setTimeout(paintBadge, 600);
+      setTimeout(function () { var f = document.querySelector('#mkNtL .nt-it') || document.querySelector('#mkNtL [data-x8close]'); try { if (f) Nav.focus(f, true); } catch (e) {} }, 80);
+    } else {
+      R.classList.toggle('mk-nt-side', !!(from && from.closest && from.closest('#mkSide')));
+      R.classList.toggle('mk-nt-dock', !!(from && from.closest && from.closest('.dock-wrap')));
+      R.classList.toggle('mk-nt-pill', !!(from && from.closest && from.closest('#mkPill')) && !R.classList.contains('mk-ph'));
+      paint(nt); nt.classList.add('open');
+      [].forEach.call(document.querySelectorAll('.mk-ntb'), function (b) { b.setAttribute('aria-expanded', 'true'); });
+      markSeen(); setTimeout(paintBadge, 600);
+      var f = nt.querySelector('.nt-it'); if (f && (document.body.classList.contains('kbd') || R.classList.contains('mk-kb'))) f.focus();
+    }
+    if (Date.now() - (get(KEY, { at: 0 }).at || 0) > 36e5) check(true);
+  }
+  function closeNt() {
+    var L = document.getElementById('mkNtL'); if (L && !L.hidden) try { X8.close('mkNtL'); } catch (e) {}
+    if (!nt || !nt.classList.contains('open')) return; nt.classList.remove('open');
+    [].forEach.call(document.querySelectorAll('.mk-ntb'), function (b) { b.setAttribute('aria-expanded', 'false'); });
+  }
 
-  var go2 = function () { fit(); addEventListener('resize', fit); setTimeout(fit, 1500); setTimeout(fit, 5000); };
+  var go2 = function () { fit(); core(); addEventListener('resize', fit); setTimeout(fit, 1500); setTimeout(fit, 5000); setTimeout(function () { if (!P.on) check(); }, isTv() ? 30000 : 20000); }; /* 3.26.2 updates on every device */
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go2); else go2();
 })();
 </script>
@@ -87111,5 +87218,51 @@ html.tv .card.fw .card-inner>.l2,html.tv .card.fw .card-inner>.badge-r,html.tv .
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(add, 0), { once: true }); else setTimeout(add, 0);
 })();
 </script>
+<style id="mk-3262-nt-css">
+/* 3.26.2 Notifications on every device: the light on the bell (stays lit until the panel is opened), the panel as a
+   drop-down on computers (from the side menu or the top bar), a pop-up on TVs, and rows for notices. Rollback with
+   the code: localStorage mkc:ntInboxOff=1 */
+.mk-ntb{position:relative}
+.mk-ntb.has::after{content:"";position:absolute;z-index:1;width:8px;height:8px;border-radius:50%;background:var(--brand,#e8b04a);box-shadow:0 0 0 2px rgba(var(--k0e0e10-c,14,14,16),.9),0 0 9px 2px rgba(232,176,74,.55);pointer-events:none}
+html.mk-ph #mkNtBtn.has::after{box-shadow:0 0 0 2px rgba(var(--k0e0e10-c,14,14,16),.9),0 0 9px 2px rgba(232,176,74,.55)}
+#ezbNt.has::after,#ezbNtP.has::after{top:7px;right:7px}
+#mkSide .mk-ntb.has::after{left:27px;top:calc(50% - 12px)}
+html.mks-tv #mkSide .mk-ntb.has::after{left:33px;top:calc(50% - 13px)}
+@media (max-height:620px){html.mks-tv #mkSide .mk-ntb.has::after{left:35px;top:calc(50% - 12px)}}
+html.mks-pc.mks-mini #mkSide .mk-ntb.has::after{left:auto;right:calc(50% - 14px)}
+/* the top menu's bell sits where its Search and menu buttons are (same hiding rules: tablets and phones use the corner pill) */
+#ezbNtP{display:none!important}
+@media (max-width:760px){html.ezb-bar:not(.mk-ph) .dock-tools>#ezbNtP{display:grid!important;order:2}html.ezb-bar .dock-tools>#ezbMenuP{order:3}html.ezb-bar .dock-tools>#openAccount{order:4}}
+/* narrow windows: the bell at the start of the bottom pill; the panel opens above the pill */
+html.mk-pill:not(.mk-ph) #mkNtBtn{display:flex;flex:none!important;width:52px;padding:0!important;position:relative}
+html.mk-pill:not(.mk-ph) #mkNtBtn svg{width:20px;height:20px}
+html.mk-pill:not(.mk-ph) #mkNtBtn.has::after{top:calc(50% - 12px);left:calc(50% + 3px)}
+html.mk-nt-pill:not(.mk-ph) #mkNt{top:auto;left:12px;right:12px;width:auto;max-width:400px;margin:0 auto;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform-origin:50% 100%;transform:translate3d(0,8px,0) scale(.98)}
+html.mk-nt-pill:not(.mk-ph) #mkNt.open{transform:none}
+html.mk-ph #ezbNt,html.mk-pill.mk-pad #ezbNt{display:none!important}
+/* computers: a drop-down beside the side menu, or under the top bar's bell */
+html:not(.mk-ph) #mkNt{display:block;position:fixed;z-index:95;right:16px;top:calc(var(--dock-h,64px) + 8px);width:400px;max-width:calc(100vw - 24px);max-height:min(74vh,620px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:20px;padding:18px 12px 10px;box-sizing:border-box;background:rgba(var(--k121216-c,18,18,22),.98);border:1px solid rgba(var(--kffffff-c,255,255,255),.08);box-shadow:0 24px 60px rgba(var(--k000000-c,0,0,0),.6);opacity:0;transform:translate3d(0,-8px,0) scale(.98);transform-origin:100% 0;pointer-events:none;transition:opacity .2s ease,transform .28s cubic-bezier(.2,.75,.2,1)}
+html.mk-nt-side:not(.mk-ph) #mkNt{left:calc(var(--mks-w,248px) + 10px);right:auto;top:auto;bottom:14px;transform-origin:0 100%;transform:translate3d(-8px,0,0) scale(.98)}
+html:not(.mk-ph) #mkNt.open{opacity:1;transform:none;pointer-events:auto}
+html.tv #mkNt{display:none!important}
+html:not(.mk-ph) #mkNt h2{margin:0 8px 10px!important;font-size:calc(17px * var(--ts,1))!important}
+#mkNt .nt-it:hover{background:rgba(var(--kffffff-c,255,255,255),.05)}
+/* a notice: an icon tile instead of a poster, the words wrap */
+#mkNt .nt-ic,#mkNtL .nt-ic{flex:none;width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:rgba(var(--kffffff-c,255,255,255),.07);color:var(--kf4f1ea,#f4f1ea)}
+#mkNt .nt-ic svg,#mkNtL .nt-ic svg{width:21px;height:21px;stroke-width:1.8}
+#mkNt .nt-note .nt-tx b,#mkNtL .nt-note .nt-tx b{white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;font-weight:600}
+#mkNt .nt-note .nt-tx .nt-sub,#mkNtL .nt-note .nt-tx .nt-sub{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#mkNt .nt-it .nt-new,#mkNtL .nt-it .nt-new{display:block;align-self:center}
+#mkNt .nt-list,#mkNtL .nt-list{display:flex;flex-direction:column;gap:2px}
+/* TVs: the house pop-up; the highlighted row is lit like other TV lists */
+#mkNtL .nt-x8{width:min(620px,calc(100vw - 80px))}
+#mkNtL .x8-body{max-height:min(66vh,560px);overflow-y:auto;scrollbar-width:none}
+#mkNtL .x8-h{margin-bottom:14px}
+#mkNtL .nt-it{padding:10px 12px}
+#mkNtL .nt-it.nav-focus,#mkNtL .nt-it:focus-visible{background:rgba(var(--kffffff-c,255,255,255),.12);box-shadow:0 0 0 2px var(--kf4f1ea,#f4f1ea)}
+#mkNtL .nt-tx b{font-size:calc(17px * var(--ts,1))}
+#mkNtL .nt-tx span{font-size:calc(14px * var(--ts,1))}
+</style>
+
 </body>
 </html>

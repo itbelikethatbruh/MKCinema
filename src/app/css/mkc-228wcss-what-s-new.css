@@ -16,5 +16,6 @@
 .wn-new .wn-tag{color:var(--gold);border-color:rgba(205,180,126,.35)}
 .wn-fixed .wn-tag{color:var(--ink)}
 .wn-foot{justify-content:space-between;margin-top:6px}
+.wn-modal .wn-foot{position:sticky;bottom:0;z-index:1;margin-top:0;padding:12px 0 2px;background:var(--glass-solid,rgba(9,9,10,.97))}
 .wn-all .wn-rel:first-of-type{padding-top:0}
 @media (max-width:520px){.wn-items li{grid-template-columns:minmax(0,1fr);gap:6px}}

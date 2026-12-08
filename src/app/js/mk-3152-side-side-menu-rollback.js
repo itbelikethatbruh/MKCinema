@@ -112,7 +112,7 @@
       var pc = this.mode === 'pc', brand = q('.dock .brand svg');
       var top = pc ? '<div class="mks-top"><span class="mks-logo" translate="no">' + (brand ? brand.outerHTML : '') + '<b>MKCINEMA</b></span><button type="button" class="mks-tog" data-k="mini" aria-label="Side menu" title="Side menu">' + ic('panel-left') + '</button></div>' : '';
       var search = this.row('search', ic('search'), 'Search', pc ? '<kbd class="mks-st" translate="no">/</kbd>' : '', pc ? 'mks-search' : '');
-      var settings = this.row('#openSettings', ic('settings-2'), 'Settings');
+      var settings = this.row('nt', ic('bell'), 'Notifications', '', 'mk-ntb' + (window.MkNt && MkNt.has() ? ' has' : '')) + this.row('#openSettings', ic('settings-2'), 'Settings'); // 3.26.2 the bell
       n.innerHTML = (pc ? '' : '<div class="mks-pan"></div>') + '<div class="mks-col">' + top + (pc ? '' : this.me()) +
         (pc ? search : '') + '<div class="mks-list">' + (pc || this.more ? '' : search) + (this.more ? this.extra() : this.main()) + '</div>' +
         '<div class="mks-foot">' + settings + (pc ? this.me() : '') + '</div></div>';
@@ -180,6 +180,7 @@
       if (k === 'search') { var s = q('#openPalette'); if (s) s.click(); return; }
       if (k === 'tour') { try { openTour(0); } catch (e) { /* walkthrough missing */ } return; }
       if (k === 'updates') { try { openSettings('updates'); } catch (e) { /* settings missing */ } return; }
+      if (k === 'nt') { if (window.MkNt) { if (tv) this.close(true); MkNt.toggle(b); } return; } // 3.26.2
       if (k.indexOf('view:') === 0) {
         var t = q('#tabs .tab[data-view="' + k.slice(5) + '"]'); if (t) t.click(); else try { go(k.slice(5)); } catch (e) { /* view gone */ }
         this.mark(); if (this.more) { this.more = false; this.build(true); }
