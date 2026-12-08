@@ -1004,7 +1004,7 @@ class StremioEngine {
     await Promise.allSettled(cands.map(async (a) => {
       try {
         const r = await this.call(a, 'stream', type, id);
-        const list = (Array.isArray(r && r.streams) ? r.streams : []).filter((s) => s && typeof s === 'object').map((s) => ({ ...s, _addon: a.manifest.name, _addonId: a.manifest.id, _tel: Telemetry.parse(s) }));
+        const list = (Array.isArray(r && r.streams) ? r.streams : []).filter((s) => s && typeof s === 'object' && !(window.MkAddonPage && MkAddonPage.tip(s))).map((s) => ({ ...s, _addon: a.manifest.name, _addonId: a.manifest.id, _tel: Telemetry.parse(s) }));
         all.push(...list); onPartial && onPartial(all.slice(), { addon: a, ok: true, count: list.length });
       } catch (e) { errors.push({ addon: a, error: e.message || String(e) }); onPartial && onPartial(all.slice(), { addon: a, ok: false, error: e.message }); }
     }));

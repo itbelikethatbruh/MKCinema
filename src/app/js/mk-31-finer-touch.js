@@ -394,8 +394,10 @@ const PlayLink = {
   name(u) {
     try { const x = new URL(u), f = decodeURIComponent(x.pathname.split('/').filter(Boolean).pop() || ''); return (f.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[._]+/g, ' ').trim() || x.host).slice(0, 120); } catch (e) { return 'Your link'; }
   },
+  // 3.26.1: a link typed without http:// or https:// (sports.example.com/live.m3u8) gets https:// in front
+  fix(raw) { const u = String(raw || '').trim(); return u && !/^[a-z][a-z0-9+.-]*:/i.test(u) && /^(\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?([/?#]|$)/i.test(u) ? `https://${u.replace(/^\/\//, '')}` : u; },
   play(raw) {
-    const u = String(raw || '').trim();
+    const u = this.fix(raw);
     if (/^magnet:/i.test(u)) { toast('Magnet links need an addon and a debrid service. Paste a direct video link instead.', 'err', 5200, 'plink'); return false; }
     if (!this.ok(u)) { toast('Paste a link that starts with http:// or https://', 'err', 3600, 'plink'); return false; }
     const name = this.name(u), file = (() => { try { return decodeURIComponent(new URL(u).pathname.split('/').pop() || ''); } catch (e) { return ''; } })();

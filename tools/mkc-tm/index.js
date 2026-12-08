@@ -17,8 +17,13 @@ const OWN = /^https:\/\/((app|tv)\.)?mkcinema\.app(\/|$)/;
 const FNS = { 'tmdb-person': tmdbPerson, 'title-notes': titleNotes };
 const PROXY_ONLY = new Set(['recs']);
 
-// only MKCinema's own pages: same-site fetches (Sec-Fetch-Site), or older engines that send the page as Referer
+// MKCinema's other homes (the Android app runs on mkcinema.pages.dev) ask across sites with a plain GET (no pre-check);
+// they get their origin back in access-control-allow-origin
+const CROSS = /^https:\/\/((mkcinema|mkctv)\.pages\.dev|(tv\.)?mkcinema\.app)$/;
+const crossOf = (req) => { const o = req.headers.get('origin') || ''; return CROSS.test(o) ? o : ''; };
+// only MKCinema's own pages: same-site fetches (Sec-Fetch-Site), the homes above, or older engines that send the page as Referer
 function ours(req) {
+  if (crossOf(req)) return true;
   const site = req.headers.get('sec-fetch-site');
   if (site) return site === 'same-origin';
   return OWN.test(req.headers.get('referer') || '') || OWN.test(req.headers.get('origin') || '');
@@ -26,10 +31,11 @@ function ours(req) {
 // only plain answer headers pass: Supabase's answers carry a set-cookie (its bot cookie), and Cloudflare's cache
 // silently refuses any answer with set-cookie, so copying all headers meant nothing was ever cached
 const KEEP_H = ['content-type', 'cache-control', 'x-content-type-options'];
-const out = (r, how) => {
+const out = (r, how, o) => {
   const h = new Headers();
   KEEP_H.forEach((k) => { const v = r.headers.get(k); if (v) h.set(k, v); });
   h.set('x-mkc-edge', how);
+  if (o) { h.set('access-control-allow-origin', o); h.set('access-control-expose-headers', 'x-mkc-edge'); h.set('vary', 'origin'); }
   return new Response(r.body, { status: r.status, headers: h });
 };
 const bad = (status, error) => new Response(JSON.stringify({ error }), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-mkc-edge': 'no' } });
@@ -42,13 +48,14 @@ export default {
     if (req.method !== 'GET') return bad(405, 'GET only');
     if (url.searchParams.get('ping')) return new Response(JSON.stringify({ ok: true, edge: 1, tmdb: !!(env.TMDB_KEY || '').trim() }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-mkc-edge': 'ping' } });
     if (!ours(req)) return bad(403, 'for MKCinema only');
+    const o = crossOf(req);
     const fn = m[1];
     // one cache entry per lookup, whatever order or extra keys the app sends
     const q = new URLSearchParams([...url.searchParams].filter(([k]) => k !== 'k' && k !== '_').sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)));
     const key = new Request(`https://app.mkcinema.app/tm-cache/${fn}?${q}`); // own zone's host: the cache is per zone
     const cache = caches.default;
     const hit = await cache.match(key);
-    if (hit) return out(hit, 'hit');
+    if (hit) return out(hit, 'hit', o);
     const ip = req.headers.get('cf-connecting-ip') || '';
     const head = { apikey: PUB, origin: SITE, accept: 'application/json', 'cf-connecting-ip': ip };
     let r, how;
@@ -62,6 +69,6 @@ export default {
       const keep = out(r.clone(), 'hit');
       ctx.waitUntil(cache.put(key, keep).catch((e) => console.log('cache put', String(e))));
     }
-    return out(r, how);
+    return out(r, how, o);
   },
 };

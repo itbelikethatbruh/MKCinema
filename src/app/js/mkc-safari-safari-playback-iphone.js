@@ -15,6 +15,7 @@
   const noMkv = !can('video/x-matroska');
   const nativeHls = can('application/vnd.apple.mpegurl') || can('application/x-mpegURL');
   const MAX_HOPS = 4;
+  const isM3u8 = (s) => !!s && !s._local && /\.m3u8(\?|#|$)/i.test(s.url || '');
   const fileOf = (s) => `${s.url || ''} ${(s.behaviorHints || {}).filename || ''}`;
   const badFormat = (s, t) => (t.mkv && noMkv ? 'mkv' : /\.avi(\?|\s|$)/i.test(fileOf(s)) ? 'avi' : '');
 
@@ -45,7 +46,9 @@
       if (!CFG.failover || stream._local || stream._handoff || stream._audioTry || stream._cloud) return;
       const t0 = performance.now();
       const check = () => {
-        if (P.stream !== stream || $('#player').hidden || video.readyState >= 1 || !$('#pMsg').hidden) return;
+        // 3.26.1: Safari's own HLS player can report the stream's details and then never show a picture (its requests
+        // refused), so for HLS there it counts as started only once a picture is there
+        if (P.stream !== stream || $('#player').hidden || video.readyState >= (isM3u8(stream) && !P.hls ? 2 : 1) || !$('#pMsg').hidden) return;
         const now = performance.now();
         if (now - t0 < 25000 && this.lastProg && now - this.lastProg < 4000) { Failover.t = setTimeout(check, 3000); return; }
         Failover.next(stream, `did not start within ${Math.round((now - t0) / 1000)} s`, P.startAt || 0);
@@ -57,6 +60,18 @@
       Failover.arm(stream); Failover.clear();
       if (CFG.failover && Failover.next(stream, 'format not supported in Safari', P.startAt || 0)) return;
       this.explain(stream, 'format');
+    },
+    /* 3.26.1: an HLS stream Safari's own player could not start gets one more try in MKCinema's HLS player (hls.js, where
+       this Safari has MediaSource): it fetches the stream the same way the page fetched the addon's answer, which links
+       locked to one connection (live sports addons) need. Then the usual next source / message. Rollback mkc:wkHlsOff=1 */
+    hlsJs(stream, at) {
+      try { if (localStorage.getItem('mkc:wkHlsOff') === '1') return false; } catch (e) { /* storage off */ }
+      if (!stream || stream._wkHlsJs || P.stream !== stream || $('#player').hidden || !isM3u8(stream) || !nativeHls || P.hls) return false;
+      if (!(window.ManagedMediaSource || window.MediaSource) || HlsLoad.failed || (window.Hls && !Hls.isSupported())) return false;
+      stream._wkHlsJs = true;
+      try { MKLog.add('play', 'Safari’s HLS player did not start this stream: trying MKCinema’s HLS player'); } catch (e) { /* no log */ }
+      setTimeout(() => { if (P.stream === stream && !$('#player').hidden) playStream(P.ctx, stream, { startAt: at || 0 }); }, 0);
+      return true;
     },
     explain(stream, why) {
       if (P.stream !== stream || $('#player').hidden) return;
@@ -92,6 +107,7 @@
     const cands = Failover.candidates.bind(Failover), next = Failover.next.bind(Failover);
     Failover.candidates = function (failed) { return cands(failed).filter((s) => !s._tel._wkBad); };
     Failover.next = function (failed, reason, at) {
+      if (Safari.hlsJs(failed, at)) return true;
       if ((this.hops || 0) >= MAX_HOPS) { Safari.explain(failed, 'tries'); return true; }
       if (next(failed, reason, at)) return true;
       if (P.stream === failed && !$('#player').hidden) { Safari.explain(failed, /not supported/i.test(reason) && failed._tel && failed._tel._wkBad ? 'format' : 'tries'); return true; }
@@ -105,7 +121,7 @@
         // after playStream finishes its own steps, so the switch doesn't run inside them
         setTimeout(() => { if (P.stream === stream && !$('#player').hidden) Safari.refuse(stream); }, 0); return;
       }
-      if (/\.m3u8(\?|$)/i.test(stream.url) && nativeHls) {
+      if (/\.m3u8(\?|$)/i.test(stream.url) && nativeHls && !stream._wkHlsJs) {
         // Safari's own HLS player: no 400 KB hls.js download, and no MediaSource quirks on iPhone
         const H = window.Hls, failed = HlsLoad.failed;
         try { window.Hls = undefined; HlsLoad.failed = true; lu.apply(this, arguments); } finally { window.Hls = H; HlsLoad.failed = failed; }

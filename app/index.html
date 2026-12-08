@@ -4580,7 +4580,7 @@ class StremioEngine {
     await Promise.allSettled(cands.map(async (a) => {
       try {
         const r = await this.call(a, 'stream', type, id);
-        const list = (Array.isArray(r && r.streams) ? r.streams : []).filter((s) => s && typeof s === 'object').map((s) => ({ ...s, _addon: a.manifest.name, _addonId: a.manifest.id, _tel: Telemetry.parse(s) }));
+        const list = (Array.isArray(r && r.streams) ? r.streams : []).filter((s) => s && typeof s === 'object' && !(window.MkAddonPage && MkAddonPage.tip(s))).map((s) => ({ ...s, _addon: a.manifest.name, _addonId: a.manifest.id, _tel: Telemetry.parse(s) }));
         all.push(...list); onPartial && onPartial(all.slice(), { addon: a, ok: true, count: list.length });
       } catch (e) { errors.push({ addon: a, error: e.message || String(e) }); onPartial && onPartial(all.slice(), { addon: a, ok: false, error: e.message }); }
     }));
@@ -6303,9 +6303,9 @@ async function playStream(ctx, stream, { startAt, _cin } = {}) {
   $('#player').classList.toggle('yt', !!stream.ytId);
   if (t.kind === 'ext') { showMsg('This source opens outside MKCinema', 'The addon gave a web page or app link instead of a video stream.', handoffHTML(stream) + '<button class="btn btn-ghost" type="button" data-act="sources"><i data-lucide="layers"></i>Other sources</button>'); }
   else if (t.kind === 'p2p') {
-    showMsg('This is a peer-to-peer torrent stream', 'Browsers cannot play BitTorrent info hashes directly. Hand it to a torrent-capable player, or pick a web-ready source.', handoffHTML(stream) + '<button class="btn btn-ghost" type="button" data-act="sources"><i data-lucide="layers"></i>Other sources</button>');
-  } else if (stream.url && (stream.behaviorHints || {}).notWebReady && !(stream.behaviorHints || {}).proxyHeaders && !P.force && !(window.MkNative && MkNative.wants(stream))) {
-    showMsg('The addon marked this stream as not web-ready', 'It may use a container or codec browsers cannot decode. An external player is the safer choice, or you can try it here anyway.', `<button class="btn btn-prime" type="button" data-act="force"><i data-lucide="play"></i>Try in browser</button>${handoffHTML(stream)}<button class="btn btn-ghost" type="button" data-act="sources"><i data-lucide="layers"></i>Other sources</button>`);
+    showMsg('This is a peer-to-peer torrent stream', 'It is a torrent, which plays in MKCinema through a debrid service. Pick another source.', '<button class="btn btn-ghost" type="button" data-act="sources"><i data-lucide="layers"></i>Other sources</button>');
+  // 3.26.1: a source the addon marks "not web-ready" plays here like any other (the engine, the codec checks and failover
+  // judge what this device can play); there is no stop screen that points at another player
   } else if (stream.url) {
     await DSP.prepare(stream); if (P.stream !== stream) return;
     loadUrl(stream, startAt);
@@ -11717,17 +11717,19 @@ const EdgeTm = {
     if (!a.ttl || typeof caches === 'undefined') return;
     caches.open(this.CN).then((c) => c.put(this.ck(x), new Response(a.body, { status: 200, headers: { 'content-type': 'application/json', 'x-mkc-exp': String(Date.now() + a.ttl * 1000) } }))).catch(() => { /* full or blocked: just not kept */ });
   },
-  // one network answer: the site's own edge first (app.mkcinema.app), else Supabase without a pre-check
+  // one network answer: the edge worker on app.mkcinema.app first, else Supabase without a pre-check. The Android app's
+  // home (mkcinema.pages.dev) and the other homes ask the worker across sites: a plain GET, so still no pre-check
   async net(x, signal) {
-    if (this.origin() === 'https://app.mkcinema.app' && Date.now() > this.downTill()) {
+    const own = this.origin() === 'https://app.mkcinema.app';
+    if (Date.now() > this.downTill()) {
       try {
-        const r = await fetch(`/tm/${x.fn}?${x.qs}`, { signal, credentials: 'same-origin', headers: { accept: 'application/json' } });
+        const r = await fetch(`${own ? '' : 'https://app.mkcinema.app'}/tm/${x.fn}?${x.qs}`, { signal, credentials: own ? 'same-origin' : 'omit', headers: { accept: 'application/json' } });
         if (r.headers.get('x-mkc-edge')) return { status: r.status, body: await r.text(), ttl: this.ttl(r) };
         // the site answered, not the worker (worker off, or past its free daily share): drop the body unread (it can be the
         // whole 4 MB app page) and ask Supabase for the next hour
         try { if (r.body && r.body.cancel) r.body.cancel().catch(() => {}); } catch (e) { /* already closed */ }
         this.down(60 * 60e3);
-      } catch (e) { if (signal.aborted) throw e; this.down(2 * 60e3); }
+      } catch (e) { if (signal.aborted) throw e; this.down((own ? 2 : 10) * 60e3); }
     }
     const base = x.url.split('?')[0], q = x.qs + (x.key ? `${x.qs ? '&' : ''}k=${encodeURIComponent(x.key)}` : '');
     let r = await fetch(`${base}?${q}`, { signal, credentials: 'omit', headers: { accept: 'application/json' } });
@@ -25897,6 +25899,7 @@ html.tv .pzv .nav-focus{outline:2px solid var(--kf2f2f3,#f2f2f3);outline-offset:
   const noMkv = !can('video/x-matroska');
   const nativeHls = can('application/vnd.apple.mpegurl') || can('application/x-mpegURL');
   const MAX_HOPS = 4;
+  const isM3u8 = (s) => !!s && !s._local && /\.m3u8(\?|#|$)/i.test(s.url || '');
   const fileOf = (s) => `${s.url || ''} ${(s.behaviorHints || {}).filename || ''}`;
   const badFormat = (s, t) => (t.mkv && noMkv ? 'mkv' : /\.avi(\?|\s|$)/i.test(fileOf(s)) ? 'avi' : '');
 
@@ -25927,7 +25930,9 @@ html.tv .pzv .nav-focus{outline:2px solid var(--kf2f2f3,#f2f2f3);outline-offset:
       if (!CFG.failover || stream._local || stream._handoff || stream._audioTry || stream._cloud) return;
       const t0 = performance.now();
       const check = () => {
-        if (P.stream !== stream || $('#player').hidden || video.readyState >= 1 || !$('#pMsg').hidden) return;
+        // 3.26.1: Safari's own HLS player can report the stream's details and then never show a picture (its requests
+        // refused), so for HLS there it counts as started only once a picture is there
+        if (P.stream !== stream || $('#player').hidden || video.readyState >= (isM3u8(stream) && !P.hls ? 2 : 1) || !$('#pMsg').hidden) return;
         const now = performance.now();
         if (now - t0 < 25000 && this.lastProg && now - this.lastProg < 4000) { Failover.t = setTimeout(check, 3000); return; }
         Failover.next(stream, `did not start within ${Math.round((now - t0) / 1000)} s`, P.startAt || 0);
@@ -25939,6 +25944,18 @@ html.tv .pzv .nav-focus{outline:2px solid var(--kf2f2f3,#f2f2f3);outline-offset:
       Failover.arm(stream); Failover.clear();
       if (CFG.failover && Failover.next(stream, 'format not supported in Safari', P.startAt || 0)) return;
       this.explain(stream, 'format');
+    },
+    /* 3.26.1: an HLS stream Safari's own player could not start gets one more try in MKCinema's HLS player (hls.js, where
+       this Safari has MediaSource): it fetches the stream the same way the page fetched the addon's answer, which links
+       locked to one connection (live sports addons) need. Then the usual next source / message. Rollback mkc:wkHlsOff=1 */
+    hlsJs(stream, at) {
+      try { if (localStorage.getItem('mkc:wkHlsOff') === '1') return false; } catch (e) { /* storage off */ }
+      if (!stream || stream._wkHlsJs || P.stream !== stream || $('#player').hidden || !isM3u8(stream) || !nativeHls || P.hls) return false;
+      if (!(window.ManagedMediaSource || window.MediaSource) || HlsLoad.failed || (window.Hls && !Hls.isSupported())) return false;
+      stream._wkHlsJs = true;
+      try { MKLog.add('play', 'Safari’s HLS player did not start this stream: trying MKCinema’s HLS player'); } catch (e) { /* no log */ }
+      setTimeout(() => { if (P.stream === stream && !$('#player').hidden) playStream(P.ctx, stream, { startAt: at || 0 }); }, 0);
+      return true;
     },
     explain(stream, why) {
       if (P.stream !== stream || $('#player').hidden) return;
@@ -25974,6 +25991,7 @@ html.tv .pzv .nav-focus{outline:2px solid var(--kf2f2f3,#f2f2f3);outline-offset:
     const cands = Failover.candidates.bind(Failover), next = Failover.next.bind(Failover);
     Failover.candidates = function (failed) { return cands(failed).filter((s) => !s._tel._wkBad); };
     Failover.next = function (failed, reason, at) {
+      if (Safari.hlsJs(failed, at)) return true;
       if ((this.hops || 0) >= MAX_HOPS) { Safari.explain(failed, 'tries'); return true; }
       if (next(failed, reason, at)) return true;
       if (P.stream === failed && !$('#player').hidden) { Safari.explain(failed, /not supported/i.test(reason) && failed._tel && failed._tel._wkBad ? 'format' : 'tries'); return true; }
@@ -25987,7 +26005,7 @@ html.tv .pzv .nav-focus{outline:2px solid var(--kf2f2f3,#f2f2f3);outline-offset:
         // after playStream finishes its own steps, so the switch doesn't run inside them
         setTimeout(() => { if (P.stream === stream && !$('#player').hidden) Safari.refuse(stream); }, 0); return;
       }
-      if (/\.m3u8(\?|$)/i.test(stream.url) && nativeHls) {
+      if (/\.m3u8(\?|$)/i.test(stream.url) && nativeHls && !stream._wkHlsJs) {
         // Safari's own HLS player: no 400 KB hls.js download, and no MediaSource quirks on iPhone
         const H = window.Hls, failed = HlsLoad.failed;
         try { window.Hls = undefined; HlsLoad.failed = true; lu.apply(this, arguments); } finally { window.Hls = H; HlsLoad.failed = failed; }
@@ -32279,7 +32297,7 @@ const Guide240 = {
     const bulk = $('#gsBulk', root); if (bulk && IS_TV && typeof TvType !== 'undefined') try { TvType.guard(bulk); } catch (e) { /* older build */ }
     on('#gsBulkGo', async () => {
       const st = $('#gsBulkSt'), btn = $('#gsBulkGo');
-      const links = [...new Set(String(bulk.value).split(/[\s,]+/).map((x) => x.trim()).filter((x) => /^(https?|stremio):\/\//i.test(x)))];
+      const links = [...new Set(String(bulk.value).split(/[\s,]+/).map((x) => x.trim()).map((x) => (/^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?\//i.test(x) ? `https://${x}` : x)).filter((x) => /^(https?|stremio):\/\//i.test(x)))];
       if (!links.length) { st.textContent = 'Paste at least one https:// or stremio:// link.'; return; }
       btn.disabled = true; let ok = 0, bad = [];
       for (const [i, u] of links.entries()) {
@@ -65798,6 +65816,8 @@ body.touch-ui #player:has(#pLoad:not([hidden]):not(.soft)) .hud-mid{visibility:h
   // a Stremio addon's own pages: never a video
   const PAGE = /\/(configure|install|login|signin|sign-in|signup|sign-up|register|subscribe|upgrade|donate|account)\/?$/i;
   const WORDS = /\bre-?install\b|\breconfigure\b|\bnew addon link\b|\bconfigure\b[^\n]{0,40}\baddon\b|\baddon\b[^\n]{0,40}\b(configure|re-?install|new link)\b/i;
+  // 3.26.1: an addon's advice row ("Tip: use an external player", link to its status page) is not a source: it is left out
+  const TIP = /\b(external|another|other|outside) (video )?player\b/i;
   const txt = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
   const host = (u) => { try { return new URL(u).host; } catch (e) { return ''; } };
   const pathOf = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.pathname : null; } catch (e) { return null; } };
@@ -65809,6 +65829,11 @@ body.touch-ui #player:has(#pLoad:not([hidden]):not(.soft)) .hud-mid{visibility:h
       if (p == null || MEDIA.test(p)) return false;
       if (PAGE.test(p)) return true;
       return WORDS.test([s.name, s.title, s.description].filter((x) => typeof x === 'string').join(' '));
+    },
+    tip(s) {
+      if (!s || typeof s !== 'object' || typeof s.url !== 'string' || s.infoHash || s.ytId || s._local) return false;
+      const p = pathOf(s.url);
+      return p != null && !MEDIA.test(p) && TIP.test([s.name, s.title, s.description].filter((x) => typeof x === 'string').join(' '));
     },
     addon(s) { const a = (engine.addons || []).find((x) => x && x.manifest && x.manifest.id === s._addonId); return (a && a.manifest && a.manifest.name) || s._addon || ''; },
     note(s) { const addon = txt(this.addon(s), 40), name = txt(s.name, 60); return { addon, title: name && name.toLowerCase() !== addon.toLowerCase() ? name : '', text: txt(s.title || s.description, 220), url: typeof safeHref === 'function' ? safeHref(s.url) : s.url }; },
@@ -68330,8 +68355,10 @@ const PlayLink = {
   name(u) {
     try { const x = new URL(u), f = decodeURIComponent(x.pathname.split('/').filter(Boolean).pop() || ''); return (f.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[._]+/g, ' ').trim() || x.host).slice(0, 120); } catch (e) { return 'Your link'; }
   },
+  // 3.26.1: a link typed without http:// or https:// (sports.example.com/live.m3u8) gets https:// in front
+  fix(raw) { const u = String(raw || '').trim(); return u && !/^[a-z][a-z0-9+.-]*:/i.test(u) && /^(\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?([/?#]|$)/i.test(u) ? `https://${u.replace(/^\/\//, '')}` : u; },
   play(raw) {
-    const u = String(raw || '').trim();
+    const u = this.fix(raw);
     if (/^magnet:/i.test(u)) { toast('Magnet links need an addon and a debrid service. Paste a direct video link instead.', 'err', 5200, 'plink'); return false; }
     if (!this.ok(u)) { toast('Paste a link that starts with http:// or https://', 'err', 3600, 'plink'); return false; }
     const name = this.name(u), file = (() => { try { return decodeURIComponent(new URL(u).pathname.split('/').pop() || ''); } catch (e) { return ''; } })();
