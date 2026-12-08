@@ -23,7 +23,7 @@ adb shell appops set $P REQUEST_INSTALL_PACKAGES allow
 adb logcat -c; adb logcat -v time > "$OUT/logcat.txt" 2>&1 & LC=$!
 adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
 note "opened the test app (calls itself 1.0.0)"
-res=FAIL; seenMB=""; skipped=""
+res=FAIL; seenMB=""; skipped=""; again=""
 for i in $(seq 1 60); do
   sleep 5
   s=$(screen)
@@ -31,6 +31,9 @@ for i in $(seq 1 60); do
   # other first-run questions (creators on Home, tour, ...): skip them, never touch the update itself
   # (once per screen: Home itself can hold a hidden "Skip", and tapping it again and again only moves Home around)
   if [ "$s" != "$skipped" ] && ! echo "$s" | grep -qE "MB of|update|Update"; then for w in "Skip" "Skip tour" "Not now" "No thanks"; do echo "$s" | grep -qE "(^|\| )$w( \||$)" && tap "$w" && { skipped="$s"; continue 2; }; done; fi
+  # first run done: the update check ran under those screens (its message went with them), so open the app again once
+  if [ -n "$skipped" ] && [ -z "$again" ] && echo "$s" | grep -q "Library"; then again=1; adb shell am force-stop $P; sleep 2
+    adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; note "first run done: opened the app again"; continue; fi
   m=$(echo "$s" | grep -oE "[0-9.]+ MB of [0-9.]+ MB[^|]*" | head -1); [ -n "$m" ] && { seenMB="$m"; note "progress: $m"; }
   if echo "$s" | grep -q "not signed by MKCinema"; then note "page: $(echo "$s" | grep -oE "The update did not finish[^|]*\| [^|]*")"; res=PASS; break; fi
   if echo "$s" | grep -qiE "did not start|Reason:"; then note "page: $s"; break; fi
