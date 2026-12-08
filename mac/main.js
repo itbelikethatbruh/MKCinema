@@ -9,7 +9,18 @@ const HOME = 'https://mkcinema.pages.dev/';
 const HOST = 'mkcinema.pages.dev';
 const HOSTS = [HOST, 'app.mkcinema.app'];
 const isAppHost = (h) => HOSTS.indexOf(String(h || '').toLowerCase()) >= 0;
-const VERSION = '1.4.0';
+// The version is the bundle's own (Info.plist), so it can never fall behind the package: 1.4.1 shipped saying 1.4.0
+// here, and Settings › Updates kept offering 1.4.1 to people who had it.
+const VERSION = (function () {
+  try {
+    const r = $.NSProcessInfo.processInfo.environment.objectForKey('MKC_RES');
+    const dir = r.isNil() ? $.NSBundle.mainBundle.resourcePath.js : r.js;
+    const d = $.NSDictionary.dictionaryWithContentsOfFile(dir.replace(/\/Resources\/?$/, '') + '/Info.plist');
+    const v = d.isNil() ? null : d.objectForKey('CFBundleShortVersionString');
+    if (v && !v.isNil() && /^\d+(\.\d+)*$/.test(v.js)) return v.js;
+  } catch (e) { /* the fallback below */ }
+  return '1.4.1';
+})();
 // Each launch writes its steps to ~/Library/Logs/MKCinema/launch.log, so a start that fails leaves something readable.
 const LOG = $.NSHomeDirectory().js + '/Library/Logs/MKCinema/launch.log';
 $.NSFileManager.defaultManager.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(LOG.replace(/\/[^/]+$/, ''), true, $(), null);
@@ -30,6 +41,9 @@ logLine('started ' + VERSION + ' on macOS ' + $.NSProcessInfo.processInfo.operat
 (function () { const a = $.NSProcessInfo.processInfo.environment.objectForKey('MKC_ARCH'); logLine('running as ' + (a.isNil() ? 'unknown' : a.js)); })();
 // The launch test (.github/workflows/mac-smoke.yml) sets this flag: once the page has loaded, ping the bridge, then quit.
 const SELFTEST = $.NSFileManager.defaultManager.fileExistsAtPath($.NSHomeDirectory().js + '/Library/Caches/MKCinema/selftest');
+// With a second flag the self-test first opens a pop-up and a target=_blank link from the page (the Update button and
+// "Open the addon's page" work this way), so the launch test proves the app survives them.
+const LINKTEST = SELFTEST && $.NSFileManager.defaultManager.fileExistsAtPath($.NSHomeDirectory().js + '/Library/Caches/MKCinema/selftest-links');
 const app = $.NSApplication.sharedApplication;
 app.setActivationPolicy($.NSApplicationActivationPolicyRegular);
 
@@ -47,6 +61,7 @@ function openOutside(url) {
   const scheme = url.isNil() || url.scheme.isNil() ? '' : url.scheme.js.toLowerCase();
   if (OUTSIDE.indexOf(scheme) < 0) return;
   $.NSWorkspace.sharedWorkspace.openURL(url);
+  if (SELFTEST) logLine('opened outside ' + (url.host.isNil() ? scheme + ':' : url.host.js));
 }
 
 // The same address on HOME's host: app.mkcinema.app links open on the app's own origin, where the user is signed in.
@@ -321,15 +336,23 @@ const bridgeJs = "(function(){if(location.protocol!=='https:'||" + JSON.stringif
   + "window.MKDesktop=d;"
   // the guard (see "Pop-ups and moves away from MKCinema" below): the page tells the app what it opens, a moment before
   + "var ask=function(u){try{u=new URL(String(u==null?'':u),location.href).href;call('out',{url:u}).catch(function(){});}catch(x){}};"
-  + "var op=window.open;window.open=function(u){ask(u);return op.apply(window,arguments);};"
-  + "document.addEventListener('click',function(e){var a=e.target;while(a&&a.nodeName!=='A'&&a.nodeName!=='AREA')a=a.parentNode;if(a&&a.href)ask(a.href);},true);"
+  // new windows: the app has no second window, so the page hands the address over ('open') and the app loads MKCinema
+  // pages here and opens other sites in the default browser
+  + "var abs=function(u){try{return new URL(String(u==null?'':u),location.href).href}catch(x){return ''}};"
+  + "var pop=function(u){u=abs(u);if(u)call('open',{url:u}).catch(function(){});};"
+  + "var op=window.open;window.open=function(u,t){ask(u);if(!t||!/^_(self|top|parent)$/i.test(String(t))){pop(u);return null;}return op.apply(window,arguments);};"
+  + "document.addEventListener('click',function(e){var a=e.target;while(a&&a.nodeName!=='A'&&a.nodeName!=='AREA')a=a.parentNode;if(!(a&&a.href))return;ask(a.href);"
+  + "var t=a.getAttribute('target');if((t&&!/^_(self|top|parent)$/i.test(t))||e.metaKey){var h=a.href;setTimeout(function(){if(!e.defaultPrevented)pop(h);},0);}},true);"
   + "var nav=!!(window.navigation&&window.navigation.addEventListener);"
   + "if(nav)window.navigation.addEventListener('navigate',function(e){ask(e.destination&&e.destination.url);});"
   + "var off=false;try{off=localStorage.getItem('mkc:guardOff')==='1';}catch(x){}"
   + "call('guard',{how:(nav?'nav':'legacy')+(off?':off':'')}).catch(function(){});"
   + (SELFTEST ? "var get=function(u){return fetch(u,{mode:'no-cors',cache:'no-store'}).then(function(x){return x.type==='opaque'?'loaded':String(x.status)},function(){return 'blocked'})};"
-    + "var pg=function(){setTimeout(function(){Promise.all([get('https://popads.net/'),get('https://cdn.doubleverify.com/'),get('https://example.com/')]).then(function(r){"
-    + "call('ping',{json:JSON.stringify({popads:r[0],doubleverify:r[1],control:r[2]})})})},1500)};if(document.readyState==='complete')pg();else addEventListener('load',pg,{once:true});" : '') + "})();";
+    + (LINKTEST ? "var lt=function(then){logp('links');window.open('https://example.com/?mkc=open','_blank','noopener');setTimeout(function(){var a=document.createElement('a');a.href='https://example.org/?mkc=link';a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();setTimeout(then,4000)},1500)};" : '')
+    + "var logp=function(x){call('note',{text:x}).catch(function(){})};"
+    + "var pg0=function(){setTimeout(function(){Promise.all([get('https://popads.net/'),get('https://cdn.doubleverify.com/'),get('https://example.com/')]).then(function(r){"
+    + "call('ping',{json:JSON.stringify({popads:r[0],doubleverify:r[1],control:r[2]})})})},1500)};"
+    + (LINKTEST ? "var pg=function(){setTimeout(function(){lt(pg0)},1500)};" : "var pg=pg0;") + "if(document.readyState==='complete')pg();else addEventListener('load',pg,{once:true});" : '') + "})();";
 
 // ---- Request filter ----
 // The same blocked-domain list as MKCinema's other apps (blocklist/blocklist.txt, with blocklist/keep.txt always
@@ -431,6 +454,14 @@ function heldCheck(k) {
     else openOutside(h.url);
   } else guardStop(h.url);
 }
+// A new window MKCinema's top page asked for (window.open, a target=_blank link): MKCinema pages load in this window,
+// web, mail, magnet and Stremio links open in their own app (openOutside drops every other scheme).
+function openFromPage(u) {
+  const url = $.NSURL.URLWithString(u);
+  if (url.isNil() || url.scheme.isNil()) return;
+  if (/^https?$/i.test(url.scheme.js) && !url.host.isNil() && isAppHost(url.host.js)) web.loadRequest($.NSURLRequest.requestWithURL(atHome(url)));
+  else openOutside(url);
+}
 // MyAnimeList sign-in opens in the window on purpose (it can only send people back to MKCinema).
 const signInHost = (h) => /(^|\.)myanimelist\.net$/i.test(String(h || ''));
 let inApp = true, firstLoaded = false;
@@ -482,7 +513,9 @@ function bridge(msg) {
   }
   try {
     if (cmd === 'out') { const v = body.objectForKey('url'); if (!v.isNil()) pageAsks(v.js); }
+    else if (cmd === 'open') { const v = body.objectForKey('url'); if (!v.isNil()) openFromPage(v.js); }
     else if (cmd === 'guard') { const v = body.objectForKey('how'); guardSet(v.isNil() ? '' : v.js); }
+    else if (cmd === 'note' && SELFTEST) { const v = body.objectForKey('text'); logLine('selftest: page ' + (v.isNil() ? '' : v.js)); }
     else if (cmd === 'ping') {
       val = 'pong'; logLine('bridge ping ok');
       if (SELFTEST) { const v = body.objectForKey('json'); logLine('selftest: ' + (v.isNil() ? '' : v.js)); }
@@ -548,23 +581,10 @@ ObjC.registerSubclass({
       types: ['void', ['id']],
       implementation: function () { engineStop(); passStop(); lanStop(); discordStop(); dnsStop(); }
     },
-    // Pop-ups (window.open, target=_blank): never a second window. Only MKCinema's top page may open one, and only
-    // what it asked for: MKCinema pages load here, other sites open in the default browser.
-    'webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:': {
-      types: ['id', ['id', 'id', 'id', 'id']],
-      implementation: function (webView, config, action, features) {
-        const url = action.request.URL;
-        if (url.isNil() || url.scheme.isNil() || /^(about|blob|data|javascript)$/i.test(url.scheme.js)) return null;
-        let fromPage = false;
-        try {
-          const f = action.sourceFrame, o = f.isNil() ? null : f.securityOrigin;
-          fromPage = !f.isNil() && f.isMainFrame && o && !o.isNil() && o.protocol.js === 'https' && isAppHost(o.host.js);
-        } catch (e) { fromPage = false; }
-        if (!fromPage && !guardOff) { guardStop(url); return null; }
-        hold(url, !url.host.isNil() && isAppHost(url.host.js), false);
-        return null;
-      }
-    },
+    // No webView:createWebViewWithConfiguration:... here. A JXA method can't hand WebKit a nil web view: whatever it
+    // returns arrives as a bad pointer and WebKit crashes on it (EXC_BAD_ACCESS in UIClient::createNewPage, every
+    // window.open and target=_blank link, macOS 15 and 26). Without the method WebKit opens no second window and asks
+    // nothing; MKCinema's own page reports what it opens instead ('open' in bridge()), and frames can't open anything.
     // The window's own page: MKCinema pages and a sign-in hop stay; a move to another site opens in the browser when
     // MKCinema's page made it, and is dropped when a frame or a redirect did.
     'webView:didStartProvisionalNavigation:': {
