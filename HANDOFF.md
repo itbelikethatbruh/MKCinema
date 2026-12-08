@@ -584,3 +584,18 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Files: tools/journey-check.mjs
 - Verified by: forced banner turn inside the watch window: origin/main tool FAIL `img moved 34 px; button "Show featured 2" moved 24 px`, this tool PASS; normal phone run on live 53/0.
 - Risk/rollback: a real jump inside the banner during a turn is no longer caught in that one window (banner jumps without a turn still are).
+
+### 2026-12-08 04:30 · UI/TV · TV Home: posters at the screen edge, start jumps, a slow addon holding rows back
+- Status: fixed+verified in emulated TV (960x540, TV user agent, Playwright Chromium, minified + lazy-split build); not verified on a real TV
+- Symptom (Android TV, Reddit): with the Top menu, posters and wide cards sat on the left edge of the screen (Interface size made no difference); Home jumped at start; rows filled slowly.
+- Root causes:
+  1. `--tv-g` was `max(16px, 5vw - 48px)` = 16 px on 960 px TV pages (most TVs), inside the part TVs crop. Premiere Home also indents row titles 25 px but not the posters, so posters started 25 px left of their titles. On TV engines before Chrome 79 `max()` is unknown, so the value was invalid and the edge was 0. (mkc-ds-css, mk-330-premiere css)
+  2. TV side menu classes (`mks-on mks-tv`) were set by `MKRail.apply()` ~1 s after first paint: `main` moved 84 px right (layout shift 0.565 in Chrome's own measure). (mk-3152-side)
+  3. Instant Home picture (mk-289-fast-save/-show) did not match the real Home on premiere/light looks: no side menu strip, a dark box and dark fade instead of the page-colour fades (#pvScrim), logo filter lost, and the banner art saved before a late art answer that the next start does use. The swap at the end of the start looked like a jump.
+  4. `renderHome` late rows hold one of 3 turns (`AllRows.slot`) for the whole fetch (15 s timeout): a slow addon's catalogs stopped every row behind them.
+- Fix: TV-safe edge 48 px (5 %) with the Top menu, 16 px with the side menu, plain values first and max() under @supports; premiere Home posters start under their row titles and the row marker strip sits in that gap; side menu classes set in the head script `side-default.js` (apply() takes them off when the device should not have them); the instant picture records the page-colour fades, the side strip, logo filter and the cached art; a late row passes its turn on after 2.5 s (its own row keeps waiting).
+- Files: src/app/css/mkc-ds-css-design-system-one.css, src/app/css/mk-330-premiere-css-tokens-only-premiere.css, src/app/css/mk-3201-menu-css-menu-polish-rollback.css, src/app/js/side-default.js, src/app/js/mk-3152-side-side-menu-rollback.js, src/app/js/mk-289-fast-save-instant-home-tvs.js, src/app/js/mk-289-fast-show-instant-home-tvs.js, src/app/js/application-views-detail-player-studio.js, app/index.html
+- Commit: (this commit)
+- Verified by: web-src check OK; minify + csp-hash; es-check minified 0 (1 allowed), live-style build + 36 lz files 0; onclick stubs 0; smoke-web minified desktop+phone ok; layout-check 12/12; rig on build 3.25.6 vs patched: Top menu first poster x 16 -> 73 (= title), side menu 100 -> 125 (= title); start layout shift side menu 0.60 -> 0.04; second start picture matches (frames); fake addon with 4 catalogs answering in 9 s: rows behind them asked at 10.3 s+ -> 3.5 s; boot rig TV cold 5+5 runs Home ready median 10.1 -> 9.4 s (within noise); journey-check --devices=tv live 66/0, patched 66/0.
+- Risk/rollback: TV layout only (html.tv). Side menu rollback mkc:sideOff=1 still works (Top menu then gets the 48 px edge). A late row can now run 4+ fetches at once while slow ones finish.
+- New UI text: none.

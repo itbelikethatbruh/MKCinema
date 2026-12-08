@@ -14,16 +14,18 @@
     var box = function (o) { return 'position:absolute;left:' + (+o.x) + 'px;top:' + (+o.y) + 'px;width:' + (+o.w) + 'px;height:' + (+o.h) + 'px;' + (o.r ? 'border-radius:' + esc(o.r) + ';' : ''); };
     var h = '', hb = '', bar = null; /* 2.96.2 tv speed */
     for (var n0 = 0; n0 < s.i.length; n0++) if (s.i[n0].k === 'box') bar = s.i[n0];
-    var inBar = function (o) { return bar && o.k !== 'hero' && o.k !== 'img' && o.y >= bar.y - 2 && o.y + o.h <= bar.y + bar.h + 2; };
+    var inBar = function (o) { return bar && o.k !== 'hero' && o.k !== 'img' && o.k !== 'blk' && o.y >= bar.y - 2 && o.y + o.h <= bar.y + bar.h + 2; };
     for (var n = 0; n < s.i.length; n++) {
       var o = s.i[n], h0 = h;
       if (o.k === 'hero') {
-        h += '<div style="' + box(o) + 'overflow:hidden;background:#0b0b0d">' + (url(o.src) ? '<img alt="" src="' + url(o.src) + '" style="position:absolute;left:' + (+o.ix) + 'px;top:' + (+o.iy) + 'px;width:' + (+o.iw) + 'px;height:' + (+o.ih) + 'px;object-fit:cover;object-position:' + esc(o.op || '50% 50%') + ';opacity:' + (+o.io || 1) + (o.fl ? ';filter:' + esc(o.fl) : '') + '">' : '') +
+        h += '<div style="' + box(o) + 'overflow:hidden;background:' + esc(o.hb || '#0b0b0d') + '">' + (url(o.src) ? '<img alt="" src="' + url(o.src) + '" style="position:absolute;left:' + (+o.ix) + 'px;top:' + (+o.iy) + 'px;width:' + (+o.iw) + 'px;height:' + (+o.ih) + 'px;object-fit:cover;object-position:' + esc(o.op || '50% 50%') + ';opacity:' + (+o.io || 1) + (o.fl ? ';filter:' + esc(o.fl) : '') + '">' : '') +
           (o.sc ? o.sc.split('|').map(function (g) { return '<div style="position:absolute;inset:0;background:' + esc(g) + '"></div>'; }).join('') + (o.bd ? '<div style="position:absolute;inset:0;border-radius:inherit;box-sizing:border-box;border:' + esc(o.bd) + '"></div>' : '') + '</div>' :
           '<div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.88) 0%,rgba(0,0,0,.55) 38%,rgba(0,0,0,0) 72%),linear-gradient(0deg,rgba(0,0,0,.7) 0%,rgba(0,0,0,0) 45%)"></div></div>');
         if (o.hid) window.__mkFastHero = String(o.hid);
       } else if (o.k === 'img') {
-        if (url(o.src)) h += '<img alt="" src="' + url(o.src) + '" style="' + box(o) + 'object-fit:' + (o.fit === 'contain' ? 'contain;object-position:left bottom' : 'cover') + '">';
+        if (url(o.src)) h += '<img alt="" src="' + url(o.src) + '" style="' + box(o) + 'object-fit:' + (o.fit === 'contain' ? 'contain;object-position:left bottom' : 'cover') + (o.fl ? ';filter:' + esc(o.fl) : '') + '">';
+      } else if (o.k === 'blk') { /* 3.25.8 page-colour fades, the TV side menu strip */
+        h += '<div style="' + box(o) + (o.bg ? 'background:' + esc(o.bg) + ';' : '') + (o.bgi ? 'background-image:' + esc(o.bgi) + ';' : '') + '"></div>';
       } else if (o.k === 'box') {
         h += '<div style="' + box(o) + 'background:' + esc(o.bg || 'transparent') + ';' + (o.bd ? 'border:' + esc(o.bd) + ';box-sizing:border-box;' : '') + '"></div>';
       } else if (o.k === 'txt') {
