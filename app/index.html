@@ -1445,6 +1445,14 @@ html.tv .btn-bolt.cta>svg.lucide,body.reduce-motion .btn-bolt.cta>svg.lucide,bod
 .tr-box.tr-win{position:fixed;inset:0;z-index:5;width:100%;height:100%;padding:calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 12px);background:var(--n000000,#000);justify-content:center}
 .tr-box:fullscreen .tr-frame{flex:1;aspect-ratio:auto;border-radius:0;box-shadow:none}
 .tr-box:fullscreen .tr-x{display:none}
+/* mk-3257-tr: on phones and tablets a full-screen trailer fills the screen like a film, the bar floats over it */
+.tr-tap{display:none}
+body.touch-ui .tr-box:fullscreen{padding:0;gap:0}
+body.touch-ui .tr-box:fullscreen .tr-frame{position:absolute;inset:0}
+body.touch-ui .tr-box:fullscreen .tr-tap{display:block;position:absolute;inset:0;z-index:2}
+body.touch-ui .tr-box:fullscreen .tr-msg{z-index:4;background:var(--n000000,#000)}
+body.touch-ui .tr-box:fullscreen #trBar{position:absolute;z-index:3;left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));background:rgba(var(--k0a0a0b-c,10,10,11),.78);transition:opacity .25s,transform .25s}
+body.touch-ui .tr-box:fullscreen.tr-idle #trBar{opacity:0;transform:translateY(10px);pointer-events:none}
 @media (pointer:coarse) and (orientation:landscape) and (max-height:500px){
   #trailer{align-items:center;padding:8px max(8px,env(safe-area-inset-right,0px)) 8px max(8px,env(safe-area-inset-left,0px))!important}
   #trailer .tr-box:not(.tr-win):not(:fullscreen){width:min(calc(100% - 120px),calc((100dvh - 80px) * 16 / 9));padding:0;gap:6px}
@@ -3047,7 +3055,7 @@ html[data-look="matinee"] img.hero-logo{filter:brightness(0) opacity(.9)!importa
 <div id="trailer" class="layer-ov center" hidden>
   <div class="tr-box" role="dialog" aria-label="Trailer">
     <button class="ibtn tr-x" id="trClose" type="button" aria-label="Close trailer"><i data-lucide="x"></i></button>
-    <div class="tr-frame" id="trFrame"><div id="trSlot"></div><div class="tr-msg" id="trMsg" hidden></div></div>
+    <div class="tr-frame" id="trFrame"><div id="trSlot"></div><div class="tr-tap" id="trTap" aria-hidden="true"></div><div class="tr-msg" id="trMsg" hidden></div></div>
     <div class="tr-bar" id="trBar">
       <button class="ibtn" id="trPlay" type="button" aria-label="Pause"><i data-lucide="pause"></i></button>
       <span class="tr-time tnum" id="trCur">0:00</span>
@@ -5013,6 +5021,28 @@ const S = {
 const remember = (m) => { if (m && m.id) S.metas.set(m.id, { ...(S.metas.get(m.id) || {}), ...m }); return m; };
 const metaPoster = (m) => (window.MkArt && MkArt.poster(m)) || m.poster || (String(m.id).startsWith('tt') ? `https://images.metahub.space/poster/medium/${m.id}/img` : null);
 const metaBg = (m) => (window.MkArt && MkArt.bg(m)) || m.background || (String(m.id).startsWith('tt') ? `https://images.metahub.space/background/medium/${m.id}/img` : null);
+/* mk-3257-art: the phone banner is tall, so a wide picture was cut to a third of its width and blown up about 2.5x (soft).
+   Phones show the title's textless tall poster at full size instead (else the widest copy of the wide picture), and the
+   picture a title first shows with stays for the visit: a later answer never swaps it in front of you. */
+const HeroPic = {
+  fixed: new Map(),
+  off: (() => { try { return localStorage.getItem('mkc:phArtOff') === '1'; } catch (e) { return false; } })(),
+  on() { return !this.off && document.documentElement.classList.contains('mk-ph'); },
+  // a tall banner (phones upright) takes the poster; a wide one (tablets, phones turned) keeps the wide picture, sharper
+  tall() { const h = document.getElementById('hero'), r = h && h.getBoundingClientRect(); return r && r.width > 0 && r.height > 0 ? r.height > r.width * 1.15 : innerHeight > innerWidth * 1.3; },
+  key(m) { return (this.tall() ? 't' : 'w') + String(m && m.id); },
+  big() { const c = navigator.connection; return !(c && (c.saveData || /(^|-)(2g|3g)$/.test(String(c.effectiveType || '')))); },
+  poster(m) { const v = typeof ArtFix === 'object' && ArtFix ? ArtFix.peek(m) : null; return v && v[3] ? `https://image.tmdb.org/t/p/${this.big() ? 'original' : 'w780'}${v[3]}` : ''; },
+  pick(m) {
+    const own = window.MkArt && MkArt.bg(m); if (own) return own;
+    const p = this.tall() && this.poster(m); if (p) return p;
+    const u = metaBg(m) || ''; if (!this.big()) return u;
+    return u.replace(/(\/\/image\.tmdb\.org\/t\/p\/)w1280\//, '$1original/').replace(/(\/\/images\.metahub\.space\/background\/)(small|medium)\//, '$1large/');
+  },
+  // the title's own picture is a poster (so the title's logo shows over it, even when its wide art has the name printed)
+  isPoster(m) { const v = typeof ArtFix === 'object' && ArtFix ? ArtFix.peek(m) : null, f = this.fixed.get(this.key(m)) || ''; return !!(v && v[3] && f.endsWith(v[3])); },
+};
+const heroArt = (m) => { if (!m) return null; if (!HeroPic.on()) return metaBg(m); return HeroPic.fixed.get(HeroPic.key(m)) || HeroPic.pick(m); };
 const metaLogo = (m) => (window.MkLangArt && MkLangArt.logo(m)) || m.logo || (String(m.id).startsWith('tt') ? `https://images.metahub.space/logo/medium/${m.id}/img` : null);
 const yearOf = (m) => String(m.releaseInfo || m.year || '').slice(0, 9);
 const genresOf = (m) => (m.genres || m.genre || []).filter(Boolean);
@@ -5199,7 +5229,8 @@ function showHero(i, dir = 1) {
   S.heroIdx = (i + S.hero.length) % S.hero.length; const m = S.hero[S.heroIdx];
   $('#hero').dataset.dir = dir < 0 ? 'p' : 'n';
   const bg = $('#heroBg'); const olds = $$('img', bg);
-  bg.insertAdjacentHTML('beforeend', imgTag(metaBg(m), m.name, m.id, { wide: true, lazy: false }));
+  const art = heroArt(m); if (art && HeroPic.on()) HeroPic.fixed.set(HeroPic.key(m), art); /* mk-3257-art */
+  bg.insertAdjacentHTML('beforeend', imgTag(art, m.name, m.id, { wide: true, lazy: false }));
   const img = bg.lastElementChild; img.style.position = 'absolute'; img.style.inset = '0'; img.style.opacity = '0'; img.draggable = false;
   requestAnimationFrame(() => { img.style.opacity = '1'; img.classList.add('in'); });
   if (olds.length) setTimeout(() => olds.forEach((o) => o.remove()), 1000);
@@ -5960,7 +5991,7 @@ async function smartPlayDetail() {
   if (!D.streams.length || (D.status && D.status.pending)) await loadDetailStreams();
   if (req !== playReq || D.meta !== m || $('#detail').hidden) return;
   const best = pickBest(D.streams, PickMemo.opts(D.meta));
-  if (!best) { toast('No browser-playable stream yet. Pick a source to hand off to an external player.', 'err'); return; }
+  if (!best) { toast('No source plays in this browser yet. Pick another source.', 'err'); return; }
   playStream({ meta: D.meta, video: D.video, streams: D.streams }, best);
 }
 async function quickPlay(seed) {}
@@ -6033,7 +6064,9 @@ async function openTrailer(id) {
   if (CFG.trailerMode === 'link') { window.open(`https://www.youtube.com/watch?v=${encodeURIComponent(id)}`, '_blank', 'noopener'); return; }
   // 2.83.8: trailers play inside MKCinema on every device, so Back closes the trailer and never leaves the app
   closeTrailer(true);
+  const hub = TR.hub === id; TR.hub = null;
   TR.id = id; openLayer('trailer'); trMsg('');
+  if (!hub) TrFull.auto(); /* mk-3257-tr */
   clearTimeout(TR.hideT); TR.hideT = setTimeout(() => { if (!$('#trailer').hidden) document.body.classList.add('tr-on'); }, 300);
   $('#trSlot').innerHTML = '<div id="trYt"></div>'; $('#trFill').style.width = '0%'; $('#trKnob').style.left = '0%'; $('#trCur').textContent = '0:00'; $('#trDur').textContent = '0:00';
   if (engine.offline) { trMsg(`<p>This preview blocks embedded video.</p>${link}`); return; }
@@ -6059,7 +6092,7 @@ async function openTrailer(id) {
   } catch (e) { trMsg(`<p>${esc(e.message)}.</p>${link}`); }
 }
 function closeTrailer(silent) {
-  clearInterval(TR.tick); TR.tick = 0;
+  clearInterval(TR.tick); TR.tick = 0; if (typeof TrFull === 'object') TrFull.mine = false;
   { const after = TR.after; if (!silent && after) { TR.after = null; setTimeout(after, 60); } }
   if (TR.yt) { try { TR.yt.destroy(); } catch (e) { /* already gone */ } TR.yt = null; }
   $('#trSlot').innerHTML = ''; TR.drag = null;
@@ -6068,13 +6101,42 @@ function closeTrailer(silent) {
   { const tb = $('#trailer .tr-box'); if (tb && tb.classList.contains('tr-win')) { tb.classList.remove('tr-win'); trIcon('#trFull', 'maximize'); } }
   if (!silent) closeLayer('trailer');
 }
+/* mk-3257-tr: phones and tablets open a trailer full screen and sideways, like a film; iPhone (no full screen for page
+   parts) fills the window. A refused request (the tap was too long ago) is made again on the next tap on the trailer. */
+const TrFull = {
+  off: (() => { try { return localStorage.getItem('mkc:trFullOff') === '1'; } catch (e) { return false; } })(),
+  armed: false, idleT: 0, mine: false,
+  on() { return !this.off && !IS_TV && TOUCH_UI && document.body.classList.contains('touch-ui'); },
+  box: () => $('#trailer .tr-box'),
+  lock() { try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* the phone keeps its turn */ } },
+  auto() {
+    if (!this.on()) return;
+    const box = this.box(); if (!box) return;
+    if (/iPhone|iPod/.test(navigator.userAgent) || !box.requestFullscreen) { if (!box.classList.contains('tr-win')) { box.classList.add('tr-win'); trIcon('#trFull', 'minimize'); } return; }
+    this.armed = false;
+    if (document.fullscreenElement === box) { this.lock(); this.wake(); return; }
+    try { box.requestFullscreen({ navigationUI: 'hide' }).then(() => { this.mine = true; this.lock(); this.wake(); }, () => { this.armed = true; }); } catch (e) { this.armed = true; }
+  },
+  // the bar hides after 3 s of playing; a tap on the picture brings it back (and taps on the bar keep it)
+  wake() {
+    const box = this.box(); if (!box) return;
+    box.classList.remove('tr-idle'); clearTimeout(this.idleT);
+    this.idleT = setTimeout(() => { const y = TR.yt; let st = -1; try { st = y && y.getPlayerState ? y.getPlayerState() : -1; } catch (e) { /* gone */ } if (document.fullscreenElement === box && !TR.drag && (st === 1 || st === 3)) box.classList.add('tr-idle'); else if (document.fullscreenElement === box) this.wake(); }, 3000);
+  },
+};
+$('#trailer').addEventListener('pointerup', () => { if (TrFull.armed && !$('#trailer').hidden && !document.fullscreenElement) TrFull.auto(); }, true);
+$('#trTap').addEventListener('click', () => { const b = TrFull.box(); if (b && b.classList.contains('tr-idle')) TrFull.wake(); else if (b) { b.classList.add('tr-idle'); clearTimeout(TrFull.idleT); } });
+$('#trBar').addEventListener('pointerdown', () => { if (document.fullscreenElement) TrFull.wake(); });
+// a trailer that opened full screen by itself closes when full screen ends (Back, or the phone's own gesture), like a film;
+// the bar's own button only leaves full screen
+document.addEventListener('fullscreenchange', () => { const b = TrFull.box(); if (b && document.fullscreenElement !== b) { b.classList.remove('tr-idle'); clearTimeout(TrFull.idleT); if (TrFull.mine) { TrFull.mine = false; if (!$('#trailer').hidden) closeTrailer(); } } });
 $('#trClose').onclick = () => closeTrailer();
 $('#trPlay').onclick = () => { const y = TR.yt; if (!y || !y.getPlayerState) return; const st = y.getPlayerState(); if (st === 1 || st === 3) y.pauseVideo(); else y.playVideo(); setTimeout(trSync, 60); };
 $('#trMute').onclick = () => { const y = TR.yt; if (!y || !y.isMuted) return; if (y.isMuted()) y.unMute(); else y.mute(); setTimeout(trSync, 60); };
-$('#trFull').onclick = () => { const box = $('#trailer .tr-box');
+$('#trFull').onclick = () => { const box = $('#trailer .tr-box'); TrFull.mine = false;
   // iPhone has no full screen for page elements: the trailer fills the window instead, like the main player
   if (!box.requestFullscreen) { if (box.webkitRequestFullscreen && !/iPhone|iPod/.test(navigator.userAgent)) { try { if (document.webkitFullscreenElement) document.webkitExitFullscreen(); else box.webkitRequestFullscreen(); return; } catch (e) { /* fall through */ } } const on = box.classList.toggle('tr-win'); trIcon('#trFull', on ? 'minimize' : 'maximize'); return; }
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else if (box.requestFullscreen) box.requestFullscreen().then(() => { if (TOUCH_UI && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); }).catch(() => {}); };
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else if (box.requestFullscreen) box.requestFullscreen().then(() => { if (TOUCH_UI && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); TrFull.wake(); }).catch(() => {}); };
 document.addEventListener('fullscreenchange', () => trIcon('#trFull', document.fullscreenElement && document.fullscreenElement.matches('#trailer .tr-box') ? 'minimize' : 'maximize'));
 (() => {
   const seek = $('#trSeek'), at = (e) => { const r = seek.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1); };
@@ -6372,7 +6434,7 @@ function playbackFailed(stream, reason) {
     if (cc && cc.onFail(stream, reason, P.mkReal ? pNow() : (P.mkWant || P.startAt || 0))) return;
     if (DSP.attached && !stream._local && stream._cors === 'none') { DSP.blockedMsg(stream); return; }
     const proxied = stream.behaviorHints && stream.behaviorHints.proxyHeaders;
-    const body = `${esc(reason)}. ${proxied ? 'This stream is routed through your MKCinema proxy at <span class="mono">' + esc(S.proxy) + '</span>. Make sure mkcinema-server.js is running.' : stream._tel.mkv ? 'The host may block browser playback (CORS or an unsupported codec).' : 'The host may block browser playback (CORS or an unsupported codec).'} You can try another source or hand it to an external player.`;
+    const body = `${esc(reason)}. ${proxied ? 'This stream is routed through your MKCinema proxy at <span class="mono">' + esc(S.proxy) + '</span>. Make sure mkcinema-server.js is running.' : stream._tel.mkv ? 'The host may block browser playback (CORS or an unsupported codec).' : 'The host may block browser playback (CORS or an unsupported codec).'} Try another source.`;
     showMsg('This stream would not play here', body, `<button class="btn btn-prime" type="button" data-act="next-src"><i data-lucide="skip-forward"></i>Try next source</button><button class="btn btn-ghost" type="button" data-act="sources"><i data-lucide="layers"></i>Sources</button>${handoffHTML(stream)}${stream._tel.mkv ? vlcButtons() : ''}`);
   }
 }
@@ -12882,7 +12944,7 @@ const SECTIONS = [
     { key: 'subPos', label: 'Position', type: 'select', options: [['bottom', 'Bottom'], ['higher', 'Raised (clears burned-in text)'], ['top', 'Top']] },
   ] },
   { id: 'streams', icon: 'layers', label: 'Streams & addons', intro: 'Control which sources show up and how MKCinema reaches them.', rows: () => [
-    { key: 'hideP2P', label: 'Hide torrent (P2P) sources', help: 'Browsers cannot play them; they only hand off to external players.', type: 'toggle' },
+    { key: 'hideP2P', label: 'Hide torrent (P2P) sources', help: 'Browsers can’t play torrents directly. Your debrid service plays them in MKCinema.', type: 'toggle' },
     { key: 'showTrailers', label: 'List trailers with streams', type: 'toggle' },
     { key: 'timeout', label: 'Addon timeout', help: 'How long to wait for each addon before giving up.', type: 'range', min: 5, max: 40, step: 1, fmt: (v) => `${v}s` },
     { key: 'proxy', label: 'MKCinema proxy URL', help: 'Used for streams that need custom headers, and to relay trailers when MKCinema is opened as a file.', type: 'text', get: () => S.proxy, set: (v) => { S.proxy = v.replace(/\/+$/, ''); Store.set('proxy', S.proxy); proxyCheck.t = 0; toast('Proxy URL saved', 'ok'); } },
@@ -13321,7 +13383,7 @@ SET_PHONE.addEventListener('change', () => { if (!$('#settings').hidden) markSet
 }
 /* ---------------- About & licenses ----------------
    Third-party notices, verbatim. Stremio's MIT notice comes first because MKCinema builds on Stremio's add-on SDK and protocol. */
-const APP_VERSION = '3.25.6';
+const APP_VERSION = '3.26.1';
 const LIC_TEXT = {"stremio": "The MIT License (MIT)\n=====================\n\nCopyright © 2019 SmartCode OOD\n\nPermission is hereby granted, free of charge, to any person\nobtaining a copy of this software and associated documentation\nfiles (the “Software”), to deal in the Software without\nrestriction, including without limitation the rights to use,\ncopy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the\nSoftware is furnished to do so, subject to the following\nconditions:\n\nThe above copyright notice and this permission notice shall be\nincluded in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND,\nEXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES\nOF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND\nNONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT\nHOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,\nWHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING\nFROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR\nOTHER DEALINGS IN THE SOFTWARE.", "hls": "Copyright (c) 2017 Dailymotion (http://www.dailymotion.com)\n\nLicensed under the Apache License, Version 2.0 (the \"License\");\nyou may not use this file except in compliance with the License.\nYou may obtain a copy of the License at\n\n    http://www.apache.org/licenses/LICENSE-2.0\n\nUnless required by applicable law or agreed to in writing, software\ndistributed under the License is distributed on an \"AS IS\" BASIS,\nWITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\nSee the License for the specific language governing permissions and\nlimitations under the License.\n\nsrc/remux/mp4-generator.js and src/demux/exp-golomb.ts implementation in this project\nare derived from the HLS library for video.js (https://github.com/videojs/videojs-contrib-hls)\n\nThat work is also covered by the Apache 2 License, following copyright:\nCopyright (c) 2013-2015 Brightcove\n\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN\nTHE SOFTWARE.", "lucide": "ISC License\n\nCopyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.\n\nPermission to use, copy, modify, and/or distribute this software for any\npurpose with or without fee is hereby granted, provided that the above\ncopyright notice and this permission notice appear in all copies.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES\nWITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF\nMERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR\nANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES\nWHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN\nACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF\nOR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.", "supa": "MIT License\n\nCopyright (c) 2020 Supabase\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.", "webvlc": "MIT License\n\nCopyright (c) 2026 Addy Osmani\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.", "express": "(The MIT License)\n\nCopyright (c) 2009-2014 TJ Holowaychuk <tj@vision-media.ca>\nCopyright (c) 2013-2014 Roman Shtylman <shtylman+expressjs@gmail.com>\nCopyright (c) 2014-2015 Douglas Christopher Wilson <doug@somethingdoug.com>\n\nPermission is hereby granted, free of charge, to any person obtaining\na copy of this software and associated documentation files (the\n'Software'), to deal in the Software without restriction, including\nwithout limitation the rights to use, copy, modify, merge, publish,\ndistribute, sublicense, and/or sell copies of the Software, and to\npermit persons to whom the Software is furnished to do so, subject to\nthe following conditions:\n\nThe above copyright notice and this permission notice shall be\nincluded in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,\nEXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.\nIN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY\nCLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,\nTORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE\nSOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.", "cors": "(The MIT License)\n\nCopyright (c) 2013 Troy Goode <troygoode@gmail.com>\n\nPermission is hereby granted, free of charge, to any person obtaining\na copy of this software and associated documentation files (the\n'Software'), to deal in the Software without restriction, including\nwithout limitation the rights to use, copy, modify, merge, publish,\ndistribute, sublicense, and/or sell copies of the Software, and to\npermit persons to whom the Software is furnished to do so, subject to\nthe following conditions:\n\nThe above copyright notice and this permission notice shall be\nincluded in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,\nEXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.\nIN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY\nCLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,\nTORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE\nSOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.", "nf": "The MIT License (MIT)\n\nCopyright (c) 2016 David Frank\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.", "ofl": "-----------------------------------------------------------\nSIL OPEN FONT LICENSE Version 1.1 - 26 February 2007\n-----------------------------------------------------------\n\nPREAMBLE\nThe goals of the Open Font License (OFL) are to stimulate worldwide\ndevelopment of collaborative font projects, to support the font creation\nefforts of academic and linguistic communities, and to provide a free and\nopen framework in which fonts may be shared and improved in partnership\nwith others.\n\nThe OFL allows the licensed fonts to be used, studied, modified and\nredistributed freely as long as they are not sold by themselves. The\nfonts, including any derivative works, can be bundled, embedded, \nredistributed and/or sold with any software provided that any reserved\nnames are not used by derivative works. The fonts and derivatives,\nhowever, cannot be released under any other type of license. The\nrequirement for fonts to remain under this license does not apply\nto any document created using the fonts or their derivatives.\n\nDEFINITIONS\n\"Font Software\" refers to the set of files released by the Copyright\nHolder(s) under this license and clearly marked as such. This may\ninclude source files, build scripts and documentation.\n\n\"Reserved Font Name\" refers to any names specified as such after the\ncopyright statement(s).\n\n\"Original Version\" refers to the collection of Font Software components as\ndistributed by the Copyright Holder(s).\n\n\"Modified Version\" refers to any derivative made by adding to, deleting,\nor substituting -- in part or in whole -- any of the components of the\nOriginal Version, by changing formats or by porting the Font Software to a\nnew environment.\n\n\"Author\" refers to any designer, engineer, programmer, technical\nwriter or other person who contributed to the Font Software.\n\nPERMISSION & CONDITIONS\nPermission is hereby granted, free of charge, to any person obtaining\na copy of the Font Software, to use, study, copy, merge, embed, modify,\nredistribute, and sell modified and unmodified copies of the Font\nSoftware, subject to the following conditions:\n\n1) Neither the Font Software nor any of its individual components,\nin Original or Modified Versions, may be sold by itself.\n\n2) Original or Modified Versions of the Font Software may be bundled,\nredistributed and/or sold with any software, provided that each copy\ncontains the above copyright notice and this license. These can be\nincluded either as stand-alone text files, human-readable headers or\nin the appropriate machine-readable metadata fields within text or\nbinary files as long as those fields can be easily viewed by the user.\n\n3) No Modified Version of the Font Software may use the Reserved Font\nName(s) unless explicit written permission is granted by the corresponding\nCopyright Holder. This restriction only applies to the primary font name as\npresented to the users.\n\n4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font\nSoftware shall not be used to promote, endorse or advertise any\nModified Version, except to acknowledge the contribution(s) of the\nCopyright Holder(s) and the Author(s) or with their explicit written\npermission.\n\n5) The Font Software, modified or unmodified, in part or in whole,\nmust be distributed entirely under this license, and must not be\ndistributed under any other license. The requirement for fonts to\nremain under this license does not apply to any document created\nusing the Font Software.\n\nTERMINATION\nThis license becomes null and void if any of the above conditions are\nnot met.\n\nDISCLAIMER\nTHE FONT SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND,\nEXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT\nOF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE\nCOPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,\nINCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL\nDAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING\nFROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM\nOTHER DEALINGS IN THE FONT SOFTWARE."};
 const OFL = `This Font Software is licensed under the SIL Open Font License, Version 1.1.\n\n${LIC_TEXT.ofl}`;
 const LIC_GROUPS = [
@@ -16615,12 +16677,12 @@ const Channels = {
     if (typeof LiveMini !== 'undefined') LiveMini.close();
     const st = this.stream(c), meta = this.meta(c);
     if (X8.mixedBlocked(c.url) && !S.proxy) {
-      // the page is https and the channel is http: the browser would refuse it, so offer the outside players straight away
-      X8.layer('chExt', { label: 'Open in another player', icon: 'external-link', eyebrow: 'Channels' });
+      // the page is https and the channel is http: the browser would refuse it, so say how it plays here (never another player app)
+      X8.layer('chExt', { label: 'Can’t play in this browser', icon: 'puzzle', eyebrow: 'Channels' });
       const b = X8.body('chExt');
-      b.innerHTML = `<h3 class="x8-h">${esc(c.name)} needs another player</h3><p class="sub">This channel is sent over plain http://, which browsers refuse on a secure page. Set your MKCinema server as the proxy in Addons to play it here.</p><div class="actions x8-wrap">${handoffHTML(st)}</div>`;
-      $$('[data-copy]', b).forEach((x) => x.addEventListener('click', () => copyText(x.dataset.copy)));
-      $$('[data-m3u]', b).forEach((x) => x.addEventListener('click', () => downloadM3U(x.dataset.m3u, c.name)));
+      b.innerHTML = `<h3 class="x8-h">${esc(c.name)} needs your MKCinema server</h3><p class="sub">This channel is sent over plain http://, which browsers refuse on a secure page. Set your MKCinema server as the proxy in Addons to play it here, or pick another channel.</p><div class="actions x8-wrap"><button class="btn btn-prime" type="button" data-nav data-chpx><i data-lucide="puzzle"></i>Set up the proxy</button><button class="btn btn-ghost" type="button" data-nav data-chx><i data-lucide="tv"></i>Pick another channel</button></div>`;
+      { const px = $('[data-chpx]', b); if (px) px.addEventListener('click', () => { X8.close('chExt'); $('#openAddons').click(); }); }
+      { const cx = $('[data-chx]', b); if (cx) cx.addEventListener('click', () => X8.close('chExt')); }
       icons(); X8.open('chExt'); void meta;
       return;
     }
@@ -20943,7 +21005,7 @@ const Desktop = {
         <li>MKCinema only downloads. It never uploads or seeds, and it deletes what it downloaded when you turn this off or close the app.${/^(windows|mac|linux)$/.test(this.d.platform) ? '' : ' It keeps one torrent at a time and stops if storage runs low.'}</li>
         <li>You are responsible for what you play. Many places have laws about torrents; a debrid service or a VPN keeps your IP private.</li></ul>
         <div class="inrow"><button class="btn btn-prime btn-sm" type="button" data-nav id="dkYes">I understand, turn it on</button><button class="btn btn-ghost btn-sm" type="button" data-nav id="dkNo">Cancel</button></div></div>` : '';
-    return `<div class="set-row"><div><b>Play torrent sources on ${this.here()}</b><small>${on ? 'On. Sources marked “Torrent” play in MKCinema. Your IP is visible to peers while they play.' : 'Off. Torrent sources need a debrid service or another player.'}</small></div><div class="set-ctl"><button class="switch ${on ? 'on' : ''}" type="button" data-nav id="dkP2p" role="switch" aria-checked="${on}" aria-label="Play torrent sources on ${this.here()}"></button></div></div>${warn}
+    return `<div class="set-row"><div><b>Play torrent sources on ${this.here()}</b><small>${on ? 'On. Sources marked “Torrent” play in MKCinema. Your IP is visible to peers while they play.' : 'Off. Torrent sources need a debrid service.'}</small></div><div class="set-ctl"><button class="switch ${on ? 'on' : ''}" type="button" data-nav id="dkP2p" role="switch" aria-checked="${on}" aria-label="Play torrent sources on ${this.here()}"></button></div></div>${warn}
       ${this.d.setPresence ? `<div class="set-row"><div><b>Show what I'm watching on Discord</b><small>“Watching” and the title on your Discord profile while something plays. Needs the Discord app open on this computer.</small></div><div class="set-ctl"><button class="switch ${this.discordOn() ? 'on' : ''}" type="button" data-nav id="dkDiscord" role="switch" aria-checked="${this.discordOn()}" aria-label="Show what I'm watching on Discord"></button></div></div>` : ''}
       <p class="tour-note">MKCinema for ${esc({ windows: 'Windows', mac: 'Mac', linux: 'Linux', tv: 'TV', android: 'Android' }[this.d.platform] || 'desktop')} ${esc(this.d.version || '')}</p>`;
   },
@@ -27398,6 +27460,15 @@ try { FromStremio.init(); } catch (e) { console.warn('From Stremio:', e); }
    Add each release at the top of RELEASES when its version goes out. */
 /* 2.67.1 tv-playback */
 const RELEASES = [
+  { v: '3.26.0', date: '2026-12-08', items: [
+    ['new', 'Notifications in one place', 'Messages, reminders, score alerts, app updates and new episodes no longer pop up over what you are watching. They wait under the bell, which stays lit until you open it. On TVs and computers the bell is in the side menu.'],
+  ] },
+  { v: '3.25.9', date: '2026-12-08', items: [
+    ['new', 'Sharper phone banner and full-screen trailers', 'On phones the banner shows a sharp, full-size picture that stays put, and trailers open full screen and sideways with one tap.'],
+  ] },
+  { v: '3.25.8', date: '2026-12-08', items: [
+    ['new', 'New layout on tablets', 'Tablets now get the new main layout in any rotation: sections in a bar at the bottom, a tall banner and a bell for new episodes.'],
+  ] },
   { v: '3.25.6', date: '2026-12-07', items: [
     ['new', 'Cinema sound on iPhone, iPad and Mac', 'DTS and Dolby TrueHD sound and Blu-ray subtitles now play right in MKCinema on iPhone, iPad and Mac, in MKV, MP4 and Blu-ray M2TS files, and you can switch sound tracks mid-film.'],
   ] },
@@ -28316,7 +28387,7 @@ const RELEASES = [
   ] },
   { v: '2.57.2', date: '2026-11-08', items: [
     ['better', 'Scrolling that lands cleanly', 'Rows of films and shows, the source list, episodes, cast and menus now come to rest on a whole item when you swipe, so nothing is left half cut off.'],
-    ['new', 'Copy a source’s link', 'Press and hold any source (or right-click it) to copy its stream link or file name, for another player or a friend.'],
+    ['new', 'Copy a source’s link', 'Press and hold any source (or right-click it) to copy its stream link or file name, to share it or keep it.'],
   ] },
   { v: '2.57.1', date: '2026-11-08', items: [
     ['better', 'Smoother episode opening', 'Opening an episode now shows its sheet together with the page, without a flash, and the still image fades in gently.'],
@@ -29369,7 +29440,7 @@ const Troubleshoot = {
       [['Installed addons', 'puzzle', 'addons'], ['Debrid keys', 'zap', 'set:debrid'], ['Source rules', 'filter', 'set:rules'], ['Service status', 'activity', 'status']]],
     ['wontplay', 'circle-alert', 'A stream won’t start, or shows a black screen', 'error black screen wont play fails codec hevc mkv format unsupported loading forever',
       ['Pick another source from the list. One broken link doesn’t mean the title is broken.',
-        'Browsers can’t decode every file. HEVC/x265, some MKV files, and DTS or TrueHD audio often fail in a browser but play fine in a video player app.',
+        'Browsers can’t decode every file. HEVC/x265, some MKV files, and DTS or TrueHD audio often fail in a browser. Pick another source, or turn on Only sources that play here in Settings › Playback.',
         'Turn on <b>Only sources that play here</b> so the list shows files this device can play.',
         'Run the Diagnostic. It tests which video this device decodes and sets things up to match.'],
       [['Run Diagnostic', 'activity', 'diag'], ['Only sources that play here', 'filter', 'row:playback:browserOnly']]],
@@ -29378,10 +29449,10 @@ const Troubleshoot = {
         'Set <b>Highest quality for Smart Play</b> to that, or turn on <b>Slow internet mode</b>.',
         'Large 4K remuxes need 60–100 Mbps. A smaller 1080p file of the same title usually plays smoothly.',
         'With a debrid service, cached results start instantly. Uncached ones may stall until the service has the file.',
-        'Video that stutters while the network is fine is the device struggling: try <b>Settings › Performance</b> at Low, or an outside player.'],
+        'Video that stutters while the network is fine is the device struggling: try <b>Settings › Performance</b> at Low.'],
       [['Speed test', 'gauge', 'row:help:speedRun'], ['Highest quality', 'sliders-horizontal', 'row:playback:maxQuality'], ['Performance', 'gauge', 'set:performance']]],
     ['audio', 'volume-x', 'No sound, or sound out of sync', 'no sound audio silent mute sync delay dts eac3 ac3 truehd language dub',
-      ['Silent video with a moving picture usually means the audio is DTS, TrueHD or E-AC3, which many browsers can’t play. Pick another source or use an outside player.',
+      ['Silent video with a moving picture usually means the audio is DTS, TrueHD or E-AC3, which many browsers can’t play. Pick another source.',
         'Running the MKCinema server with ffmpeg converts that audio on the fly.',
         'For sound that is early or late, open the player’s <b>Audio</b> menu and move the sync slider.',
         'Wrong language? Set <b>Preferred audio language</b> once and Smart Play picks matching sources.'],
@@ -34285,7 +34356,7 @@ body.reduce-motion #uniBody .uni-swap{animation:none}
       dropPeek();
       const n = S.hero.length, m = S.hero[(S.heroIdx + dir + n) % n]; if (!m) return;
       peek = document.createElement('div'); peek.className = 'hero-bg mk-peek'; peek.setAttribute('aria-hidden', 'true'); peekDir = dir;
-      peek.innerHTML = imgTag(metaBg(m), m.name, m.id, { wide: true, lazy: false });
+      peek.innerHTML = imgTag(heroArt(m), m.name, m.id, { wide: true, lazy: false });
       const im = peek.firstElementChild; if (im) { im.classList.add('in'); im.style.cssText = 'position:absolute;inset:0;opacity:1;transition:none'; im.draggable = false; }
       bg.after(peek);
     };
@@ -34382,7 +34453,7 @@ body.reduce-motion #uniBody .uni-swap{animation:none}
       if (window.MK_WARM_OK === false) { if (!window.MK_WARM_SLOW) warmT = setTimeout(warmSides, 1500); return; }
       const n = S.hero.length; if (n < 2) return;
       const ms = [S.hero[(S.heroIdx + 1) % n], S.hero[(S.heroIdx - 1 + n) % n]];
-      hold.innerHTML = ms.map((m) => { const lg = metaLogo(m); return imgTag(metaBg(m), m.name, m.id, { wide: true, lazy: false }) + (lg ? imgTag(lg, m.name, m.id, { nofb: true, lazy: false }) : ''); }).join('');
+      hold.innerHTML = ms.map((m) => { const lg = metaLogo(m); return imgTag(heroArt(m), m.name, m.id, { wide: true, lazy: false }) + (lg ? imgTag(lg, m.name, m.id, { nofb: true, lazy: false }) : ''); }).join('');
     };
     const sh = showHero;
     showHero = function () { const r = sh.apply(this, arguments); clearTimeout(warmT); warmT = setTimeout(warmSides, 600); return r; };
@@ -34627,10 +34698,11 @@ body.mk-player-on .toast{padding:9px 14px;font-size:calc(13px * var(--ts,1))}
     const img = $('#heroBg') && $('#heroBg').lastElementChild;
     if (!img || img.tagName !== 'IMG') { if (first) { first = false; okWarm(); } return r; }
     const src = img.getAttribute('src') || '';
-    if ((TOUCH_UI || (IS_TV && navigator.deviceMemory && navigator.deviceMemory <= 2)) && /^https:\/\/image\.tmdb\.org\/t\/p\/original\//.test(src)) img.src = src.replace('/t/p/original/', '/t/p/w1280/');
+    const ph = HeroPic.on(); /* mk-3257-art */
+    if ((TOUCH_UI && !ph || (IS_TV && navigator.deviceMemory && navigator.deviceMemory <= 2)) && /^https:\/\/image\.tmdb\.org\/t\/p\/original\//.test(src)) img.src = src.replace('/t/p/original/', '/t/p/w1280/');
     if (first) {
       first = false;
-      const m = MH.exec(img.getAttribute('src') || '');
+      const m = ph ? null : MH.exec(img.getAttribute('src') || '');
       if (!m) { if (img.complete) okWarm(); else img.addEventListener('load', okWarm, { once: true }); return r; }
       const full = img.getAttribute('src');
       img.src = m[1] + 'small' + m[3];
@@ -36015,15 +36087,21 @@ const ArtFix = {
     const m = this.store(); while (m.size > 300) m.delete(m.keys().next().value);
     clearTimeout(this.saveT); this.saveT = setTimeout(() => Store.raw.set('artCache', Object.fromEntries(m)), 800);
   },
-  // [textless path, titled path, time] or undefined
+  // [textless path, titled path, time, textless poster path ('' none, null not known)] or undefined
   peek(m) { const tt = this.tt(m); return tt ? this.store().get(tt) : undefined; },
+  pAsked: new Set(),
+  // phones want the poster: an answer kept from before posters were asked for (or one the lookup could not give yet,
+  // after 12 h) is asked again, once per visit
+  oldP(tt, v) { return HeroPic.on() && !this.pAsked.has(tt) && (v.length < 4 || (v[3] === null && Date.now() - v[2] > 12 * 3600e3)); },
+  need(m) { const tt = this.tt(m), v = tt && this.store().get(tt); return !!tt && (!v || this.oldP(tt, v)); },
   pick(hit, im) {
     const n = (v) => (typeof v === 'number' && isFinite(v) ? v : 0), score = (x) => n(x.vote_average) * 100 + Math.min(n(x.vote_count), 99);
     const bds = ((im && im.backdrops) || []).filter((x) => x && x.file_path && n(x.width) >= 1280);
     const clean = bds.filter((x) => !x.iso_639_1).sort((x, y) => score(y) - score(x));
     const bg = clean.find((x) => x.file_path === hit.backdrop_path) || clean[0];
     const titled = bg ? null : bds.filter((x) => x.iso_639_1 === 'en').sort((x, y) => score(y) - score(x))[0];
-    return { bg: (bg && bg.file_path) || '', titled: (titled && titled.file_path) || '' };
+    const pos = ((im && im.posters) || []).filter((x) => x && x.file_path && (!x.iso_639_1 || x.iso_639_1 === 'xx') && n(x.width) >= 1000 && n(x.height) > n(x.width) && n(x.vote_average) >= 5).sort((x, y) => score(y) - score(x))[0];
+    return { bg: (bg && bg.file_path) || '', titled: (titled && titled.file_path) || '', poster: (pos && pos.file_path) || '' };
   },
   async ask(tt) {
     if (TMDB.key()) {
@@ -36033,20 +36111,23 @@ const ArtFix = {
     }
     if (Date.now() < this.offUntil) return null;
     const c = (typeof Account !== 'undefined' && Account.config && Account.config()) || {}; if (!c.url) return null;
-    const r = await netFetch(`${String(c.url).replace(/\/+$/, '')}/functions/v1/${this.FN}?a=art&tt=${tt}`, { headers: { apikey: c.anonKey || '', accept: 'application/json' } }, 10000);
+    // p: answers with the poster are kept apart from older ones; a title whose poster was not known yet asks fresh twice a day
+    const old = this.store().get(tt), pq = old && old[3] === null ? Math.floor(Date.now() / 432e5) : 1;
+    const r = await netFetch(`${String(c.url).replace(/\/+$/, '')}/functions/v1/${this.FN}?a=art&tt=${tt}&p=${pq}`, { headers: { apikey: c.anonKey || '', accept: 'application/json' } }, 10000);
     // not set up yet, or busy: stay quiet for a while and keep the catalog's art
     if (r.status === 503 || r.status === 429 || r.status === 400) { this.offUntil = Date.now() + 10 * 60e3; return null; }
     if (!r.ok) return null;
-    const j = await r.json(); return { bg: String(j.bg || ''), titled: String(j.titled || '') };
+    const j = await r.json(); return { bg: String(j.bg || ''), titled: String(j.titled || ''), poster: j.poster === undefined || j.poster === null ? null : String(j.poster || '') };
   },
   get(m) {
     const tt = this.tt(m); if (!tt) return Promise.resolve(undefined);
-    const have = this.store().get(tt); if (have) return Promise.resolve(have);
+    const have = this.store().get(tt); if (have && !this.oldP(tt, have)) return Promise.resolve(have);
+    if (have) this.pAsked.add(tt);
     if (!this.wait.has(tt)) {
       this.wait.set(tt, this.ask(tt).then((a) => {
-        if (!a) return undefined;
-        const v = [a.bg, a.titled, Date.now()]; this.store().set(tt, v); this.save(); return v;
-      }).catch(() => undefined).finally(() => this.wait.delete(tt)));
+        if (!a) return have;
+        const v = [a.bg, a.titled, Date.now(), a.poster === undefined ? null : a.poster]; this.store().set(tt, v); this.save(); return v;
+      }).catch(() => have).finally(() => this.wait.delete(tt)));
     }
     return this.wait.get(tt);
   },
@@ -36061,7 +36142,7 @@ const ArtFix = {
   },
   warm(list) {
     // three at a time, banner order, so the next titles are known long before they show
-    const q = (list || []).filter((m) => this.tt(m) && !this.peek(m)); let i = 0;
+    const q = (list || []).filter((m) => this.need(m)); let i = 0;
     // a title that is not on screen takes its answer at once, so the swipe peek and the art fetched ahead agree with it
     const run = () => { const m = q[i++]; if (!m) return; this.get(m).then((v) => { if (S.hero[S.heroIdx] !== m) this.apply(m, v); run(); }, run); };
     run(); run(); run();
@@ -36069,25 +36150,34 @@ const ArtFix = {
   booting: () => document.documentElement.classList.contains('booting'),
   /* 3.20.1: 1 GB TVs get 1280-wide banners (rollback mkc:tvBannerOff=1) */ lowTV: (() => { try { return IS_TV && navigator.deviceMemory > 0 && navigator.deviceMemory <= 1 && localStorage.getItem('mkc:tvBannerOff') !== '1'; } catch (e) { return false; } })(),
   init() {
-    const markHero = () => { const w = $('#heroLogoWrap'), m = S.hero[S.heroIdx]; if (w) w.classList.toggle('mk-art-titled', !!(m && m._artTitled)); };
+    const markHero = () => { const w = $('#heroLogoWrap'), m = S.hero[S.heroIdx]; if (w) w.classList.toggle('mk-art-titled', !!(m && m._artTitled && !HeroPic.isPoster(m))); };
     const sl = setHeroList;
     setHeroList = function (list) { (list || []).forEach((m) => ArtFix.apply(m, ArtFix.peek(m))); ArtFix.warm(list); return sl.apply(this, arguments); };
     const sh = showHero;
     showHero = function (i) {
       const n = S.hero.length, at = n ? ((Number(i) || 0) % n + n) % n : 0, m = S.hero[at];
       /*mk-3111-banner*/ if (m && ArtFix.lowTV && /^https:\/\/image\.tmdb\.org\/t\/p\/(original|w1920)\//.test(m.background || '')) m.background = m.background.replace(/\/t\/p\/(original|w1920)\//, '/t/p/w1280/');
-      if (m && (TOUCH_UI && ArtFix.booting() && !$('#heroBg img') || ArtFix.lowTV) && !HeroArt0.off() && ArtFix.tt(m) && !ArtFix.peek(m) && !m._afHeld) {
+      const phw = HeroPic.on() && !$('#heroBg img'); /* mk-3257-art */
+      if (m && (TOUCH_UI && ArtFix.booting() && !$('#heroBg img') || ArtFix.lowTV || phw) && !HeroArt0.off() && ArtFix.tt(m) && (phw ? ArtFix.need(m) : !ArtFix.peek(m)) && !m._afHeld) {
         m._afHeld = true; S.heroIdx = at; const args = arguments, tok = (ArtFix.heldTok = (ArtFix.heldTok || 0) + 1);
         const go2 = () => { if (tok !== ArtFix.heldTok || S.hero[S.heroIdx] !== m) return; ArtFix.heldTok++; showHero.apply(window, args); };
-        ArtFix.get(m).then(go2, go2); setTimeout(go2, 700);
+        ArtFix.get(m).then(go2, go2); setTimeout(go2, phw ? 1200 : 700);
         return;
       }
       if (m) ArtFix.apply(m, ArtFix.peek(m));
       const r = sh.apply(this, arguments);
       markHero();
-      if (m && ArtFix.tt(m) && !ArtFix.peek(m)) {
+      if (m && ArtFix.need(m)) {
         ArtFix.get(m).then((v) => {
           // a late answer only changes the banner while the start-up cover still hides it; otherwise next time round
+          if (HeroPic.on()) {
+            // phones: only a picture that has not been drawn at all (no small copy either) takes the answer
+            ArtFix.apply(m, v);
+            const im = $('#heroBg img:last-of-type'), k = HeroPic.key(m);
+            if (S.hero[S.heroIdx] !== m || !im || !ArtFix.booting() || (im.complete && im.naturalWidth) || im.style.backgroundImage) return;
+            HeroPic.fixed.delete(k); const u = HeroPic.pick(m); if (!u || u === im.getAttribute('src')) return;
+            HeroPic.fixed.set(k, u); im.src = u; markHero(); return;
+          }
           if (!ArtFix.apply(m, v)) return;
           if (S.hero[S.heroIdx] === m && ArtFix.booting()) showHero(S.heroIdx, 1);
         });
@@ -68196,6 +68286,7 @@ const MkArt = {
     if (cur.p || cur.b) all[m.id] = cur; else delete all[m.id];
     const ids = Object.keys(all); if (ids.length > 400) ids.slice(0, ids.length - 400).forEach((k) => delete all[k]);
     Store.set('mkArt', all);
+    try { HeroPic.fixed.delete('t' + m.id); HeroPic.fixed.delete('w' + m.id); } catch (e) { /* not drawn yet */ }
     this.refresh(m);
   },
   refresh(m) {
@@ -68924,7 +69015,7 @@ window.MkFeel=MkFeel;D.readyState==="loading"?D.addEventListener("DOMContentLoad
   // Settings › Torrents: in the apps the switch's note no longer points at another player
   if (typeof Desktop === 'object' && Desktop.html) {
     const dh = Desktop.html.bind(Desktop);
-    Desktop.html = function () { const h = dh(); return inApp() ? h.replace('Off. Torrent sources need a debrid service or another player.', 'Off. Torrent sources need a debrid service.') : h; };
+    Desktop.html = function () { const h = dh(); return inApp() ? h.replace('Off. Torrent sources need a debrid service.', 'Off. Torrent sources need a debrid service.') : h; };
   }
   // first launch: in the apps the question is only about MKCinema's own players, never an outside app. On phones,
   // tablets and computers that leaves one player, so the step is not asked at all (TVs keep TV player / MKCinema player)
@@ -71733,7 +71824,7 @@ p.requestFullscreen=function(){const me=this,a=arguments;if(document.fullscreenE
 <script id="mk-332-nosrc">
 /* 3.3.2: Play on a title with nothing to play opens a clear panel (why, and Add streams) instead of a 4-second toast
    about handing off to an outside player. */
-(()=>{const MSG='No browser-playable stream yet. Pick a source to hand off to an external player.';
+(()=>{const MSG='No source plays in this browser yet. Pick another source.';
 if(typeof toast!=='function'||typeof smartPlayDetail!=='function'||document.getElementById('noSrc'))return;
 document.body.insertAdjacentHTML('beforeend','<div id="noSrc" class="layer-ov" hidden><div class="modal glass-solid ns-modal" role="dialog" aria-labelledby="nsTitle"><button class="ibtn panel-close" data-nsx type="button" aria-label="Close" data-nav><i data-lucide="x"></i></button><span class="eyebrow"><i data-lucide="puzzle"></i><span id="nsEye"></span></span><h2 id="nsTitle"></h2><p class="sub" id="nsSub"></p><div class="ns-act" id="nsAct"></div></div></div>');
 const L=document.getElementById('noSrc');
@@ -74173,7 +74264,7 @@ html.pv-web #heroBg img.pv-wait{opacity:0!important}
     }
   }).observe(hero, { childList: true, subtree: true });
   // the pictures either side are read ahead, so a swipe lands on a slice that is already known
-  const ahead = () => { try { if (!live() || F.wide() || !S.hero || S.hero.length < 2) return; const n = S.hero.length; [1, -1, 2].forEach((d) => { const m = S.hero[(S.heroIdx + d + n) % n]; const u = m && metaBg(m); if (u) F.get(u); }); } catch (e) { /* optional */ } };
+  const ahead = () => { try { if (!live() || F.wide() || !S.hero || S.hero.length < 2) return; const n = S.hero.length; [1, -1, 2].forEach((d) => { const m = S.hero[(S.heroIdx + d + n) % n]; const u = m && heroArt(m); if (u) F.get(u); }); } catch (e) { /* optional */ } };
   const sh = showHero; showHero = function () { const r = sh.apply(this, arguments); setTimeout(ahead, 300); return r; };
   setTimeout(ahead, 1500);
 })();
@@ -79234,7 +79325,7 @@ html.mk-hlo #heroBg img.mk-hlo{background-size:cover;background-repeat:no-repeat
         try {
           var c = navigator.connection; if (c && c.saveData) return;
           if (!S.hero || S.hero.length < 2) return;
-          var x = S.hero[(S.heroIdx + 1) % S.hero.length], u = x && metaBg(x), lo = small(u);
+          var x = S.hero[(S.heroIdx + 1) % S.hero.length], u = x && heroArt(x), lo = small(u);
           // its small copy first (kept, so the next banner has it at once even if the sharp one is still on its way)
           if (lo && !smalls[lo]) { var sm = new Image(); sm.decoding = 'async'; try { sm.referrerPolicy = 'no-referrer'; } catch (e) { /* old */ } sm.src = lo; smalls[lo] = sm; smallN.push(lo); if (smallN.length > 6) delete smalls[smallN.shift()]; }
           pre(u);
@@ -79249,7 +79340,7 @@ html.mk-hlo #heroBg img.mk-hlo{background-size:cover;background-repeat:no-repeat
         try {
           var b = document.body.classList, n = S.hero ? S.hero.length : 0;
           if (n > 1 && !S.heroAway && S.view === 'home' && !document.hidden && CFG.banner !== 'off' && !b.contains('layer-open') && !b.contains('saver-on') && scrollY <= innerHeight) {
-            var x = S.hero[(S.heroIdx + 1) % n], u = x && metaBg(x);
+            var x = S.hero[(S.heroIdx + 1) % n], u = x && heroArt(x);
             if (u && !/^data:/.test(u) && ready[u] !== 1) {
               if (!since) since = Date.now();
               if (Date.now() - since < 6000) { pre(u); clearTimeout(S.heroTimer); S.heroTimer = setTimeout(nextHero, 400); return; }
@@ -80930,7 +81021,7 @@ html.tv .yh-addg{padding:12px 16px 18px;margin:-12px -16px -6px}
       if (CFG.trailerMode === 'link') { openTrailer(i.yt); return; }
       this.close(true);
       this.i = i; this.cmNext = ''; { const L = arr(list), at = L.findIndex((x) => x.yt === i.yt); this.full = L; this.list = (i.pl && at >= 0 ? [...L.slice(at + 1), ...L.slice(0, at)] : L).filter((x) => x.yt && x.yt !== i.yt).slice(0, 12); } this.chaps = chapters(i.desc); this.segs = []; this.undoTo = -1; this.cc = false; this.speed = 1; this.seeked = false;
-      YD.ok().then(() => { if (this.i === i) this.dress(); }); openTrailer(i.yt).then(() => this.dress());
+      YD.ok().then(() => { if (this.i === i) this.dress(); }); TR.hub = i.yt; openTrailer(i.yt).then(() => this.dress());
       Sponsor.segs(i.yt).then((s) => { if (this.i === i) { this.segs = s; this.marks(); } });
       clearInterval(this.tick); this.tick = setInterval(() => this.step(), 500);
       ok(() => Usage.add('yh', 'play'));
@@ -86795,6 +86886,7 @@ html.mk-ph #view-explore #dxRows #dxPick:not([hidden]){margin:4px 0 30px!importa
   'use strict';
   var R = document.documentElement, off = false;
   try { off = localStorage.getItem('mkc:portraitOff') === '1'; } catch (e) {}
+  var padOff = false; try { padOff = localStorage.getItem('mkc:padPhOff') === '1'; } catch (e) {}
   var P = window.MkPortrait = { on: false };
   var SVG = function (d) { return '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; };
   var IC = {
@@ -86814,7 +86906,7 @@ html.mk-ph #view-explore #dxRows #dxPick:not([hidden]){margin:4px 0 30px!importa
 
   function fit() {
     var b = document.body; if (!b) return;
-    var on = !off && b.classList.contains('mk-phone') && R.classList.contains('mk-pill') && !R.classList.contains('tv') && !R.classList.contains('mk-pad');
+    var on = !off && (b.classList.contains('mk-phone') || (R.classList.contains('mk-pad') && !padOff)) && R.classList.contains('mk-pill') && !R.classList.contains('tv'); /* 3.25.7 tablets too */
     if (on !== P.on) { P.on = on; R.classList.toggle('mk-ph', on); if (on) build(); seatMiko(); }
   }
 
@@ -87218,6 +87310,18 @@ html.tv .card.fw .card-inner>.l2,html.tv .card.fw .card-inner>.badge-r,html.tv .
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(add, 0), { once: true }); else setTimeout(add, 0);
 })();
 </script>
+<style id="mk-3257-pad">/* 3.25.7 tablets get the new main layout (the owner 12-08), sized for the bigger screen. Rollback: localStorage mkc:padPhOff=1 */
+html.mk-ph.mk-pad #mkTabs{left:0;right:0;margin:0 auto;width:min(600px,calc(100% - 24px))}
+html.mk-ph.mk-pad #mkNt{left:auto;width:min(420px,calc(100% - 24px))}
+html.mk-ph.mk-pad .wrap .rail>.card:not(.wide){width:calc((100% - 56px) / 4.3)!important;max-width:190px}
+html.mk-ph.mk-pad #view-library .lib-grid{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:18px 12px!important}
+html.mk-ph.mk-pad #hero #heroLogoWrap .hero-logo{max-width:min(74%,460px)!important}
+@media (orientation:landscape){
+html.mk-ph.mk-pad .wrap .rail>.card:not(.wide){width:calc((100% - 84px) / 6.3)!important}
+html.mk-ph.mk-pad #view-library .lib-grid{grid-template-columns:repeat(7,minmax(0,1fr))!important}
+}
+</style>
+
 <style id="mk-3262-nt-css">
 /* 3.26.2 Notifications on every device: the light on the bell (stays lit until the panel is opened), the panel as a
    drop-down on computers (from the side menu or the top bar), a pop-up on TVs, and rows for notices. Rollback with

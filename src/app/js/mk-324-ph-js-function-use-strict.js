@@ -3,6 +3,7 @@
   'use strict';
   var R = document.documentElement, off = false;
   try { off = localStorage.getItem('mkc:portraitOff') === '1'; } catch (e) {}
+  var padOff = false; try { padOff = localStorage.getItem('mkc:padPhOff') === '1'; } catch (e) {}
   var P = window.MkPortrait = { on: false };
   var SVG = function (d) { return '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; };
   var IC = {
@@ -22,7 +23,7 @@
 
   function fit() {
     var b = document.body; if (!b) return;
-    var on = !off && b.classList.contains('mk-phone') && R.classList.contains('mk-pill') && !R.classList.contains('tv') && !R.classList.contains('mk-pad');
+    var on = !off && (b.classList.contains('mk-phone') || (R.classList.contains('mk-pad') && !padOff)) && R.classList.contains('mk-pill') && !R.classList.contains('tv'); /* 3.25.7 tablets too */
     if (on !== P.on) { P.on = on; R.classList.toggle('mk-ph', on); if (on) build(); seatMiko(); }
   }
 

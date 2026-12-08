@@ -39,7 +39,7 @@
     }
   }).observe(hero, { childList: true, subtree: true });
   // the pictures either side are read ahead, so a swipe lands on a slice that is already known
-  const ahead = () => { try { if (!live() || F.wide() || !S.hero || S.hero.length < 2) return; const n = S.hero.length; [1, -1, 2].forEach((d) => { const m = S.hero[(S.heroIdx + d + n) % n]; const u = m && metaBg(m); if (u) F.get(u); }); } catch (e) { /* optional */ } };
+  const ahead = () => { try { if (!live() || F.wide() || !S.hero || S.hero.length < 2) return; const n = S.hero.length; [1, -1, 2].forEach((d) => { const m = S.hero[(S.heroIdx + d + n) % n]; const u = m && heroArt(m); if (u) F.get(u); }); } catch (e) { /* optional */ } };
   const sh = showHero; showHero = function () { const r = sh.apply(this, arguments); setTimeout(ahead, 300); return r; };
   setTimeout(ahead, 1500);
 })();

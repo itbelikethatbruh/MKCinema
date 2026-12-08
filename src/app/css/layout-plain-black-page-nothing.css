@@ -1024,6 +1024,14 @@ html.tv .btn-bolt.cta>svg.lucide,body.reduce-motion .btn-bolt.cta>svg.lucide,bod
 .tr-box.tr-win{position:fixed;inset:0;z-index:5;width:100%;height:100%;padding:calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 12px);background:var(--n000000,#000);justify-content:center}
 .tr-box:fullscreen .tr-frame{flex:1;aspect-ratio:auto;border-radius:0;box-shadow:none}
 .tr-box:fullscreen .tr-x{display:none}
+/* mk-3257-tr: on phones and tablets a full-screen trailer fills the screen like a film, the bar floats over it */
+.tr-tap{display:none}
+body.touch-ui .tr-box:fullscreen{padding:0;gap:0}
+body.touch-ui .tr-box:fullscreen .tr-frame{position:absolute;inset:0}
+body.touch-ui .tr-box:fullscreen .tr-tap{display:block;position:absolute;inset:0;z-index:2}
+body.touch-ui .tr-box:fullscreen .tr-msg{z-index:4;background:var(--n000000,#000)}
+body.touch-ui .tr-box:fullscreen #trBar{position:absolute;z-index:3;left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));background:rgba(var(--k0a0a0b-c,10,10,11),.78);transition:opacity .25s,transform .25s}
+body.touch-ui .tr-box:fullscreen.tr-idle #trBar{opacity:0;transform:translateY(10px);pointer-events:none}
 @media (pointer:coarse) and (orientation:landscape) and (max-height:500px){
   #trailer{align-items:center;padding:8px max(8px,env(safe-area-inset-right,0px)) 8px max(8px,env(safe-area-inset-left,0px))!important}
   #trailer .tr-box:not(.tr-win):not(:fullscreen){width:min(calc(100% - 120px),calc((100dvh - 80px) * 16 / 9));padding:0;gap:6px}

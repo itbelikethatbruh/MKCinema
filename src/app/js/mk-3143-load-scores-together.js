@@ -133,7 +133,7 @@
         try {
           var c = navigator.connection; if (c && c.saveData) return;
           if (!S.hero || S.hero.length < 2) return;
-          var x = S.hero[(S.heroIdx + 1) % S.hero.length], u = x && metaBg(x), lo = small(u);
+          var x = S.hero[(S.heroIdx + 1) % S.hero.length], u = x && heroArt(x), lo = small(u);
           // its small copy first (kept, so the next banner has it at once even if the sharp one is still on its way)
           if (lo && !smalls[lo]) { var sm = new Image(); sm.decoding = 'async'; try { sm.referrerPolicy = 'no-referrer'; } catch (e) { /* old */ } sm.src = lo; smalls[lo] = sm; smallN.push(lo); if (smallN.length > 6) delete smalls[smallN.shift()]; }
           pre(u);
@@ -148,7 +148,7 @@
         try {
           var b = document.body.classList, n = S.hero ? S.hero.length : 0;
           if (n > 1 && !S.heroAway && S.view === 'home' && !document.hidden && CFG.banner !== 'off' && !b.contains('layer-open') && !b.contains('saver-on') && scrollY <= innerHeight) {
-            var x = S.hero[(S.heroIdx + 1) % n], u = x && metaBg(x);
+            var x = S.hero[(S.heroIdx + 1) % n], u = x && heroArt(x);
             if (u && !/^data:/.test(u) && ready[u] !== 1) {
               if (!since) since = Date.now();
               if (Date.now() - since < 6000) { pre(u); clearTimeout(S.heroTimer); S.heroTimer = setTimeout(nextHero, 400); return; }

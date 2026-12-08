@@ -130,7 +130,7 @@
       dropPeek();
       const n = S.hero.length, m = S.hero[(S.heroIdx + dir + n) % n]; if (!m) return;
       peek = document.createElement('div'); peek.className = 'hero-bg mk-peek'; peek.setAttribute('aria-hidden', 'true'); peekDir = dir;
-      peek.innerHTML = imgTag(metaBg(m), m.name, m.id, { wide: true, lazy: false });
+      peek.innerHTML = imgTag(heroArt(m), m.name, m.id, { wide: true, lazy: false });
       const im = peek.firstElementChild; if (im) { im.classList.add('in'); im.style.cssText = 'position:absolute;inset:0;opacity:1;transition:none'; im.draggable = false; }
       bg.after(peek);
     };
@@ -227,7 +227,7 @@
       if (window.MK_WARM_OK === false) { if (!window.MK_WARM_SLOW) warmT = setTimeout(warmSides, 1500); return; }
       const n = S.hero.length; if (n < 2) return;
       const ms = [S.hero[(S.heroIdx + 1) % n], S.hero[(S.heroIdx - 1 + n) % n]];
-      hold.innerHTML = ms.map((m) => { const lg = metaLogo(m); return imgTag(metaBg(m), m.name, m.id, { wide: true, lazy: false }) + (lg ? imgTag(lg, m.name, m.id, { nofb: true, lazy: false }) : ''); }).join('');
+      hold.innerHTML = ms.map((m) => { const lg = metaLogo(m); return imgTag(heroArt(m), m.name, m.id, { wide: true, lazy: false }) + (lg ? imgTag(lg, m.name, m.id, { nofb: true, lazy: false }) : ''); }).join('');
     };
     const sh = showHero;
     showHero = function () { const r = sh.apply(this, arguments); clearTimeout(warmT); warmT = setTimeout(warmSides, 600); return r; };

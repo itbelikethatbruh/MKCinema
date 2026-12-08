@@ -65,7 +65,7 @@
   // Settings › Torrents: in the apps the switch's note no longer points at another player
   if (typeof Desktop === 'object' && Desktop.html) {
     const dh = Desktop.html.bind(Desktop);
-    Desktop.html = function () { const h = dh(); return inApp() ? h.replace('Off. Torrent sources need a debrid service or another player.', 'Off. Torrent sources need a debrid service.') : h; };
+    Desktop.html = function () { const h = dh(); return inApp() ? h.replace('Off. Torrent sources need a debrid service.', 'Off. Torrent sources need a debrid service.') : h; };
   }
   // first launch: in the apps the question is only about MKCinema's own players, never an outside app. On phones,
   // tablets and computers that leaves one player, so the step is not asked at all (TVs keep TV player / MKCinema player)

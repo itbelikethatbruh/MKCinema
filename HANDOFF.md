@@ -693,6 +693,7 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Not verified: a real 120 Hz phone (no device here); whether the Android 15 view vote changes anything on Pixel (harmless where toolkit voting is off).
 - Risk/rollback: web mkc:hzOff=1 hides the row as before; native change only runs with the setting on (vote) or re-applies the same request.
 - New UI text: "Battery Saver is on, so Android holds every app at 60 Hz right now. Turn Battery Saver off and MKCinema runs at {0} Hz again.", "{0} fps · Battery Saver", "{0} fps · screen {1} Hz" (47 languages added)
+- 2026-12-08 (release thread): recovery text still pointed at another player app in browsers (Settings › Torrents note, Hide torrent sources help, "No browser-playable stream yet… hand off to an external player", player error card "hand it to an external player", 3 Help › A stream won't start lines, plain-http channel screen "needs another player", a What's new line). All reworded to in-app ways out (another source, Only sources that play here, MKCinema server as proxy) in 47 languages. Fixed; live as web 3.26.1.
 
 ### 2026-12-08 05:40 · UI · Unprompted notices popped up over what people were watching
 - Status: fixed+verified (shipped live as web 3.26.0)
@@ -705,3 +706,4 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: web-src check ok; minify + csp-hash; es-check minified 0; stub grep 0; smoke-web app + /tmp/web ok; same code as live build d2971 (journey 166/0, banner-edge 9/9 there); Playwright rig on phone, tablet, desktop, TV in every menu mode.
 - Risk/rollback: localStorage mkc:ntInboxOff=1 brings back the old pop-ups and banners.
 - New UI text: "Notifications in one place", "One note in Notifications, once per update.", What's new body (47 languages)
+- 2026-12-08 (release thread): tablets missed the 3.24 layout because fit() excluded html.mk-pad; fixed in 3.25.7-tablet-layout, rollback mkc:padPhOff=1. Live since web 3.25.8; source synced here with web 3.26.1.

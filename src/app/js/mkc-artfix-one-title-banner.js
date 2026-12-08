@@ -26,15 +26,21 @@ const ArtFix = {
     const m = this.store(); while (m.size > 300) m.delete(m.keys().next().value);
     clearTimeout(this.saveT); this.saveT = setTimeout(() => Store.raw.set('artCache', Object.fromEntries(m)), 800);
   },
-  // [textless path, titled path, time] or undefined
+  // [textless path, titled path, time, textless poster path ('' none, null not known)] or undefined
   peek(m) { const tt = this.tt(m); return tt ? this.store().get(tt) : undefined; },
+  pAsked: new Set(),
+  // phones want the poster: an answer kept from before posters were asked for (or one the lookup could not give yet,
+  // after 12 h) is asked again, once per visit
+  oldP(tt, v) { return HeroPic.on() && !this.pAsked.has(tt) && (v.length < 4 || (v[3] === null && Date.now() - v[2] > 12 * 3600e3)); },
+  need(m) { const tt = this.tt(m), v = tt && this.store().get(tt); return !!tt && (!v || this.oldP(tt, v)); },
   pick(hit, im) {
     const n = (v) => (typeof v === 'number' && isFinite(v) ? v : 0), score = (x) => n(x.vote_average) * 100 + Math.min(n(x.vote_count), 99);
     const bds = ((im && im.backdrops) || []).filter((x) => x && x.file_path && n(x.width) >= 1280);
     const clean = bds.filter((x) => !x.iso_639_1).sort((x, y) => score(y) - score(x));
     const bg = clean.find((x) => x.file_path === hit.backdrop_path) || clean[0];
     const titled = bg ? null : bds.filter((x) => x.iso_639_1 === 'en').sort((x, y) => score(y) - score(x))[0];
-    return { bg: (bg && bg.file_path) || '', titled: (titled && titled.file_path) || '' };
+    const pos = ((im && im.posters) || []).filter((x) => x && x.file_path && (!x.iso_639_1 || x.iso_639_1 === 'xx') && n(x.width) >= 1000 && n(x.height) > n(x.width) && n(x.vote_average) >= 5).sort((x, y) => score(y) - score(x))[0];
+    return { bg: (bg && bg.file_path) || '', titled: (titled && titled.file_path) || '', poster: (pos && pos.file_path) || '' };
   },
   async ask(tt) {
     if (TMDB.key()) {
@@ -44,20 +50,23 @@ const ArtFix = {
     }
     if (Date.now() < this.offUntil) return null;
     const c = (typeof Account !== 'undefined' && Account.config && Account.config()) || {}; if (!c.url) return null;
-    const r = await netFetch(`${String(c.url).replace(/\/+$/, '')}/functions/v1/${this.FN}?a=art&tt=${tt}`, { headers: { apikey: c.anonKey || '', accept: 'application/json' } }, 10000);
+    // p: answers with the poster are kept apart from older ones; a title whose poster was not known yet asks fresh twice a day
+    const old = this.store().get(tt), pq = old && old[3] === null ? Math.floor(Date.now() / 432e5) : 1;
+    const r = await netFetch(`${String(c.url).replace(/\/+$/, '')}/functions/v1/${this.FN}?a=art&tt=${tt}&p=${pq}`, { headers: { apikey: c.anonKey || '', accept: 'application/json' } }, 10000);
     // not set up yet, or busy: stay quiet for a while and keep the catalog's art
     if (r.status === 503 || r.status === 429 || r.status === 400) { this.offUntil = Date.now() + 10 * 60e3; return null; }
     if (!r.ok) return null;
-    const j = await r.json(); return { bg: String(j.bg || ''), titled: String(j.titled || '') };
+    const j = await r.json(); return { bg: String(j.bg || ''), titled: String(j.titled || ''), poster: j.poster === undefined || j.poster === null ? null : String(j.poster || '') };
   },
   get(m) {
     const tt = this.tt(m); if (!tt) return Promise.resolve(undefined);
-    const have = this.store().get(tt); if (have) return Promise.resolve(have);
+    const have = this.store().get(tt); if (have && !this.oldP(tt, have)) return Promise.resolve(have);
+    if (have) this.pAsked.add(tt);
     if (!this.wait.has(tt)) {
       this.wait.set(tt, this.ask(tt).then((a) => {
-        if (!a) return undefined;
-        const v = [a.bg, a.titled, Date.now()]; this.store().set(tt, v); this.save(); return v;
-      }).catch(() => undefined).finally(() => this.wait.delete(tt)));
+        if (!a) return have;
+        const v = [a.bg, a.titled, Date.now(), a.poster === undefined ? null : a.poster]; this.store().set(tt, v); this.save(); return v;
+      }).catch(() => have).finally(() => this.wait.delete(tt)));
     }
     return this.wait.get(tt);
   },
@@ -72,7 +81,7 @@ const ArtFix = {
   },
   warm(list) {
     // three at a time, banner order, so the next titles are known long before they show
-    const q = (list || []).filter((m) => this.tt(m) && !this.peek(m)); let i = 0;
+    const q = (list || []).filter((m) => this.need(m)); let i = 0;
     // a title that is not on screen takes its answer at once, so the swipe peek and the art fetched ahead agree with it
     const run = () => { const m = q[i++]; if (!m) return; this.get(m).then((v) => { if (S.hero[S.heroIdx] !== m) this.apply(m, v); run(); }, run); };
     run(); run(); run();
@@ -80,25 +89,34 @@ const ArtFix = {
   booting: () => document.documentElement.classList.contains('booting'),
   /* 3.20.1: 1 GB TVs get 1280-wide banners (rollback mkc:tvBannerOff=1) */ lowTV: (() => { try { return IS_TV && navigator.deviceMemory > 0 && navigator.deviceMemory <= 1 && localStorage.getItem('mkc:tvBannerOff') !== '1'; } catch (e) { return false; } })(),
   init() {
-    const markHero = () => { const w = $('#heroLogoWrap'), m = S.hero[S.heroIdx]; if (w) w.classList.toggle('mk-art-titled', !!(m && m._artTitled)); };
+    const markHero = () => { const w = $('#heroLogoWrap'), m = S.hero[S.heroIdx]; if (w) w.classList.toggle('mk-art-titled', !!(m && m._artTitled && !HeroPic.isPoster(m))); };
     const sl = setHeroList;
     setHeroList = function (list) { (list || []).forEach((m) => ArtFix.apply(m, ArtFix.peek(m))); ArtFix.warm(list); return sl.apply(this, arguments); };
     const sh = showHero;
     showHero = function (i) {
       const n = S.hero.length, at = n ? ((Number(i) || 0) % n + n) % n : 0, m = S.hero[at];
       /*mk-3111-banner*/ if (m && ArtFix.lowTV && /^https:\/\/image\.tmdb\.org\/t\/p\/(original|w1920)\//.test(m.background || '')) m.background = m.background.replace(/\/t\/p\/(original|w1920)\//, '/t/p/w1280/');
-      if (m && (TOUCH_UI && ArtFix.booting() && !$('#heroBg img') || ArtFix.lowTV) && !HeroArt0.off() && ArtFix.tt(m) && !ArtFix.peek(m) && !m._afHeld) {
+      const phw = HeroPic.on() && !$('#heroBg img'); /* mk-3257-art */
+      if (m && (TOUCH_UI && ArtFix.booting() && !$('#heroBg img') || ArtFix.lowTV || phw) && !HeroArt0.off() && ArtFix.tt(m) && (phw ? ArtFix.need(m) : !ArtFix.peek(m)) && !m._afHeld) {
         m._afHeld = true; S.heroIdx = at; const args = arguments, tok = (ArtFix.heldTok = (ArtFix.heldTok || 0) + 1);
         const go2 = () => { if (tok !== ArtFix.heldTok || S.hero[S.heroIdx] !== m) return; ArtFix.heldTok++; showHero.apply(window, args); };
-        ArtFix.get(m).then(go2, go2); setTimeout(go2, 700);
+        ArtFix.get(m).then(go2, go2); setTimeout(go2, phw ? 1200 : 700);
         return;
       }
       if (m) ArtFix.apply(m, ArtFix.peek(m));
       const r = sh.apply(this, arguments);
       markHero();
-      if (m && ArtFix.tt(m) && !ArtFix.peek(m)) {
+      if (m && ArtFix.need(m)) {
         ArtFix.get(m).then((v) => {
           // a late answer only changes the banner while the start-up cover still hides it; otherwise next time round
+          if (HeroPic.on()) {
+            // phones: only a picture that has not been drawn at all (no small copy either) takes the answer
+            ArtFix.apply(m, v);
+            const im = $('#heroBg img:last-of-type'), k = HeroPic.key(m);
+            if (S.hero[S.heroIdx] !== m || !im || !ArtFix.booting() || (im.complete && im.naturalWidth) || im.style.backgroundImage) return;
+            HeroPic.fixed.delete(k); const u = HeroPic.pick(m); if (!u || u === im.getAttribute('src')) return;
+            HeroPic.fixed.set(k, u); im.src = u; markHero(); return;
+          }
           if (!ArtFix.apply(m, v)) return;
           if (S.hero[S.heroIdx] === m && ArtFix.booting()) showHero(S.heroIdx, 1);
         });

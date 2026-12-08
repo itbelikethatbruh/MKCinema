@@ -542,12 +542,12 @@ const Channels = {
     if (typeof LiveMini !== 'undefined') LiveMini.close();
     const st = this.stream(c), meta = this.meta(c);
     if (X8.mixedBlocked(c.url) && !S.proxy) {
-      // the page is https and the channel is http: the browser would refuse it, so offer the outside players straight away
-      X8.layer('chExt', { label: 'Open in another player', icon: 'external-link', eyebrow: 'Channels' });
+      // the page is https and the channel is http: the browser would refuse it, so say how it plays here (never another player app)
+      X8.layer('chExt', { label: 'Can’t play in this browser', icon: 'puzzle', eyebrow: 'Channels' });
       const b = X8.body('chExt');
-      b.innerHTML = `<h3 class="x8-h">${esc(c.name)} needs another player</h3><p class="sub">This channel is sent over plain http://, which browsers refuse on a secure page. Set your MKCinema server as the proxy in Addons to play it here.</p><div class="actions x8-wrap">${handoffHTML(st)}</div>`;
-      $$('[data-copy]', b).forEach((x) => x.addEventListener('click', () => copyText(x.dataset.copy)));
-      $$('[data-m3u]', b).forEach((x) => x.addEventListener('click', () => downloadM3U(x.dataset.m3u, c.name)));
+      b.innerHTML = `<h3 class="x8-h">${esc(c.name)} needs your MKCinema server</h3><p class="sub">This channel is sent over plain http://, which browsers refuse on a secure page. Set your MKCinema server as the proxy in Addons to play it here, or pick another channel.</p><div class="actions x8-wrap"><button class="btn btn-prime" type="button" data-nav data-chpx><i data-lucide="puzzle"></i>Set up the proxy</button><button class="btn btn-ghost" type="button" data-nav data-chx><i data-lucide="tv"></i>Pick another channel</button></div>`;
+      { const px = $('[data-chpx]', b); if (px) px.addEventListener('click', () => { X8.close('chExt'); $('#openAddons').click(); }); }
+      { const cx = $('[data-chx]', b); if (cx) cx.addEventListener('click', () => X8.close('chExt')); }
       icons(); X8.open('chExt'); void meta;
       return;
     }
@@ -4870,7 +4870,7 @@ const Desktop = {
         <li>MKCinema only downloads. It never uploads or seeds, and it deletes what it downloaded when you turn this off or close the app.${/^(windows|mac|linux)$/.test(this.d.platform) ? '' : ' It keeps one torrent at a time and stops if storage runs low.'}</li>
         <li>You are responsible for what you play. Many places have laws about torrents; a debrid service or a VPN keeps your IP private.</li></ul>
         <div class="inrow"><button class="btn btn-prime btn-sm" type="button" data-nav id="dkYes">I understand, turn it on</button><button class="btn btn-ghost btn-sm" type="button" data-nav id="dkNo">Cancel</button></div></div>` : '';
-    return `<div class="set-row"><div><b>Play torrent sources on ${this.here()}</b><small>${on ? 'On. Sources marked “Torrent” play in MKCinema. Your IP is visible to peers while they play.' : 'Off. Torrent sources need a debrid service or another player.'}</small></div><div class="set-ctl"><button class="switch ${on ? 'on' : ''}" type="button" data-nav id="dkP2p" role="switch" aria-checked="${on}" aria-label="Play torrent sources on ${this.here()}"></button></div></div>${warn}
+    return `<div class="set-row"><div><b>Play torrent sources on ${this.here()}</b><small>${on ? 'On. Sources marked “Torrent” play in MKCinema. Your IP is visible to peers while they play.' : 'Off. Torrent sources need a debrid service.'}</small></div><div class="set-ctl"><button class="switch ${on ? 'on' : ''}" type="button" data-nav id="dkP2p" role="switch" aria-checked="${on}" aria-label="Play torrent sources on ${this.here()}"></button></div></div>${warn}
       ${this.d.setPresence ? `<div class="set-row"><div><b>Show what I'm watching on Discord</b><small>“Watching” and the title on your Discord profile while something plays. Needs the Discord app open on this computer.</small></div><div class="set-ctl"><button class="switch ${this.discordOn() ? 'on' : ''}" type="button" data-nav id="dkDiscord" role="switch" aria-checked="${this.discordOn()}" aria-label="Show what I'm watching on Discord"></button></div></div>` : ''}
       <p class="tour-note">MKCinema for ${esc({ windows: 'Windows', mac: 'Mac', linux: 'Linux', tv: 'TV', android: 'Android' }[this.d.platform] || 'desktop')} ${esc(this.d.version || '')}</p>`;
   },

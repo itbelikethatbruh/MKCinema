@@ -8,6 +8,15 @@
    Add each release at the top of RELEASES when its version goes out. */
 /* 2.67.1 tv-playback */
 const RELEASES = [
+  { v: '3.26.0', date: '2026-12-08', items: [
+    ['new', 'Notifications in one place', 'Messages, reminders, score alerts, app updates and new episodes no longer pop up over what you are watching. They wait under the bell, which stays lit until you open it. On TVs and computers the bell is in the side menu.'],
+  ] },
+  { v: '3.25.9', date: '2026-12-08', items: [
+    ['new', 'Sharper phone banner and full-screen trailers', 'On phones the banner shows a sharp, full-size picture that stays put, and trailers open full screen and sideways with one tap.'],
+  ] },
+  { v: '3.25.8', date: '2026-12-08', items: [
+    ['new', 'New layout on tablets', 'Tablets now get the new main layout in any rotation: sections in a bar at the bottom, a tall banner and a bell for new episodes.'],
+  ] },
   { v: '3.25.6', date: '2026-12-07', items: [
     ['new', 'Cinema sound on iPhone, iPad and Mac', 'DTS and Dolby TrueHD sound and Blu-ray subtitles now play right in MKCinema on iPhone, iPad and Mac, in MKV, MP4 and Blu-ray M2TS files, and you can switch sound tracks mid-film.'],
   ] },
@@ -926,7 +935,7 @@ const RELEASES = [
   ] },
   { v: '2.57.2', date: '2026-11-08', items: [
     ['better', 'Scrolling that lands cleanly', 'Rows of films and shows, the source list, episodes, cast and menus now come to rest on a whole item when you swipe, so nothing is left half cut off.'],
-    ['new', 'Copy a source’s link', 'Press and hold any source (or right-click it) to copy its stream link or file name, for another player or a friend.'],
+    ['new', 'Copy a source’s link', 'Press and hold any source (or right-click it) to copy its stream link or file name, to share it or keep it.'],
   ] },
   { v: '2.57.1', date: '2026-11-08', items: [
     ['better', 'Smoother episode opening', 'Opening an episode now shows its sheet together with the page, without a flash, and the still image fades in gently.'],

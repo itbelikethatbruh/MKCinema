@@ -299,7 +299,7 @@ const SECTIONS = [
     { key: 'subPos', label: 'Position', type: 'select', options: [['bottom', 'Bottom'], ['higher', 'Raised (clears burned-in text)'], ['top', 'Top']] },
   ] },
   { id: 'streams', icon: 'layers', label: 'Streams & addons', intro: 'Control which sources show up and how MKCinema reaches them.', rows: () => [
-    { key: 'hideP2P', label: 'Hide torrent (P2P) sources', help: 'Browsers cannot play them; they only hand off to external players.', type: 'toggle' },
+    { key: 'hideP2P', label: 'Hide torrent (P2P) sources', help: 'Browsers can’t play torrents directly. Your debrid service plays them in MKCinema.', type: 'toggle' },
     { key: 'showTrailers', label: 'List trailers with streams', type: 'toggle' },
     { key: 'timeout', label: 'Addon timeout', help: 'How long to wait for each addon before giving up.', type: 'range', min: 5, max: 40, step: 1, fmt: (v) => `${v}s` },
     { key: 'proxy', label: 'MKCinema proxy URL', help: 'Used for streams that need custom headers, and to relay trailers when MKCinema is opened as a file.', type: 'text', get: () => S.proxy, set: (v) => { S.proxy = v.replace(/\/+$/, ''); Store.set('proxy', S.proxy); proxyCheck.t = 0; toast('Proxy URL saved', 'ok'); } },
