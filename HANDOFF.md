@@ -584,6 +584,7 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Files: tools/journey-check.mjs
 - Verified by: forced banner turn inside the watch window: origin/main tool FAIL `img moved 34 px; button "Show featured 2" moved 24 px`, this tool PASS; normal phone run on live 53/0.
 - Risk/rollback: a real jump inside the banner during a turn is no longer caught in that one window (banner jumps without a turn still are).
+- Bug (12-08, fixed): after 3.22 went live, 97% of the remaining Supabase function calls (30.5k tmdb-person GETs a day) came from the Android app. Its WebView runs on mkcinema.pages.dev, and EdgeTm.net only used the worker when the page was on app.mkcinema.app. Now every live home asks https://app.mkcinema.app/tm/ across sites with a plain GET (no pre-check), and the worker answers those origins with access-control-allow-origin. Files: src/app/js/services-debrid-vault-rating-posters.js, app/index.html, tools/mkc-tm/index.js. Verified: edge-tm harness 14/14 on the minified build (new android-home check), es-check 0, smoke ok, live cross-site fetch from mkcinema.pages.dev 200.
 ### 2026-12-08 08:25 · Mac app · Any pop-up or new-window link closes the Mac app (Update button, "Open the addon's page")
 - Status: fixed+verified (macOS 15 and 26 runners)
 - Symptom: the Mac app quits at once when the page opens a new window: Settings › Updates › Update (window.open) and "Open the addon's page" on "The addon sent a message, not a video" (target=_blank link). Reported on 1.4.0/1.4.1; device: desktop (Mac).
