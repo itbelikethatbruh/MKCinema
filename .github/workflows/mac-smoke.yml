@@ -88,6 +88,8 @@ jobs:
             grep -q "$want" "$LOG" || { echo "missing: $want"; exit 1; }
           done
           grep -q 'error' "$LOG" && { echo 'the log has an error'; exit 1; } || true
+          V=$(/usr/bin/plutil -extract CFBundleShortVersionString raw mac/Info.plist)
+          grep -q "started $V on" "$LOG" || { echo "the app does not report its version $V"; exit 1; }
           echo 'PASS'
       - name: Started under Rosetta anyway, the launcher restarts natively
         if: runner.arch == 'ARM64'
