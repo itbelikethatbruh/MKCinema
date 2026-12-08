@@ -8,6 +8,12 @@
    Add each release at the top of RELEASES when its version goes out. */
 /* 2.67.1 tv-playback */
 const RELEASES = [
+  { v: '3.26.2', date: '2026-12-08', items: [
+    ['better', 'Android apps update themselves again', 'On Android phones, tablets and TVs, new versions of the app download by themselves again, so you stay on the newest one.'],
+  ] },
+  { v: '3.26.1', date: '2026-12-08', items: [
+    ['better', 'Fixes right in the app', 'When a source or channel can’t play, MKCinema now shows the fix right here: another source, another channel, or the setting that makes it play.'],
+  ] },
   { v: '3.26.0', date: '2026-12-08', items: [
     ['new', 'Notifications in one place', 'Messages, reminders, score alerts, app updates and new episodes no longer pop up over what you are watching. They wait under the bell, which stays lit until you open it. On TVs and computers the bell is in the side menu.'],
   ] },
@@ -19,6 +25,15 @@ const RELEASES = [
   ] },
   { v: '3.25.6', date: '2026-12-07', items: [
     ['new', 'Cinema sound on iPhone, iPad and Mac', 'DTS and Dolby TrueHD sound and Blu-ray subtitles now play right in MKCinema on iPhone, iPad and Mac, in MKV, MP4 and Blu-ray M2TS files, and you can switch sound tracks mid-film.'],
+  ] },
+  { v: '3.25.5', date: '2026-12-07', items: [
+    ['better', 'Fixes and speed', 'Smaller fixes and speed-ups across the app.'],
+  ] },
+  { v: '3.25.4', date: '2026-12-07', items: [
+    ['better', 'Fixes and speed', 'Smaller fixes and speed-ups across the app.'],
+  ] },
+  { v: '3.25.3', date: '2026-12-07', items: [
+    ['better', 'Fixes and speed', 'Smaller fixes and speed-ups across the app.'],
   ] },
   { v: '3.25.2', date: '2026-12-07', items: [
     ['new', 'Cleaner phone pages', 'On phones, Discover, Live TV and Library now match the new Home: lighter sections, smaller cards, and every Library control in one row.'],
@@ -1228,12 +1243,24 @@ const RELEASES = [
     ['new', 'The player, rebuilt', 'A fixed seek bar, options in tabs, volume up to 200 %, Listen on phone, picture adjustments and phone gestures.'],
   ] },
 ];
+/* 3.26.3 every version has an entry. A version that went out without lines of its own still shows one, dated the day
+   this device first ran it, so the list never skips the version you are on. Such an entry alone sends no note. */
+const WN_AUTO = ['better', 'Fixes and speed', 'Smaller fixes and speed-ups across the app.'];
+if (!RELEASES.some((r) => r.v === APP_VERSION)) {
+  let day = '';
+  try {
+    const o = JSON.parse(localStorage.getItem('mkc:wnAutoDay') || 'null'), n = new Date();
+    if (o && o.v === APP_VERSION && o.d) day = o.d;
+    else { day = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; localStorage.setItem('mkc:wnAutoDay', JSON.stringify({ v: APP_VERSION, d: day })); }
+  } catch (e) { /* storage off: no date */ }
+  RELEASES.unshift({ v: APP_VERSION, date: day, auto: true, items: [WN_AUTO] });
+}
 const WhatsNew = {
   KEY: 'seenVer', OFF: 'whatsNewOff',
   newer: (a, b) => (typeof Updater !== 'undefined' ? Updater.newer(a, b) : String(a) > String(b)),
   KINDS: { new: ['sparkles', 'New'], better: ['trending-up', 'Improved'], fixed: ['wrench', 'Fixed'] },
   since(prev) { return RELEASES.filter((r) => this.newer(r.v, prev) && !this.newer(r.v, APP_VERSION)); },
-  when(d) { try { return new Date(`${d}T12:00:00Z`).toLocaleDateString(appLocale(), { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return d; } },
+  when(d) { if (!d) return ''; try { return new Date(`${d}T12:00:00Z`).toLocaleDateString(appLocale(), { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return d; } },
   list(rels) {
     return rels.map((r) => `<section class="wn-rel"><div class="wn-v"><b>${esc(r.v)}</b><small>${esc(this.when(r.date))}</small></div><ul class="wn-items">${r.items.map(([k, t, d]) => {
       const [ic, label] = this.KINDS[k] || this.KINDS.new;
@@ -1287,6 +1314,7 @@ const WhatsNew = {
     if (!prev) prev = Store.get('toured', false) ? (RELEASES[1] && RELEASES[1].v) || '' : APP_VERSION;
     Store.raw.set(this.KEY, APP_VERSION);
     if (!this.newer(APP_VERSION, prev) || Store.raw.get(this.OFF, false)) return;
+    if (!this.since(prev).some((r) => !r.auto)) return; // 3.26.3 nothing written for this update: no empty note
     // 3.26.2 a note in Notifications instead of a card over the page (the bell's code is read later in the page)
     const note = () => { if (window.MkNt && MkNt.take({ key: `wn:${APP_VERSION}`, ic: 'sparkles', tag: 'What’s new', text: `What’s new in MKCinema ${APP_VERSION}`, go: { a: 'wn', p: prev } })) return; this.later(prev); };
     if (document.readyState === 'loading') addEventListener('DOMContentLoaded', note, { once: true }); else note();

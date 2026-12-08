@@ -18202,6 +18202,7 @@ const Seats = {
     if (!$('#settings').hidden) renderSettingsBody();
     const p = $('#seatPick'); if (p && !p.hidden) { this.pick({ force: true }); if (IS_TV) Nav.settle(); }
     Account.chip();
+    try { document.dispatchEvent(new Event('mkc:seats')); } catch (e) { /* old engine */ } // 3.26.3 the phone pill's seat picture
   },
   /* ---- sync: the main seat's library stays the account's library; other seats ride along under d.seats ---- */
   seatData(id) {
@@ -27460,6 +27461,12 @@ try { FromStremio.init(); } catch (e) { console.warn('From Stremio:', e); }
    Add each release at the top of RELEASES when its version goes out. */
 /* 2.67.1 tv-playback */
 const RELEASES = [
+  { v: '3.26.2', date: '2026-12-08', items: [
+    ['better', 'Android apps update themselves again', 'On Android phones, tablets and TVs, new versions of the app download by themselves again, so you stay on the newest one.'],
+  ] },
+  { v: '3.26.1', date: '2026-12-08', items: [
+    ['better', 'Fixes right in the app', 'When a source or channel can’t play, MKCinema now shows the fix right here: another source, another channel, or the setting that makes it play.'],
+  ] },
   { v: '3.26.0', date: '2026-12-08', items: [
     ['new', 'Notifications in one place', 'Messages, reminders, score alerts, app updates and new episodes no longer pop up over what you are watching. They wait under the bell, which stays lit until you open it. On TVs and computers the bell is in the side menu.'],
   ] },
@@ -27471,6 +27478,15 @@ const RELEASES = [
   ] },
   { v: '3.25.6', date: '2026-12-07', items: [
     ['new', 'Cinema sound on iPhone, iPad and Mac', 'DTS and Dolby TrueHD sound and Blu-ray subtitles now play right in MKCinema on iPhone, iPad and Mac, in MKV, MP4 and Blu-ray M2TS files, and you can switch sound tracks mid-film.'],
+  ] },
+  { v: '3.25.5', date: '2026-12-07', items: [
+    ['better', 'Fixes and speed', 'Smaller fixes and speed-ups across the app.'],
+  ] },
+  { v: '3.25.4', date: '2026-12-07', items: [
+    ['better', 'Fixes and speed', 'Smaller fixes and speed-ups across the app.'],
+  ] },
+  { v: '3.25.3', date: '2026-12-07', items: [
+    ['better', 'Fixes and speed', 'Smaller fixes and speed-ups across the app.'],
   ] },
   { v: '3.25.2', date: '2026-12-07', items: [
     ['new', 'Cleaner phone pages', 'On phones, Discover, Live TV and Library now match the new Home: lighter sections, smaller cards, and every Library control in one row.'],
@@ -28680,12 +28696,24 @@ const RELEASES = [
     ['new', 'The player, rebuilt', 'A fixed seek bar, options in tabs, volume up to 200 %, Listen on phone, picture adjustments and phone gestures.'],
   ] },
 ];
+/* 3.26.3 every version has an entry. A version that went out without lines of its own still shows one, dated the day
+   this device first ran it, so the list never skips the version you are on. Such an entry alone sends no note. */
+const WN_AUTO = ['better', 'Fixes and speed', 'Smaller fixes and speed-ups across the app.'];
+if (!RELEASES.some((r) => r.v === APP_VERSION)) {
+  let day = '';
+  try {
+    const o = JSON.parse(localStorage.getItem('mkc:wnAutoDay') || 'null'), n = new Date();
+    if (o && o.v === APP_VERSION && o.d) day = o.d;
+    else { day = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; localStorage.setItem('mkc:wnAutoDay', JSON.stringify({ v: APP_VERSION, d: day })); }
+  } catch (e) { /* storage off: no date */ }
+  RELEASES.unshift({ v: APP_VERSION, date: day, auto: true, items: [WN_AUTO] });
+}
 const WhatsNew = {
   KEY: 'seenVer', OFF: 'whatsNewOff',
   newer: (a, b) => (typeof Updater !== 'undefined' ? Updater.newer(a, b) : String(a) > String(b)),
   KINDS: { new: ['sparkles', 'New'], better: ['trending-up', 'Improved'], fixed: ['wrench', 'Fixed'] },
   since(prev) { return RELEASES.filter((r) => this.newer(r.v, prev) && !this.newer(r.v, APP_VERSION)); },
-  when(d) { try { return new Date(`${d}T12:00:00Z`).toLocaleDateString(appLocale(), { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return d; } },
+  when(d) { if (!d) return ''; try { return new Date(`${d}T12:00:00Z`).toLocaleDateString(appLocale(), { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return d; } },
   list(rels) {
     return rels.map((r) => `<section class="wn-rel"><div class="wn-v"><b>${esc(r.v)}</b><small>${esc(this.when(r.date))}</small></div><ul class="wn-items">${r.items.map(([k, t, d]) => {
       const [ic, label] = this.KINDS[k] || this.KINDS.new;
@@ -28739,6 +28767,7 @@ const WhatsNew = {
     if (!prev) prev = Store.get('toured', false) ? (RELEASES[1] && RELEASES[1].v) || '' : APP_VERSION;
     Store.raw.set(this.KEY, APP_VERSION);
     if (!this.newer(APP_VERSION, prev) || Store.raw.get(this.OFF, false)) return;
+    if (!this.since(prev).some((r) => !r.auto)) return; // 3.26.3 nothing written for this update: no empty note
     // 3.26.2 a note in Notifications instead of a card over the page (the bell's code is read later in the page)
     const note = () => { if (window.MkNt && MkNt.take({ key: `wn:${APP_VERSION}`, ic: 'sparkles', tag: 'What’s new', text: `What’s new in MKCinema ${APP_VERSION}`, go: { a: 'wn', p: prev } })) return; this.later(prev); };
     if (document.readyState === 'loading') addEventListener('DOMContentLoaded', note, { once: true }); else note();
@@ -86707,7 +86736,7 @@ html.tv.ls-cs-l .card.nav-focus:not(.shp)>.card-sub,html.tv.ls-cs-l .card:not(.s
 /* 3.24 phone layout (main UI on phones): one bottom bar with five sections, a small corner pill (updates, menu),
    a tall banner with everything centred, the banner's colour flowing into the first rows, bigger posters and an
    updates panel for series you follow. Emergency rollback: localStorage mkc:portraitOff=1 */
-#mkTabs,#mkNt,#mkNtBtn,#mkPhMark,#heroHold{display:none}
+#mkTabs,#mkNt,#mkNtBtn,#mkSeatBtn,#mkPhMark,#heroHold{display:none}
 #mkHeroCtl{display:contents}
 html.mk-ph .dock-wrap{display:none!important}
 html.mk-ph,html.mk-ph body{--dock-h:0px!important}
@@ -86729,6 +86758,9 @@ html.mk-ph #mkPill button{flex:none!important;width:38px;height:38px;border-radi
 html.mk-ph #mkPill button span{display:none}
 html.mk-ph #mkPill button svg{width:20px!important;height:20px!important;opacity:1!important}
 html.mk-ph #mkNtBtn{display:flex}
+html.mk-ph #mkSeatBtn{display:flex;align-items:center;justify-content:center;padding:0!important}
+html.mk-ph #mkSeatBtn[hidden]{display:none}
+html.mk-ph #mkPill #mkSeatBtn .seat-av{display:inline-flex;width:30px;height:30px;border-radius:50%;font-size:14px;box-shadow:0 0 0 1.5px rgba(var(--kd9d4c7-c,217,212,199),.45)}
 html.mk-ph #mkNtBtn.has::after{content:"";position:absolute;top:8px;right:9px;width:8px;height:8px;border-radius:50%;background:var(--brand,#e8b04a);box-shadow:0 0 0 2px rgba(var(--k0e0e10-c,14,14,16),.9)}
 html.mk-ph #mkNtBtn[aria-expanded=true]{background:rgba(var(--kffffff-c,255,255,255),.12)}
 html.mk-ph.mk-pill.mk-pill-down #mkPill{transform:translate3d(0,calc(-100% - 20px - env(safe-area-inset-top,0px)),0)}
@@ -86931,6 +86963,8 @@ html.mk-ph #view-explore #dxRows #dxPick:not([hidden]){margin:4px 0 30px!importa
     });
     // corner pill: updates bell before the menu button
     pillBell(); /* 3.26.2 the pill's bell is made by core(), on every screen that has the pill */
+    // 3.26.3 the seat in use shows as its picture at the end of the pill; a tap opens Who's watching (only with 2+ seats)
+    seatBtn(); document.addEventListener('mkc:seats', seatBtn);
     // Miko joins the pill, left of the bell (it comes back to the page when the phone layout is off)
     seatMiko(); new MutationObserver(seatMiko).observe(document.body, { childList: true });
     var menu = document.getElementById('mkPillMenu'); if (menu) menu.addEventListener('click', closeNt, true);
@@ -87140,6 +87174,19 @@ html.mk-ph #view-explore #dxRows #dxPick:not([hidden]){margin:4px 0 30px!importa
     var bell = document.createElement('button'); bell.type = 'button'; bell.id = 'mkNtBtn'; bell.className = 'mk-ntb'; bell.setAttribute('data-nav', ''); bell.setAttribute('aria-haspopup', 'dialog'); bell.setAttribute('aria-expanded', 'false'); bell.setAttribute('aria-label', tr('Notifications'));
     bell.innerHTML = SVG(IC.bell); pill.insertBefore(bell, pill.firstChild);
     bell.addEventListener('click', function (e) { e.stopPropagation(); toggle(bell); });
+  }
+  function seatBtn() {
+    var pill = document.getElementById('mkPill'); if (!pill) return;
+    var b = document.getElementById('mkSeatBtn'), s = null, av = '';
+    try { if (typeof Seats !== 'undefined' && Seats.list().length) { s = Seats.cur(); av = Seats.avatar(s); } } catch (e) { av = ''; }
+    if (!b) {
+      if (!av) return;
+      b = document.createElement('button'); b.type = 'button'; b.id = 'mkSeatBtn'; b.setAttribute('data-nav', ''); b.setAttribute('aria-haspopup', 'dialog');
+      b.addEventListener('click', function (e) { e.stopPropagation(); closeNt(); try { Seats.pick({ force: true }); } catch (x) {} });
+      pill.appendChild(b);
+    }
+    b.hidden = !av; if (!av) return;
+    b.innerHTML = av; b.setAttribute('aria-label', (s.name || '') + ' · ' + tr('Who’s watching?')); b.title = s.name || '';
   }
   function toggle(from) { if (shown()) closeNt(); else openNt(from); }
   var MK = window.MkNt = { take: take, open: function (f) { core(); openNt(f); }, close: function () { closeNt(); }, toggle: function (f) { core(); toggle(f); }, has: function () { return unseen(); }, badge: function () { paintBadge(); }, check: function () { check(true); } };

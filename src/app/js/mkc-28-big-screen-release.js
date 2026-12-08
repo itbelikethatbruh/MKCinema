@@ -2067,6 +2067,7 @@ const Seats = {
     if (!$('#settings').hidden) renderSettingsBody();
     const p = $('#seatPick'); if (p && !p.hidden) { this.pick({ force: true }); if (IS_TV) Nav.settle(); }
     Account.chip();
+    try { document.dispatchEvent(new Event('mkc:seats')); } catch (e) { /* old engine */ } // 3.26.3 the phone pill's seat picture
   },
   /* ---- sync: the main seat's library stays the account's library; other seats ride along under d.seats ---- */
   seatData(id) {
