@@ -81,6 +81,7 @@ const Notice = {
     } catch (e) { /* offline or blocked: keep what is shown */ } finally { this.busy = false; this.at = Date.now(); }
   },
   show(t) {
+    if (document.readyState === 'loading') { addEventListener('DOMContentLoaded', () => this.show(t), { once: true }); return; } // 3.26.2 the bell is made by then
     this.text = t;
     let el = $('#mkNotice');
     let seen = ''; try { seen = localStorage.getItem('mkc:noticeSeen') || ''; } catch (e) { /* private mode */ }
@@ -91,6 +92,7 @@ const Notice = {
       el.querySelector('button').addEventListener('click', () => { try { localStorage.setItem('mkc:noticeSeen', this.text); } catch (e) { /* private mode */ } el.hidden = true; });
       document.body.appendChild(el); icons();
     }
+    if (window.MkNt && MkNt.take({ key: `notice:${t}`, ic: 'megaphone', tag: 'MKCinema', text: t })) { try { localStorage.setItem('mkc:noticeSeen', t); } catch (e) { /* private mode */ } el.hidden = true; return; } // 3.26.2 to the bell
     el.querySelector('span').textContent = t; el.hidden = false;
   },
   async save(t) {

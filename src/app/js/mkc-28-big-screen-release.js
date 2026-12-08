@@ -3067,7 +3067,8 @@ const NewEps = {
     const fresh = found.filter((e) => !old.has(e.vid));
     if (fresh.length) {
       const f = fresh[0], more = fresh.length - 1;
-      toast(`New episode: ${f.name} S${f.s} · E${f.e}${more ? ` and ${more} more` : ''}`, 'info', 5200, 'newEps');
+      if (window.MkNt) fresh.slice(0, 6).forEach((x) => MkNt.take({ kind: 'ep', key: `ep:${x.vid}`, text: x.name, name: x.name, poster: x.poster, id: x.metaId, vid: x.vid, s: x.s, e: x.e, title: x.title })); // 3.26.2 to the bell
+      else toast(`New episode: ${f.name} S${f.s} · E${f.e}${more ? ` and ${more} more` : ''}`, 'info', 5200, 'newEps');
       if (typeof Alerts !== 'undefined') Alerts.episodes(fresh);
     }
     if (S.view === 'home') this.row();
@@ -3483,7 +3484,7 @@ const Updater = {
     if (v.web && this.newer(v.web, APP_VERSION)) this.swFetch();
     if (v.web && this.newer(v.web, APP_VERSION) && Store.raw.get('updSkip', '') !== `web:${v.web}`) { if (!this.quiet()) return this.bar('web', v); if (this.pend !== v.web) { this.pend = v.web; try { Usage.add('feat', 'upd_quiet'); } catch (e) { /* counts off */ } } } // 3.12.1
     const app = this.appVer();
-    if (app && v.android && this.newer(v.android, app) && Store.raw.get('updSkip', '') !== `app:${v.android}`) return this.bar('app', v);
+    if (app && v.android && this.newer(v.android, app) && Store.raw.get('updSkip', '') !== `app:${v.android}`) { if (window.MkNt && MkNt.take({ key: `upd:${v.android}`, ic: 'refresh-cw', tag: 'Updates', text: `${IS_TV ? 'TV app' : 'Android app'} ${v.android} is ready`, go: { a: 'set', s: 'updates' } })) return; return this.bar('app', v); } // 3.26.2 to the bell
   },
   /* 3.21.6-tv-update */
   tvDlNeed() { try { if (!IS_TV || localStorage.getItem('mkc:tvUpdOff') === '1') return false; } catch (e) { /* storage off */ } try { return this.noPerm === true || !(window.MKAndroid && typeof MKAndroid.updateProgress === 'function'); } catch (e) { return true; } },

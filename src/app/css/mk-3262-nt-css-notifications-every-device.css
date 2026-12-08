@@ -1,0 +1,44 @@
+
+/* 3.26.2 Notifications on every device: the light on the bell (stays lit until the panel is opened), the panel as a
+   drop-down on computers (from the side menu or the top bar), a pop-up on TVs, and rows for notices. Rollback with
+   the code: localStorage mkc:ntInboxOff=1 */
+.mk-ntb{position:relative}
+.mk-ntb.has::after{content:"";position:absolute;z-index:1;width:8px;height:8px;border-radius:50%;background:var(--brand,#e8b04a);box-shadow:0 0 0 2px rgba(var(--k0e0e10-c,14,14,16),.9),0 0 9px 2px rgba(232,176,74,.55);pointer-events:none}
+html.mk-ph #mkNtBtn.has::after{box-shadow:0 0 0 2px rgba(var(--k0e0e10-c,14,14,16),.9),0 0 9px 2px rgba(232,176,74,.55)}
+#ezbNt.has::after,#ezbNtP.has::after{top:7px;right:7px}
+#mkSide .mk-ntb.has::after{left:27px;top:calc(50% - 12px)}
+html.mks-tv #mkSide .mk-ntb.has::after{left:33px;top:calc(50% - 13px)}
+@media (max-height:620px){html.mks-tv #mkSide .mk-ntb.has::after{left:35px;top:calc(50% - 12px)}}
+html.mks-pc.mks-mini #mkSide .mk-ntb.has::after{left:auto;right:calc(50% - 14px)}
+/* the top menu's bell sits where its Search and menu buttons are (same hiding rules: tablets and phones use the corner pill) */
+#ezbNtP{display:none!important}
+@media (max-width:760px){html.ezb-bar:not(.mk-ph) .dock-tools>#ezbNtP{display:grid!important;order:2}html.ezb-bar .dock-tools>#ezbMenuP{order:3}html.ezb-bar .dock-tools>#openAccount{order:4}}
+/* narrow windows: the bell at the start of the bottom pill; the panel opens above the pill */
+html.mk-pill:not(.mk-ph) #mkNtBtn{display:flex;flex:none!important;width:52px;padding:0!important;position:relative}
+html.mk-pill:not(.mk-ph) #mkNtBtn svg{width:20px;height:20px}
+html.mk-pill:not(.mk-ph) #mkNtBtn.has::after{top:calc(50% - 12px);left:calc(50% + 3px)}
+html.mk-nt-pill:not(.mk-ph) #mkNt{top:auto;left:12px;right:12px;width:auto;max-width:400px;margin:0 auto;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform-origin:50% 100%;transform:translate3d(0,8px,0) scale(.98)}
+html.mk-nt-pill:not(.mk-ph) #mkNt.open{transform:none}
+html.mk-ph #ezbNt,html.mk-pill.mk-pad #ezbNt{display:none!important}
+/* computers: a drop-down beside the side menu, or under the top bar's bell */
+html:not(.mk-ph) #mkNt{display:block;position:fixed;z-index:95;right:16px;top:calc(var(--dock-h,64px) + 8px);width:400px;max-width:calc(100vw - 24px);max-height:min(74vh,620px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:20px;padding:18px 12px 10px;box-sizing:border-box;background:rgba(var(--k121216-c,18,18,22),.98);border:1px solid rgba(var(--kffffff-c,255,255,255),.08);box-shadow:0 24px 60px rgba(var(--k000000-c,0,0,0),.6);opacity:0;transform:translate3d(0,-8px,0) scale(.98);transform-origin:100% 0;pointer-events:none;transition:opacity .2s ease,transform .28s cubic-bezier(.2,.75,.2,1)}
+html.mk-nt-side:not(.mk-ph) #mkNt{left:calc(var(--mks-w,248px) + 10px);right:auto;top:auto;bottom:14px;transform-origin:0 100%;transform:translate3d(-8px,0,0) scale(.98)}
+html:not(.mk-ph) #mkNt.open{opacity:1;transform:none;pointer-events:auto}
+html.tv #mkNt{display:none!important}
+html:not(.mk-ph) #mkNt h2{margin:0 8px 10px!important;font-size:calc(17px * var(--ts,1))!important}
+#mkNt .nt-it:hover{background:rgba(var(--kffffff-c,255,255,255),.05)}
+/* a notice: an icon tile instead of a poster, the words wrap */
+#mkNt .nt-ic,#mkNtL .nt-ic{flex:none;width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:rgba(var(--kffffff-c,255,255,255),.07);color:var(--kf4f1ea,#f4f1ea)}
+#mkNt .nt-ic svg,#mkNtL .nt-ic svg{width:21px;height:21px;stroke-width:1.8}
+#mkNt .nt-note .nt-tx b,#mkNtL .nt-note .nt-tx b{white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;font-weight:600}
+#mkNt .nt-note .nt-tx .nt-sub,#mkNtL .nt-note .nt-tx .nt-sub{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#mkNt .nt-it .nt-new,#mkNtL .nt-it .nt-new{display:block;align-self:center}
+#mkNt .nt-list,#mkNtL .nt-list{display:flex;flex-direction:column;gap:2px}
+/* TVs: the house pop-up; the highlighted row is lit like other TV lists */
+#mkNtL .nt-x8{width:min(620px,calc(100vw - 80px))}
+#mkNtL .x8-body{max-height:min(66vh,560px);overflow-y:auto;scrollbar-width:none}
+#mkNtL .x8-h{margin-bottom:14px}
+#mkNtL .nt-it{padding:10px 12px}
+#mkNtL .nt-it.nav-focus,#mkNtL .nt-it:focus-visible{background:rgba(var(--kffffff-c,255,255,255),.12);box-shadow:0 0 0 2px var(--kf4f1ea,#f4f1ea)}
+#mkNtL .nt-tx b{font-size:calc(17px * var(--ts,1))}
+#mkNtL .nt-tx span{font-size:calc(14px * var(--ts,1))}

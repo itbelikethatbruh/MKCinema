@@ -808,7 +808,8 @@ const Governor = {
     const changed = CFG.quality !== 'low' || P.amb;
     if (CFG.quality !== 'low') { CFG.quality = 'low'; applyPreset('low'); saveCfg(); applyAll(); }
     if (P.amb && why.startsWith('Battery')) { P.amb = false; $('#pAmb').classList.remove('on'); $('#amb').style.opacity = '0'; }
-    if (changed) toast(`${why}, so effects are now Low${why.startsWith('Battery') ? ' and ambilight is off' : ''}. Change it in Settings › Performance.`, 'info', 6000);
+    const lowT = `${why}, so effects are now Low${why.startsWith('Battery') ? ' and ambilight is off' : ''}. Change it in Settings › Performance.`;
+    if (changed && !(window.MkNt && MkNt.take({ key: 'perf:low', ic: 'gauge', text: lowT, go: { a: 'set', s: 'performance' } }))) toast(lowT, 'info', 6000); // 3.26.2 to the bell
   },
 };
 

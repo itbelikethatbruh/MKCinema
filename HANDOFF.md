@@ -635,3 +635,15 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: web-src check ok; minify + csp-hash; es-check minified 0; stub grep 0; smoke-web /tmp/web desktop+phone ok; stall test (patches/3.25.7-stall-once/test/stall.cjs) PASS on repo build and on b2967+patch, FAIL on live d2967 (paused wait and seek load counted as stalls, 2 stalls and 2 Back presses each counted twice).
 - Risk/rollback: rates drop on Pulse from this version on (counts become per problem). localStorage mkc:stallOnceOff=1 restores the old stall/back_noop counting.
 - New UI text: none
+
+### 2026-12-08 05:40 · UI · Unprompted notices popped up over what people were watching
+- Status: fixed+verified (shipped live as web 3.26.0)
+- Symptom: friend messages, "Out now" reminders, score alerts, recording results, app update bar, What's new card, owner notices, effects/Snappy notes and new-episode toasts all popped up on screen. all devices.
+- Root cause: each feature called toast()/its own banner directly; the 3.24 updates panel (bell) existed only on phones.
+- Fix: one store (window.MkNt.take, key-deduped, mkc:ntNotes) feeding the bell panel on every device: phone/tablet pill bell, side menu "Notifications" row above Settings (TV opens an X8 layer), Easy bar bell, narrow-window pill bell. A gold light stays on until the panel is opened. Kept as pop-ups: errors, confirmations, calls, Live TV "Starting now", family helper, offline/online.
+- Also: What's new card buttons were cut off on short screens (.wn-foot now sticky); the DRM toast still had a sentence pointing to another player (removed).
+- Files: src/app/ (mk-324-ph-js, side menu, Easy bar, callers at their definitions, new style mk-3262-nt-css), app/index.html, app/i18n/*.json (3 strings, keys added only)
+- Commit: see PR
+- Verified by: web-src check ok; minify + csp-hash; es-check minified 0; stub grep 0; smoke-web app + /tmp/web ok; same code as live build d2971 (journey 166/0, banner-edge 9/9 there); Playwright rig on phone, tablet, desktop, TV in every menu mode.
+- Risk/rollback: localStorage mkc:ntInboxOff=1 brings back the old pop-ups and banners.
+- New UI text: "Notifications in one place", "One note in Notifications, once per update.", What's new body (47 languages)
