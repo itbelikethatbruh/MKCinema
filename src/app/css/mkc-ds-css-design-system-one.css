@@ -94,7 +94,10 @@ svg.lucide,.qp-ck .lucide,.btn-bolt>svg.lucide,.gs-n svg.lucide,.dock .ibtn .luc
   html:not(.tv):not(.nav-side) .dock,html:not(.tv) .wrap{max-width:min(2240px,92vw)}
 }
 /* 2.91.4: TVs use the whole screen: no 1480 px column, a TV-safe edge that grows with the screen, rows run to the edge */
-html.tv{--tv-g:max(16px,calc(5vw - 48px))}
+/* 3.25.8: 5vw - 48px left 16 px on a 960 px TV page, inside the part many TVs crop. Top menu: the TV-safe 5 %; side menu: the rail is the left margin.
+   Plain values first: TV engines before Chrome 79 have no max(), and a max() here left those TVs with no edge at all */
+html.tv{--tv-g:48px}html.tv.mks-tv{--tv-g:16px}
+@supports (width:max(1px,2px)){html.tv{--tv-g:max(48px,5vw)}html.tv.mks-tv{--tv-g:max(16px,calc(5vw - 48px))}}
 html.tv .wrap{max-width:none;padding-left:var(--tv-g);padding-right:var(--tv-g)}
 html.tv:not(.nav-side) .dock-wrap{padding-left:var(--tv-g);padding-right:var(--tv-g)}
 html.tv:not(.nav-side) .dock{max-width:none}

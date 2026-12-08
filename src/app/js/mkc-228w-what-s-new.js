@@ -8,6 +8,9 @@
    Add each release at the top of RELEASES when its version goes out. */
 /* 2.67.1 tv-playback */
 const RELEASES = [
+  { v: '3.25.6', date: '2026-12-07', items: [
+    ['new', 'Cinema sound on iPhone, iPad and Mac', 'DTS and Dolby TrueHD sound and Blu-ray subtitles now play right in MKCinema on iPhone, iPad and Mac, in MKV, MP4 and Blu-ray M2TS files, and you can switch sound tracks mid-film.'],
+  ] },
   { v: '3.25.2', date: '2026-12-07', items: [
     ['new', 'Cleaner phone pages', 'On phones, Discover, Live TV and Library now match the new Home: lighter sections, smaller cards, and every Library control in one row.'],
   ] },

@@ -32,7 +32,7 @@
     },
     apply: function () {
       var w = this.want(), app = q('#app'); if (!app || !q('#tabs')) return;
-      if (w === this.mode) { if (w) this.sync(); return; }
+      if (w === this.mode && (w || !de.classList.contains('mks-on'))) { if (w) this.sync(); return; } // the page head marks a TV side menu before this runs
       this.mode = w;
       de.classList.toggle('mks-on', !!w); de.classList.toggle('mks-tv', w === 'tv'); de.classList.toggle('mks-pc', w === 'pc');
       de.classList.toggle('mks-mini', w === 'pc' && get('mkc:sideMini') === '1');

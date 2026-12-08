@@ -21,9 +21,15 @@
         if (bg && bg.complete && bg.naturalWidth) { const b = R(bg); const bc = getComputedStyle(bg); Object.assign(o, { src: src(bg), ix: b.x - r.x, iy: b.y - r.y, iw: b.w, ih: b.h, op: bc.objectPosition, io: bc.opacity, fl: bc.filter === 'none' ? '' : bc.filter }); }
         o.sc = [[hero, '::before'], [hero, '::after'], [document.getElementById('heroBg'), '::before'], [document.getElementById('heroBg'), '::after']].map(([e, p]) => { try { const c = getComputedStyle(e, p); return c.content !== 'none' && c.backgroundImage !== 'none' && c.display !== 'none' ? c.backgroundImage : ''; } catch (e2) { return ''; } }).filter(Boolean).join('|').slice(0, 1500);
         o.bd = `${getComputedStyle(hero).borderTopWidth} solid ${getComputedStyle(hero).borderTopColor}`;
+        /* 3.25.8 the next start draws this title with the art kept for it (a late answer last time changed it only for next
+           time), in the page's own colour behind it, under the premiere banner's page-colour fades, so the picture does not
+           swap when the real Home takes over */
+        try { const m = S.hero && S.hero[S.heroIdx], v = typeof ArtFix !== 'undefined' && m && ArtFix.peek(m), pa = v && (v[0] || v[1]); if (pa && o.src && o.src.indexOf(pa) < 0) o.src = ArtFix.IMG + pa; } catch (e) { /* keep the shown one */ }
+        { const hc = getComputedStyle(hero).backgroundColor; o.hb = /rgba\(0, 0, 0, 0\)|transparent/.test(hc) ? getComputedStyle(document.body).backgroundColor : hc; }
         out.push(o);
+        { const sc = document.getElementById('pvScrim'); if (sc && getComputedStyle(sc).display !== 'none' && getComputedStyle(sc).backgroundImage !== 'none') out.push({ k: 'blk', x: 0, y: 0, w: innerWidth, h: innerHeight, bgi: getComputedStyle(sc).backgroundImage.slice(0, 1500) }); }
         const logo = document.querySelector('#heroLogoWrap img'), title = document.querySelector('#heroLogoWrap .hero-title');
-        if (logo && logo.complete && logo.naturalWidth && shown(logo)) out.push({ k: 'img', ...R(logo), src: src(logo), fit: 'contain' });
+        if (logo && logo.complete && logo.naturalWidth && shown(logo)) out.push({ k: 'img', ...R(logo), src: src(logo), fit: 'contain', fl: (getComputedStyle(logo).filter || '').replace(/^none$/, '') }); // 3.25.8 light looks darken the logo
         else if (title && shown(title)) { const c = getComputedStyle(title); out.push({ k: 'txt', ...R(title), t: title.textContent.trim().slice(0, 80), f: font(c), c: c.color }); }
       }
       if (hero && !hero.hidden) {
@@ -47,6 +53,8 @@
         const card = i.closest('.card, .net-tile, .uni-card') || i; if (i !== card && R(i).w < R(card).w * 0.6) { out.push({ k: 'img', ...r, src: src(i), fit: 'contain' }); return; }
         out.push({ k: 'img', ...r, src: src(i), r: getComputedStyle(card).borderRadius }); pics++;
       });
+      /* 3.25.8 the TV side menu's strip, so the picture does not lose it and get it back at the switch */
+      { const sd = document.getElementById('mkSide'); if (sd && de.classList.contains('mks-tv')) { const c = getComputedStyle(sd, '::before'), w = parseFloat(c.width) || 0; if (w > 8 && c.display !== 'none') out.push({ k: 'blk', x: 0, y: 0, w: Math.round(w), h: innerHeight, bg: c.backgroundColor }); } }
       if (pics < 3 && !(out[0] && out[0].k === 'hero' && out[0].src)) return false;
       const json = JSON.stringify({ v: 1, w: innerWidth, h: innerHeight, bg: getComputedStyle(document.body).backgroundColor, i: out });
       if (json.length > 24000) return false;

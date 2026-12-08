@@ -4,7 +4,7 @@
 html:not(.mk-menufix-off) #mkSide .mks-h{text-align:left;unicode-bidi:normal}
 /* TV: the row-position dots sat over the side menu rail and over the open menu. They now sit just right of the rail and
    hide while the menu is open. */
-html.mks-tv:not(.mk-menufix-off) #pvStrip{left:calc(var(--mks-w,84px) + 5px)}
+html.mks-tv:not(.mk-menufix-off) #pvStrip{left:calc(var(--mks-w,84px) + var(--tv-g,16px) + 8px)}
 html.mks-tv.mk-mks-open:not(.mk-menufix-off) #pvStrip{visibility:hidden}
 /* Computer, icons-only side menu on shorter windows: rows were taller than in the full menu, so the last items (Watch from
    a link, More) fell behind the Settings/Account footer. Rows are tighter below 900 px and a fade shows there is more. */
