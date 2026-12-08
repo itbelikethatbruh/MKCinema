@@ -926,7 +926,7 @@ const RELEASES = [
   ] },
   { v: '2.57.2', date: '2026-11-08', items: [
     ['better', 'Scrolling that lands cleanly', 'Rows of films and shows, the source list, episodes, cast and menus now come to rest on a whole item when you swipe, so nothing is left half cut off.'],
-    ['new', 'Copy a source’s link', 'Press and hold any source (or right-click it) to copy its stream link or file name, for another player or a friend.'],
+    ['new', 'Copy a source’s link', 'Press and hold any source (or right-click it) to copy its stream link or file name, to share it or keep it.'],
   ] },
   { v: '2.57.1', date: '2026-11-08', items: [
     ['better', 'Smoother episode opening', 'Opening an episode now shows its sheet together with the page, without a flash, and the still image fades in gently.'],

@@ -1,7 +1,7 @@
 
 /* 3.3.2: Play on a title with nothing to play opens a clear panel (why, and Add streams) instead of a 4-second toast
    about handing off to an outside player. */
-(()=>{const MSG='No browser-playable stream yet. Pick a source to hand off to an external player.';
+(()=>{const MSG='No source plays in this browser yet. Pick another source.';
 if(typeof toast!=='function'||typeof smartPlayDetail!=='function'||document.getElementById('noSrc'))return;
 document.body.insertAdjacentHTML('beforeend','<div id="noSrc" class="layer-ov" hidden><div class="modal glass-solid ns-modal" role="dialog" aria-labelledby="nsTitle"><button class="ibtn panel-close" data-nsx type="button" aria-label="Close" data-nav><i data-lucide="x"></i></button><span class="eyebrow"><i data-lucide="puzzle"></i><span id="nsEye"></span></span><h2 id="nsTitle"></h2><p class="sub" id="nsSub"></p><div class="ns-act" id="nsAct"></div></div></div>');
 const L=document.getElementById('noSrc');

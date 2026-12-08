@@ -5960,7 +5960,7 @@ async function smartPlayDetail() {
   if (!D.streams.length || (D.status && D.status.pending)) await loadDetailStreams();
   if (req !== playReq || D.meta !== m || $('#detail').hidden) return;
   const best = pickBest(D.streams, PickMemo.opts(D.meta));
-  if (!best) { toast('No browser-playable stream yet. Pick a source to hand off to an external player.', 'err'); return; }
+  if (!best) { toast('No source plays in this browser yet. Pick another source.', 'err'); return; }
   playStream({ meta: D.meta, video: D.video, streams: D.streams }, best);
 }
 async function quickPlay(seed) {}
@@ -6372,7 +6372,7 @@ function playbackFailed(stream, reason) {
     if (cc && cc.onFail(stream, reason, P.mkReal ? pNow() : (P.mkWant || P.startAt || 0))) return;
     if (DSP.attached && !stream._local && stream._cors === 'none') { DSP.blockedMsg(stream); return; }
     const proxied = stream.behaviorHints && stream.behaviorHints.proxyHeaders;
-    const body = `${esc(reason)}. ${proxied ? 'This stream is routed through your MKCinema proxy at <span class="mono">' + esc(S.proxy) + '</span>. Make sure mkcinema-server.js is running.' : stream._tel.mkv ? 'The host may block browser playback (CORS or an unsupported codec).' : 'The host may block browser playback (CORS or an unsupported codec).'} You can try another source or hand it to an external player.`;
+    const body = `${esc(reason)}. ${proxied ? 'This stream is routed through your MKCinema proxy at <span class="mono">' + esc(S.proxy) + '</span>. Make sure mkcinema-server.js is running.' : stream._tel.mkv ? 'The host may block browser playback (CORS or an unsupported codec).' : 'The host may block browser playback (CORS or an unsupported codec).'} Try another source.`;
     showMsg('This stream would not play here', body, `<button class="btn btn-prime" type="button" data-act="next-src"><i data-lucide="skip-forward"></i>Try next source</button><button class="btn btn-ghost" type="button" data-act="sources"><i data-lucide="layers"></i>Sources</button>${handoffHTML(stream)}${stream._tel.mkv ? vlcButtons() : ''}`);
   }
 }
@@ -12877,7 +12877,7 @@ const SECTIONS = [
     { key: 'subPos', label: 'Position', type: 'select', options: [['bottom', 'Bottom'], ['higher', 'Raised (clears burned-in text)'], ['top', 'Top']] },
   ] },
   { id: 'streams', icon: 'layers', label: 'Streams & addons', intro: 'Control which sources show up and how MKCinema reaches them.', rows: () => [
-    { key: 'hideP2P', label: 'Hide torrent (P2P) sources', help: 'Browsers cannot play them; they only hand off to external players.', type: 'toggle' },
+    { key: 'hideP2P', label: 'Hide torrent (P2P) sources', help: 'Browsers can’t play torrents directly. Your debrid service plays them in MKCinema.', type: 'toggle' },
     { key: 'showTrailers', label: 'List trailers with streams', type: 'toggle' },
     { key: 'timeout', label: 'Addon timeout', help: 'How long to wait for each addon before giving up.', type: 'range', min: 5, max: 40, step: 1, fmt: (v) => `${v}s` },
     { key: 'proxy', label: 'MKCinema proxy URL', help: 'Used for streams that need custom headers, and to relay trailers when MKCinema is opened as a file.', type: 'text', get: () => S.proxy, set: (v) => { S.proxy = v.replace(/\/+$/, ''); Store.set('proxy', S.proxy); proxyCheck.t = 0; toast('Proxy URL saved', 'ok'); } },
@@ -16610,12 +16610,12 @@ const Channels = {
     if (typeof LiveMini !== 'undefined') LiveMini.close();
     const st = this.stream(c), meta = this.meta(c);
     if (X8.mixedBlocked(c.url) && !S.proxy) {
-      // the page is https and the channel is http: the browser would refuse it, so offer the outside players straight away
-      X8.layer('chExt', { label: 'Open in another player', icon: 'external-link', eyebrow: 'Channels' });
+      // the page is https and the channel is http: the browser would refuse it, so say how it plays here (never another player app)
+      X8.layer('chExt', { label: 'Can’t play in this browser', icon: 'puzzle', eyebrow: 'Channels' });
       const b = X8.body('chExt');
-      b.innerHTML = `<h3 class="x8-h">${esc(c.name)} needs another player</h3><p class="sub">This channel is sent over plain http://, which browsers refuse on a secure page. Set your MKCinema server as the proxy in Addons to play it here.</p><div class="actions x8-wrap">${handoffHTML(st)}</div>`;
-      $$('[data-copy]', b).forEach((x) => x.addEventListener('click', () => copyText(x.dataset.copy)));
-      $$('[data-m3u]', b).forEach((x) => x.addEventListener('click', () => downloadM3U(x.dataset.m3u, c.name)));
+      b.innerHTML = `<h3 class="x8-h">${esc(c.name)} needs your MKCinema server</h3><p class="sub">This channel is sent over plain http://, which browsers refuse on a secure page. Set your MKCinema server as the proxy in Addons to play it here, or pick another channel.</p><div class="actions x8-wrap"><button class="btn btn-prime" type="button" data-nav data-chpx><i data-lucide="puzzle"></i>Set up the proxy</button><button class="btn btn-ghost" type="button" data-nav data-chx><i data-lucide="tv"></i>Pick another channel</button></div>`;
+      { const px = $('[data-chpx]', b); if (px) px.addEventListener('click', () => { X8.close('chExt'); $('#openAddons').click(); }); }
+      { const cx = $('[data-chx]', b); if (cx) cx.addEventListener('click', () => X8.close('chExt')); }
       icons(); X8.open('chExt'); void meta;
       return;
     }
@@ -20937,7 +20937,7 @@ const Desktop = {
         <li>MKCinema only downloads. It never uploads or seeds, and it deletes what it downloaded when you turn this off or close the app.${/^(windows|mac|linux)$/.test(this.d.platform) ? '' : ' It keeps one torrent at a time and stops if storage runs low.'}</li>
         <li>You are responsible for what you play. Many places have laws about torrents; a debrid service or a VPN keeps your IP private.</li></ul>
         <div class="inrow"><button class="btn btn-prime btn-sm" type="button" data-nav id="dkYes">I understand, turn it on</button><button class="btn btn-ghost btn-sm" type="button" data-nav id="dkNo">Cancel</button></div></div>` : '';
-    return `<div class="set-row"><div><b>Play torrent sources on ${this.here()}</b><small>${on ? 'On. Sources marked “Torrent” play in MKCinema. Your IP is visible to peers while they play.' : 'Off. Torrent sources need a debrid service or another player.'}</small></div><div class="set-ctl"><button class="switch ${on ? 'on' : ''}" type="button" data-nav id="dkP2p" role="switch" aria-checked="${on}" aria-label="Play torrent sources on ${this.here()}"></button></div></div>${warn}
+    return `<div class="set-row"><div><b>Play torrent sources on ${this.here()}</b><small>${on ? 'On. Sources marked “Torrent” play in MKCinema. Your IP is visible to peers while they play.' : 'Off. Torrent sources need a debrid service.'}</small></div><div class="set-ctl"><button class="switch ${on ? 'on' : ''}" type="button" data-nav id="dkP2p" role="switch" aria-checked="${on}" aria-label="Play torrent sources on ${this.here()}"></button></div></div>${warn}
       ${this.d.setPresence ? `<div class="set-row"><div><b>Show what I'm watching on Discord</b><small>“Watching” and the title on your Discord profile while something plays. Needs the Discord app open on this computer.</small></div><div class="set-ctl"><button class="switch ${this.discordOn() ? 'on' : ''}" type="button" data-nav id="dkDiscord" role="switch" aria-checked="${this.discordOn()}" aria-label="Show what I'm watching on Discord"></button></div></div>` : ''}
       <p class="tour-note">MKCinema for ${esc({ windows: 'Windows', mac: 'Mac', linux: 'Linux', tv: 'TV', android: 'Android' }[this.d.platform] || 'desktop')} ${esc(this.d.version || '')}</p>`;
   },
@@ -28283,7 +28283,7 @@ const RELEASES = [
   ] },
   { v: '2.57.2', date: '2026-11-08', items: [
     ['better', 'Scrolling that lands cleanly', 'Rows of films and shows, the source list, episodes, cast and menus now come to rest on a whole item when you swipe, so nothing is left half cut off.'],
-    ['new', 'Copy a source’s link', 'Press and hold any source (or right-click it) to copy its stream link or file name, for another player or a friend.'],
+    ['new', 'Copy a source’s link', 'Press and hold any source (or right-click it) to copy its stream link or file name, to share it or keep it.'],
   ] },
   { v: '2.57.1', date: '2026-11-08', items: [
     ['better', 'Smoother episode opening', 'Opening an episode now shows its sheet together with the page, without a flash, and the still image fades in gently.'],
@@ -29332,7 +29332,7 @@ const Troubleshoot = {
       [['Installed addons', 'puzzle', 'addons'], ['Debrid keys', 'zap', 'set:debrid'], ['Source rules', 'filter', 'set:rules'], ['Service status', 'activity', 'status']]],
     ['wontplay', 'circle-alert', 'A stream won’t start, or shows a black screen', 'error black screen wont play fails codec hevc mkv format unsupported loading forever',
       ['Pick another source from the list. One broken link doesn’t mean the title is broken.',
-        'Browsers can’t decode every file. HEVC/x265, some MKV files, and DTS or TrueHD audio often fail in a browser but play fine in a video player app.',
+        'Browsers can’t decode every file. HEVC/x265, some MKV files, and DTS or TrueHD audio often fail in a browser. Pick another source, or turn on Only sources that play here in Settings › Playback.',
         'Turn on <b>Only sources that play here</b> so the list shows files this device can play.',
         'Run the Diagnostic. It tests which video this device decodes and sets things up to match.'],
       [['Run Diagnostic', 'activity', 'diag'], ['Only sources that play here', 'filter', 'row:playback:browserOnly']]],
@@ -29341,10 +29341,10 @@ const Troubleshoot = {
         'Set <b>Highest quality for Smart Play</b> to that, or turn on <b>Slow internet mode</b>.',
         'Large 4K remuxes need 60–100 Mbps. A smaller 1080p file of the same title usually plays smoothly.',
         'With a debrid service, cached results start instantly. Uncached ones may stall until the service has the file.',
-        'Video that stutters while the network is fine is the device struggling: try <b>Settings › Performance</b> at Low, or an outside player.'],
+        'Video that stutters while the network is fine is the device struggling: try <b>Settings › Performance</b> at Low.'],
       [['Speed test', 'gauge', 'row:help:speedRun'], ['Highest quality', 'sliders-horizontal', 'row:playback:maxQuality'], ['Performance', 'gauge', 'set:performance']]],
     ['audio', 'volume-x', 'No sound, or sound out of sync', 'no sound audio silent mute sync delay dts eac3 ac3 truehd language dub',
-      ['Silent video with a moving picture usually means the audio is DTS, TrueHD or E-AC3, which many browsers can’t play. Pick another source or use an outside player.',
+      ['Silent video with a moving picture usually means the audio is DTS, TrueHD or E-AC3, which many browsers can’t play. Pick another source.',
         'Running the MKCinema server with ffmpeg converts that audio on the fly.',
         'For sound that is early or late, open the player’s <b>Audio</b> menu and move the sync slider.',
         'Wrong language? Set <b>Preferred audio language</b> once and Smart Play picks matching sources.'],
@@ -68872,7 +68872,7 @@ window.MkFeel=MkFeel;D.readyState==="loading"?D.addEventListener("DOMContentLoad
   // Settings › Torrents: in the apps the switch's note no longer points at another player
   if (typeof Desktop === 'object' && Desktop.html) {
     const dh = Desktop.html.bind(Desktop);
-    Desktop.html = function () { const h = dh(); return inApp() ? h.replace('Off. Torrent sources need a debrid service or another player.', 'Off. Torrent sources need a debrid service.') : h; };
+    Desktop.html = function () { const h = dh(); return inApp() ? h.replace('Off. Torrent sources need a debrid service.', 'Off. Torrent sources need a debrid service.') : h; };
   }
   // first launch: in the apps the question is only about MKCinema's own players, never an outside app. On phones,
   // tablets and computers that leaves one player, so the step is not asked at all (TVs keep TV player / MKCinema player)
@@ -71681,7 +71681,7 @@ p.requestFullscreen=function(){const me=this,a=arguments;if(document.fullscreenE
 <script id="mk-332-nosrc">
 /* 3.3.2: Play on a title with nothing to play opens a clear panel (why, and Add streams) instead of a 4-second toast
    about handing off to an outside player. */
-(()=>{const MSG='No browser-playable stream yet. Pick a source to hand off to an external player.';
+(()=>{const MSG='No source plays in this browser yet. Pick another source.';
 if(typeof toast!=='function'||typeof smartPlayDetail!=='function'||document.getElementById('noSrc'))return;
 document.body.insertAdjacentHTML('beforeend','<div id="noSrc" class="layer-ov" hidden><div class="modal glass-solid ns-modal" role="dialog" aria-labelledby="nsTitle"><button class="ibtn panel-close" data-nsx type="button" aria-label="Close" data-nav><i data-lucide="x"></i></button><span class="eyebrow"><i data-lucide="puzzle"></i><span id="nsEye"></span></span><h2 id="nsTitle"></h2><p class="sub" id="nsSub"></p><div class="ns-act" id="nsAct"></div></div></div>');
 const L=document.getElementById('noSrc');

@@ -976,7 +976,7 @@ async function smartPlayDetail() {
   if (!D.streams.length || (D.status && D.status.pending)) await loadDetailStreams();
   if (req !== playReq || D.meta !== m || $('#detail').hidden) return;
   const best = pickBest(D.streams, PickMemo.opts(D.meta));
-  if (!best) { toast('No browser-playable stream yet. Pick a source to hand off to an external player.', 'err'); return; }
+  if (!best) { toast('No source plays in this browser yet. Pick another source.', 'err'); return; }
   playStream({ meta: D.meta, video: D.video, streams: D.streams }, best);
 }
 async function quickPlay(seed) {}
@@ -1388,7 +1388,7 @@ function playbackFailed(stream, reason) {
     if (cc && cc.onFail(stream, reason, P.mkReal ? pNow() : (P.mkWant || P.startAt || 0))) return;
     if (DSP.attached && !stream._local && stream._cors === 'none') { DSP.blockedMsg(stream); return; }
     const proxied = stream.behaviorHints && stream.behaviorHints.proxyHeaders;
-    const body = `${esc(reason)}. ${proxied ? 'This stream is routed through your MKCinema proxy at <span class="mono">' + esc(S.proxy) + '</span>. Make sure mkcinema-server.js is running.' : stream._tel.mkv ? 'The host may block browser playback (CORS or an unsupported codec).' : 'The host may block browser playback (CORS or an unsupported codec).'} You can try another source or hand it to an external player.`;
+    const body = `${esc(reason)}. ${proxied ? 'This stream is routed through your MKCinema proxy at <span class="mono">' + esc(S.proxy) + '</span>. Make sure mkcinema-server.js is running.' : stream._tel.mkv ? 'The host may block browser playback (CORS or an unsupported codec).' : 'The host may block browser playback (CORS or an unsupported codec).'} Try another source.`;
     showMsg('This stream would not play here', body, `<button class="btn btn-prime" type="button" data-act="next-src"><i data-lucide="skip-forward"></i>Try next source</button><button class="btn btn-ghost" type="button" data-act="sources"><i data-lucide="layers"></i>Sources</button>${handoffHTML(stream)}${stream._tel.mkv ? vlcButtons() : ''}`);
   }
 }
