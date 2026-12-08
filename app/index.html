@@ -11693,17 +11693,19 @@ const EdgeTm = {
     if (!a.ttl || typeof caches === 'undefined') return;
     caches.open(this.CN).then((c) => c.put(this.ck(x), new Response(a.body, { status: 200, headers: { 'content-type': 'application/json', 'x-mkc-exp': String(Date.now() + a.ttl * 1000) } }))).catch(() => { /* full or blocked: just not kept */ });
   },
-  // one network answer: the site's own edge first (app.mkcinema.app), else Supabase without a pre-check
+  // one network answer: the edge worker on app.mkcinema.app first, else Supabase without a pre-check. The Android app's
+  // home (mkcinema.pages.dev) and the other homes ask the worker across sites: a plain GET, so still no pre-check
   async net(x, signal) {
-    if (this.origin() === 'https://app.mkcinema.app' && Date.now() > this.downTill()) {
+    const own = this.origin() === 'https://app.mkcinema.app';
+    if (Date.now() > this.downTill()) {
       try {
-        const r = await fetch(`/tm/${x.fn}?${x.qs}`, { signal, credentials: 'same-origin', headers: { accept: 'application/json' } });
+        const r = await fetch(`${own ? '' : 'https://app.mkcinema.app'}/tm/${x.fn}?${x.qs}`, { signal, credentials: own ? 'same-origin' : 'omit', headers: { accept: 'application/json' } });
         if (r.headers.get('x-mkc-edge')) return { status: r.status, body: await r.text(), ttl: this.ttl(r) };
         // the site answered, not the worker (worker off, or past its free daily share): drop the body unread (it can be the
         // whole 4 MB app page) and ask Supabase for the next hour
         try { if (r.body && r.body.cancel) r.body.cancel().catch(() => {}); } catch (e) { /* already closed */ }
         this.down(60 * 60e3);
-      } catch (e) { if (signal.aborted) throw e; this.down(2 * 60e3); }
+      } catch (e) { if (signal.aborted) throw e; this.down((own ? 2 : 10) * 60e3); }
     }
     const base = x.url.split('?')[0], q = x.qs + (x.key ? `${x.qs ? '&' : ''}k=${encodeURIComponent(x.key)}` : '');
     let r = await fetch(`${base}?${q}`, { signal, credentials: 'omit', headers: { accept: 'application/json' } });
