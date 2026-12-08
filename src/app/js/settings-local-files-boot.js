@@ -453,7 +453,7 @@ function openSettings(section) {}
 $('#openSettings').onclick = () => openSettings();
 $('#openAccount').onclick = () => openSettings('account');
 
-FpsMeter.onFps = (f) => { if (CFG.showFps) $('#fps').textContent = `${Math.round(f)} fps`; };
+FpsMeter.onFps = (f) => { if (CFG.showFps) $('#fps').textContent = `${Math.round(f)} fps` + (typeof SmoothHz !== 'undefined' ? SmoothHz.note() : ''); }; /* 3.25.8: '· Battery Saver' when it caps the screen */
 
 /* ---------------- Local files (play from this device, drag and drop) ---------------- */
 const SUB_EXT = /\.(srt|vtt|ass|ssa|sub)$/i;

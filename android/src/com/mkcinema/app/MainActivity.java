@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
     static final Set<String> APP_ORIGINS = new HashSet<>(Arrays.asList("https://" + HOST, "https://app.mkcinema.app"));
     static final int REQ_FILE = 1, REQ_MIC = 2, REQ_VOICE = 3, REQ_VOICE_MIC = 4, REQ_PLAY = 5, REQ_NOTIFY = 6, REQ_MIRROR = 7, REQ_MIRROR_MIC = 8, REQ_LAN = 9;
     // must equal versionName in AndroidManifest.xml (build.sh stops the build when it does not)
-    static final String VER = "1.19.6";
+    static final String VER = "1.19.7";
     /** YouTube apps for TVs first (Fire TV, Android TV, Google TV), then the phone app. */
     static final String[] YT_APPS = { "com.amazon.firetv.youtube", "com.google.android.youtube.tv", "com.google.android.youtube.googletv", "com.google.android.youtube" };
 
@@ -105,6 +105,7 @@ public class MainActivity extends Activity {
     PermissionRequest pendingPerm;
     String[] pendingWant;
     boolean tv;
+    android.content.BroadcastReceiver saverWatch; // 1.19.7 Smooth screen: Battery Saver on/off
     /** 1.17.13: phones draw edge to edge, into the camera cutout and under the status and navigation bars */
     boolean e2e;
     /** Phone picture-in-picture (1.2.6): the page reports when a film plays, and its shape */
@@ -153,7 +154,10 @@ public class MainActivity extends Activity {
         PrivateDns.boot(getApplicationContext()); // 1.17.20: Private DNS, before the page's first request
         buildWeb();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        if (!tv) SmoothScreen.apply(this); // 1.19.4 Smooth screen, before the page draws
+        if (!tv) { SmoothScreen.view(web); SmoothScreen.apply(this); // 1.19.4 Smooth screen, before the page draws
+            // 1.19.7: Battery Saver on/off is picked up at once (was only read when the app started)
+            saverWatch = new android.content.BroadcastReceiver() { @Override public void onReceive(android.content.Context c, Intent i) { SmoothScreen.refresh(MainActivity.this); } };
+            try { registerReceiver(saverWatch, new android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)); } catch (Exception e) { saverWatch = null; } }
         if (tv) TvWake.listen(this); // 1.18.1: Live TV channel when the TV wakes (only when the person turned it on)
 
         if (b != null) web.restoreState(b);
@@ -858,7 +862,11 @@ public class MainActivity extends Activity {
             final float[] m = { 0 }; final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
             runOnUiThread(() -> { try { m[0] = SmoothScreen.max(MainActivity.this); } finally { done.countDown(); } });
             try { done.await(1, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
-            return "{\"max\":" + Math.round(m[0]) + ",\"on\":" + SmoothScreen.on(MainActivity.this) + "}";
+            final float[] n = { 0 }; final java.util.concurrent.CountDownLatch d2 = new java.util.concurrent.CountDownLatch(1);
+            runOnUiThread(() -> { try { n[0] = SmoothScreen.now(MainActivity.this); } finally { d2.countDown(); } });
+            try { d2.await(1, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+            // 1.19.7: "now" = the rate the screen really runs at for MKCinema, "saver" = Battery Saver (caps every app at 60 Hz)
+            return "{\"max\":" + Math.round(m[0]) + ",\"on\":" + SmoothScreen.on(MainActivity.this) + ",\"now\":" + Math.round(n[0]) + ",\"saver\":" + SmoothScreen.saverOn(MainActivity.this) + "}";
         }
         @JavascriptInterface public void hzSet(String k, boolean on) { if (ok(k) && !tv) runOnUiThread(() -> SmoothScreen.set(MainActivity.this, on)); }
         /** 1.6.0: Continue watching on the Android TV / Google TV home screen */
@@ -1559,8 +1567,8 @@ public class MainActivity extends Activity {
         if (!(Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode())) web.onPause();
         CookieManager.getInstance().flush();
     }
-    @Override protected void onResume() { super.onResume(); resumed = true; later.removeCallbacks(autoInstall); if (UpdateResult.ask) { UpdateResult.ask = false; js("window.MkAutoUpd&&MkAutoUpd.ask()"); } web.onResume(); if (webDead) reloadWeb(); if (tv && TvWake.take()) wakeTune(); js("window.MkFeeds&&MkFeeds.Keys.svc&&MkFeeds.Keys.svc()"); if (wasPip && !(Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode())) wasPip = false; }
+    @Override protected void onResume() { super.onResume(); resumed = true; later.removeCallbacks(autoInstall); if (UpdateResult.ask) { UpdateResult.ask = false; js("window.MkAutoUpd&&MkAutoUpd.ask()"); } web.onResume(); if (webDead) reloadWeb(); if (!tv) SmoothScreen.refresh(this); if (tv && TvWake.take()) wakeTune(); js("window.MkFeeds&&MkFeeds.Keys.svc&&MkFeeds.Keys.svc()"); if (wasPip && !(Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode())) wasPip = false; }
     /** 1.18.1: the page tunes the person's wake channel (it closes Ambient Mode first and skips kids' seats) */
     void wakeTune() { callPage("MkFeeds", "MkFeeds.Wake.play('the TV waking up')", null); }
-    @Override protected void onDestroy() { if (liveAct == this) liveAct = null; if (isFinishing()) new Thread(() -> { P2P.stop(getApplicationContext()); Lan.stop(); }).start(); if (recognizer != null) recognizer.destroy(); if (under != null) under.release(); if (web != null) { ((ViewGroup) web.getParent()).removeView(web); web.destroy(); } super.onDestroy(); }
+    @Override protected void onDestroy() { if (liveAct == this) liveAct = null; if (isFinishing()) new Thread(() -> { P2P.stop(getApplicationContext()); Lan.stop(); }).start(); if (saverWatch != null) { try { unregisterReceiver(saverWatch); } catch (Exception ignored) { } saverWatch = null; } if (recognizer != null) recognizer.destroy(); if (under != null) under.release(); if (web != null) { ((ViewGroup) web.getParent()).removeView(web); web.destroy(); } super.onDestroy(); }
 }

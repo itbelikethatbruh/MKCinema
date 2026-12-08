@@ -584,6 +584,7 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Files: tools/journey-check.mjs
 - Verified by: forced banner turn inside the watch window: origin/main tool FAIL `img moved 34 px; button "Show featured 2" moved 24 px`, this tool PASS; normal phone run on live 53/0.
 - Risk/rollback: a real jump inside the banner during a turn is no longer caught in that one window (banner jumps without a turn still are).
+- Bug (12-08, fixed): after 3.22 went live, 97% of the remaining Supabase function calls (30.5k tmdb-person GETs a day) came from the Android app. Its WebView runs on mkcinema.pages.dev, and EdgeTm.net only used the worker when the page was on app.mkcinema.app. Now every live home asks https://app.mkcinema.app/tm/ across sites with a plain GET (no pre-check), and the worker answers those origins with access-control-allow-origin. Files: src/app/js/services-debrid-vault-rating-posters.js, app/index.html, tools/mkc-tm/index.js. Verified: edge-tm harness 14/14 on the minified build (new android-home check), es-check 0, smoke ok, live cross-site fetch from mkcinema.pages.dev 200.
 ### 2026-12-08 08:25 · Mac app · Any pop-up or new-window link closes the Mac app (Update button, "Open the addon's page")
 - Status: fixed+verified (macOS 15 and 26 runners)
 - Symptom: the Mac app quits at once when the page opens a new window: Settings › Updates › Update (window.open) and "Open the addon's page" on "The addon sent a message, not a video" (target=_blank link). Reported on 1.4.0/1.4.1; device: desktop (Mac).
@@ -635,6 +636,63 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: web-src check ok; minify + csp-hash; es-check minified 0; stub grep 0; smoke-web /tmp/web desktop+phone ok; stall test (patches/3.25.7-stall-once/test/stall.cjs) PASS on repo build and on b2967+patch, FAIL on live d2967 (paused wait and seek load counted as stalls, 2 stalls and 2 Back presses each counted twice).
 - Risk/rollback: rates drop on Pulse from this version on (counts become per problem). localStorage mkc:stallOnceOff=1 restores the old stall/back_noop counting.
 - New UI text: none
+
+### 2026-12-08 08:50 · module 1 playback · live HLS on Safari stays black when Safari's own player can't load it
+- Status: fixed, not verified on device
+- Symptom: a live sports HLS stream (H.264/AAC, CORS open, link token locked to the address that asked the addon) is black on iPhone (web app) from the addon and from Watch from a link; the same stream plays in Chromium; device: iPhone/iPad/Mac Safari.
+- Root cause: `mkc-safari-safari-playback-iphone.js` `loadUrl` sends every .m3u8 only to Safari's own player; when that player is refused or gets no picture, failover had nothing else to try for a single live source, and `Safari.arm` stopped watching at `readyState >= 1`, so "details but no picture" waited forever.
+- Fix: `Safari.hlsJs()` gives the same stream one try in hls.js (MediaSource/ManagedMediaSource) from `Failover.next` before the next source/message; `arm` needs `readyState >= 2` for native HLS.
+- Files: src/app/js/mkc-safari-safari-playback-iphone.js, app/index.html
+- Commit: see branch claude/project-thread-f33inl
+- Verified by: Playwright rig, iPhone UA, local HLS with native `<video>` requests answered 403 / never answered: before "None of the sources would start", after picture in ~4 s / ~10 s; without the block the native path is unchanged; repeated on the minified copy and on the 3.25.x release base + patch.
+- Risk/rollback: `localStorage['mkc:wkHlsOff']='1'`; only runs after Safari's own player already failed.
+- New UI text: none
+
+### 2026-12-08 08:50 · module 1 playback · "not web-ready" stop screen pointed at an outside player
+- Status: fixed+verified
+- Symptom: "The addon marked this stream as not web-ready … An external player is the safer choice" with Try in browser / .m3u playlist / Copy stream URL, whenever the block that clears the flag hadn't run for that stream (seen on the Mac app); device: all browsers.
+- Root cause: `application-views-detail-player-studio.js` `playStream` branch for `notWebReady` (breaks invariant 2); the torrent message also said "Hand it to a torrent-capable player".
+- Fix: branch removed (the stream goes to `loadUrl`; engine, codec checks and failover decide); torrent body reuses the existing in-app line, no hand-off buttons.
+- Files: src/app/js/application-views-detail-player-studio.js, app/index.html
+- Verified by: unit.cjs (patch test): before = stop screen, after = readyState 4, no message; minified copy same.
+- Risk/rollback: a truly undecodable not-web-ready file now fails into the normal failover/message path instead of the stop screen.
+- New UI text: none
+
+### 2026-12-08 08:50 · addons · an addon's "use an external player" advice row listed and played as a source
+- Status: fixed+verified
+- Symptom: a sports addon adds "Tip: Use an external player … MPV and VLC are recommended" with its JSON /health page as the link; it shows as a source and failover/Next source can play it (black).
+- Root cause: `core-utilities-storage-audio-stremio.js` `fetchStreams` kept every object stream.
+- Fix: `MkAddonPage.tip()` (non-media link whose text says external/another/other/outside player) is filtered out in `fetchStreams`.
+- Files: src/app/js/core-utilities-storage-audio-stremio.js, src/app/js/mk-2966-addon-page-addon-page-source.js, app/index.html
+- Verified by: unit.cjs tip() true for the advice row, false for a real .m3u8 row named "Use another player".
+- Risk/rollback: a real stream without a media extension whose name says "external player" would be hidden.
+- New UI text: none
+
+### 2026-12-08 08:50 · UI · links typed without https:// refused
+- Status: fixed+verified
+- Symptom: Watch from a link said "Paste a link that starts with http:// or https://" for `example.com/live.m3u8`; Paste many addon links dropped `example.com/…/manifest.json` (the single addon field already added https://).
+- Root cause: `mk-31-finer-touch.js` `PlayLink.ok` and `mkc-242t-welcome-tour-redesigned.js` bulk filter only accept a scheme.
+- Fix: `PlayLink.fix()` adds https:// to a host-shaped link; the bulk list does the same for `host/path` entries.
+- Files: src/app/js/mk-31-finer-touch.js, src/app/js/mkc-242t-welcome-tour-redesigned.js, app/index.html
+- Verified by: unit.cjs fix(): `sports.example.to/a/manifest.json` -> https://…, https and magnet unchanged.
+- Risk/rollback: none.
+- New UI text: none
+
+### 2026-12-08 08:55 · all · Summary (sports streams in-app)
+- Status: 4 fixed (1 not verified on device), 0 reverted.
+- Checks: web-src check OK; check-links 437; minify + csp-hash OK; es-check on minified 0 (1 allowed); `onclick=()=>void 0` 0; smoke-web app + minified OK; layout-check 12/0. Not run: journey-check, open-check, go vet, Android.
+- Branch: claude/project-thread-f33inl
+### 2026-12-08 03:15 · android SmoothScreen + mkc-221 SmoothHz · "Highest refresh rate" on but the frame-rate counter reads 60 fps
+- Status: fixed, not verified on device
+- Symptom: phone (Pixel, 120 Hz) with Highest refresh rate on: Show frame rate reads 60 fps; the setting still says "Holds your screen at 120 Hz". In the owner's screenshot Battery Saver is on.
+- Root cause: (1) Battery Saver (and the phone's own Smooth display / Motion smoothness at 60) cap every app at 60 Hz; Android ranks them above an app's request, so no app can pass them. The page never knew and kept claiming 120 Hz. (2) SmoothScreen read Battery Saver only when the app started (MainActivity.onCreate), so after Battery Saver went off the screen stayed at the phone's choice until a restart. (3) Only preferredDisplayModeId was set; Android 15+ per-view frame-rate votes and some makers' rules that read preferredRefreshRate could still hold the drawing rate at 60.
+- Fix: SmoothScreen.ask also sets preferredRefreshRate and, on Android 15+, votes REQUESTED_FRAME_RATE_CATEGORY_HIGH on the WebView; refresh() re-runs the last request (film rate kept) on onResume and on ACTION_POWER_SAVE_MODE_CHANGED; MKAndroid.hz() adds "now" (Display.getRefreshRate) and "saver". Page: help text says Battery Saver is holding 60 Hz when it is; the counter adds " · Battery Saver" or " · screen N Hz" when something outside MKCinema caps it. Old apps see the old text.
+- Files: android/src/com/mkcinema/app/SmoothScreen.java, android/src/com/mkcinema/app/MainActivity.java, src/app/js/mkc-221-what-still-needs.js, src/app/js/settings-local-files-boot.js, app/index.html, app/i18n/*.json
+- Commit: see PR
+- Verified by: javac (android-35) SmoothScreen.java clean, MainActivity only missing-library errors (androidx/webrtc libs not in this VM); web-src check OK; minify + csp-hash; es-check 0 (1 allowed); onclick stubs 0; smoke-web minified desktop+phone OK; patches/3.25.8-hz-honest/test/thz.cjs 5 cases 20/20 PASS (saver, capped, full, off, old app).
+- Not verified: a real 120 Hz phone (no device here); whether the Android 15 view vote changes anything on Pixel (harmless where toolkit voting is off).
+- Risk/rollback: web mkc:hzOff=1 hides the row as before; native change only runs with the setting on (vote) or re-applies the same request.
+- New UI text: "Battery Saver is on, so Android holds every app at 60 Hz right now. Turn Battery Saver off and MKCinema runs at {0} Hz again.", "{0} fps · Battery Saver", "{0} fps · screen {1} Hz" (47 languages added)
 
 ### 2026-12-08 05:40 · UI · Unprompted notices popped up over what people were watching
 - Status: fixed+verified (shipped live as web 3.26.0)

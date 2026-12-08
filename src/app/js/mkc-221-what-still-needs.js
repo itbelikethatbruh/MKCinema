@@ -365,9 +365,19 @@ const SmoothHz = {
     if (IS_TV || this.off() || !window.MKAndroid || typeof MKAndroid.hz !== 'function') return null;
     try { const x = JSON.parse(MKAndroid.hz() || 'null'); return x && x.max > 0 ? x : null; } catch (e) { return null; }
   },
+  /* 3.25.8 Show frame rate: the counter adds what holds it back (app 1.19.7+). Read at most every 5 s, only while shown */
+  at: 0, last: null,
+  note() {
+    const t = Date.now(); if (t - this.at > 5000) { this.at = t; this.last = this.info(); }
+    const i = this.last; if (!i || !i.on || i.max < 90) return '';
+    return i.saver === true ? ' · Battery Saver' : i.now > 0 && i.now < i.max - 5 ? ` · screen ${i.now} Hz` : '';
+  },
   rows() {
     const i = this.info(); if (!i || i.max < 90) return [];
-    return [{ key: 'smoothHz', label: 'Highest refresh rate', help: `Holds your screen at ${i.max} Hz, its highest refresh rate, for menus, scrolling and films, instead of letting the phone drop to 60 Hz. Uses a little more battery. Battery Saver turns it off.`, type: 'toggle',
+    /* 3.25.8: app 1.19.7 also says whether Battery Saver is on (it holds every app at 60 Hz; no app can pass it) */
+    const help = i.saver === true ? `Battery Saver is on, so Android holds every app at 60 Hz right now. Turn Battery Saver off and MKCinema runs at ${i.max} Hz again.`
+      : `Holds your screen at ${i.max} Hz, its highest refresh rate, for menus, scrolling and films, instead of letting the phone drop to 60 Hz. Uses a little more battery. Battery Saver turns it off.`;
+    return [{ key: 'smoothHz', label: 'Highest refresh rate', help, type: 'toggle',
       get: () => { const x = this.info(); return !!(x && x.on); },
       set: (v) => { try { MKAndroid.hzSet(!!v); } catch (e) { /* old app */ } } }];
   },
