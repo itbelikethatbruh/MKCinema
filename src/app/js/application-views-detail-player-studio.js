@@ -1317,9 +1317,9 @@ async function playStream(ctx, stream, { startAt, _cin } = {}) {
   $('#player').classList.toggle('yt', !!stream.ytId);
   if (t.kind === 'ext') { showMsg('This source opens outside MKCinema', 'The addon gave a web page or app link instead of a video stream.', handoffHTML(stream) + '<button class="btn btn-ghost" type="button" data-act="sources"><i data-lucide="layers"></i>Other sources</button>'); }
   else if (t.kind === 'p2p') {
-    showMsg('This is a peer-to-peer torrent stream', 'Browsers cannot play BitTorrent info hashes directly. Hand it to a torrent-capable player, or pick a web-ready source.', handoffHTML(stream) + '<button class="btn btn-ghost" type="button" data-act="sources"><i data-lucide="layers"></i>Other sources</button>');
-  } else if (stream.url && (stream.behaviorHints || {}).notWebReady && !(stream.behaviorHints || {}).proxyHeaders && !P.force && !(window.MkNative && MkNative.wants(stream))) {
-    showMsg('The addon marked this stream as not web-ready', 'It may use a container or codec browsers cannot decode. An external player is the safer choice, or you can try it here anyway.', `<button class="btn btn-prime" type="button" data-act="force"><i data-lucide="play"></i>Try in browser</button>${handoffHTML(stream)}<button class="btn btn-ghost" type="button" data-act="sources"><i data-lucide="layers"></i>Other sources</button>`);
+    showMsg('This is a peer-to-peer torrent stream', 'It is a torrent, which plays in MKCinema through a debrid service. Pick another source.', '<button class="btn btn-ghost" type="button" data-act="sources"><i data-lucide="layers"></i>Other sources</button>');
+  // 3.26.1: a source the addon marks "not web-ready" plays here like any other (the engine, the codec checks and failover
+  // judge what this device can play); there is no stop screen that points at another player
   } else if (stream.url) {
     await DSP.prepare(stream); if (P.stream !== stream) return;
     loadUrl(stream, startAt);
