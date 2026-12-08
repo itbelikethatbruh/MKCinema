@@ -7,11 +7,11 @@ set -u
 mkdir -p "$OUT"; P=com.mkcinema.app
 note() { echo "[$(date +%T)] $*" | tee -a "$OUT/steps.txt"; }
 # uiautomator dump fails ("could not get idle state") while Home's banner moves; retry, and keep the old dump out
-screen() { local i; for i in 1 2 3 4; do adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml 2>/dev/null | grep -q "dumped to" && break; sleep 2; done; adb shell cat /sdcard/ui.xml 2>/dev/null | python3 -c "
+screen() { local i; for i in 1 2 3 4; do adb shell rm -f /sdcard/ui.xml; timeout 25 adb shell uiautomator dump /sdcard/ui.xml 2>/dev/null | grep -q "dumped to" && break; sleep 2; done; timeout 15 adb shell cat /sdcard/ui.xml 2>/dev/null | python3 -c "
 import sys, re, html; x = sys.stdin.read(); print(' | '.join(html.unescape(t) for t in re.findall(r'(?:text|content-desc)=\"([^\"]+)\"', x)))"; }
 # 12-08: fresh installs open on the first-run screens (language, then any start screens). The update waits until they
 # are done, so tap through them. tap "<exact text>" taps the centre of the first node with that text or description.
-tap() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; local xy; xy=$(adb shell cat /sdcard/ui.xml 2>/dev/null | python3 -c "
+tap() { timeout 25 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; local xy; xy=$(timeout 15 adb shell cat /sdcard/ui.xml 2>/dev/null | python3 -c "
 import sys, re, html; x = sys.stdin.read(); want = sys.argv[1]
 for m in re.finditer(r'<node [^>]*>', x):
     n = m.group(0); t = re.search(r'text=\"([^\"]*)\"', n); d = re.search(r'content-desc=\"([^\"]*)\"', n); b = re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"', n)
