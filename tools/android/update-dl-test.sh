@@ -27,6 +27,9 @@ note "opened the test app (calls itself 1.0.0)"
 res=FAIL; seenMB=""; skipped=""; again=""
 for i in $(seq 1 60); do
   sleep 5
+  # the emulator sometimes kills the app right after it opens (a Google Play services restart takes it down): reopen it
+  if [ -z "$(adb shell pidof $P 2>/dev/null | tr -d '\r')" ] && [ "${reopened:-0}" -lt 3 ]; then reopened=$(( ${reopened:-0} + 1 ))
+    adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; note "the app was not running: opened it again"; continue; fi
   s=$(screen)
   if echo "$s" | grep -q "Choose your language"; then tap "Continue →" || tap "Continue"; continue; fi
   # other first-run questions (creators on Home, tour, ...): skip them, never touch the update itself
