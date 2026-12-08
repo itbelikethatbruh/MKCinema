@@ -24,10 +24,12 @@ adb logcat -c; adb logcat -v time > "$OUT/logcat.txt" 2>&1 & LC=$!
 adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
 note "opened the test app (calls itself 1.0.0)"
 res=FAIL; seenMB=""
-for i in $(seq 1 36); do
+for i in $(seq 1 60); do
   sleep 5
   s=$(screen)
   if echo "$s" | grep -q "Choose your language"; then tap "Continue →" || tap "Continue"; continue; fi
+  # other first-run questions (creators on Home, tour, ...): skip them, never touch the update itself
+  if ! echo "$s" | grep -qE "MB of|update|Update"; then for w in "Skip" "Skip tour" "Not now" "No thanks"; do echo "$s" | grep -qE "(^|\| )$w( \||$)" && tap "$w" && continue 2; done; fi
   m=$(echo "$s" | grep -oE "[0-9.]+ MB of [0-9.]+ MB[^|]*" | head -1); [ -n "$m" ] && { seenMB="$m"; note "progress: $m"; }
   if echo "$s" | grep -q "not signed by MKCinema"; then note "page: $(echo "$s" | grep -oE "The update did not finish[^|]*\| [^|]*")"; res=PASS; break; fi
   if echo "$s" | grep -qiE "did not start|Reason:"; then note "page: $s"; break; fi
