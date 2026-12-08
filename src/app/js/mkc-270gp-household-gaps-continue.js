@@ -291,6 +291,15 @@
   const MkAutoUpd = {
     can() { return !!(window.MKAndroid && typeof MKAndroid.updateAuto === 'function'); },
     ready() { /* downloaded; it installs a few minutes after the app is left */ },
+    /* the app downloads the update by itself; true when it took it. 3.26.3: Updater.check calls this before an update
+       goes to the bell (3.26.2 sent every app update there, so the app never downloaded one by itself) */
+    start(v) {
+      if (!this.can() || CFG.autoUpdate === false || !v || !v.android) return false;
+      const url = v.apk || 'https://mkcinema.app/download/MKCinema.apk';
+      if (safe(() => MKAndroid.updateAuto(url))) { safe(() => localStorage.setItem('mkc:autoUpd', String(v.android))); return true; }
+      if (IS_TV && !Updater.noPerm) { Updater.noPerm = true; safe(() => Usage.add('feat', 'upd_tv_noperm')); } // 3.21.6
+      return false;
+    },
     ask() {
       if (!(window.MKAndroid && typeof MKAndroid.updateInstall === 'function')) return;
       let el = $('#updBar'); if (el) el.remove();
@@ -310,11 +319,7 @@
       if (typeof Updater === 'undefined' || !this.can()) return;
       const bar = Updater.bar.bind(Updater);
       Updater.bar = function (kind, v) {
-        if (kind === 'app' && CFG.autoUpdate !== false && v && v.android) {
-          const url = v.apk || 'https://mkcinema.app/download/MKCinema.apk';
-          if (safe(() => MKAndroid.updateAuto(url))) { safe(() => localStorage.setItem('mkc:autoUpd', String(v.android))); return; }
-          if (IS_TV && !Updater.noPerm) { Updater.noPerm = true; safe(() => Usage.add('feat', 'upd_tv_noperm')); } // 3.21.6
-        }
+        if (kind === 'app' && MkAutoUpd.start(v)) return;
         return bar(kind, v);
       };
       const sec = typeof secById === 'function' && (secById('updates') || secById('about'));
