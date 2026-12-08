@@ -220,6 +220,7 @@ const MkArt = {
     if (cur.p || cur.b) all[m.id] = cur; else delete all[m.id];
     const ids = Object.keys(all); if (ids.length > 400) ids.slice(0, ids.length - 400).forEach((k) => delete all[k]);
     Store.set('mkArt', all);
+    try { HeroPic.fixed.delete('t' + m.id); HeroPic.fixed.delete('w' + m.id); } catch (e) { /* not drawn yet */ }
     this.refresh(m);
   },
   refresh(m) {

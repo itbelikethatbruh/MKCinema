@@ -51,16 +51,18 @@
       const tabs = q('#tabs'), tools = q('.dock-tools'); if (!tabs || !tools) return;
       qa('.tab', tabs).forEach((t) => t.classList.toggle('ezb-off', !KEEP.includes(t.dataset.view)));
       if (!q('#ezbSearch', tabs)) {
-        tabs.insertAdjacentHTML('beforeend', `<span class="ezb-sep" aria-hidden="true"></span><button type="button" class="ezb-ib" id="ezbSearch" data-nav aria-label="Search" title="Search">${ic('search')}</button><button type="button" class="ezb-ib" id="ezbMenuB" data-nav aria-label="Menu" title="Menu" aria-haspopup="menu" aria-expanded="false">${ic('menu')}</button>`);
+        tabs.insertAdjacentHTML('beforeend', `<span class="ezb-sep" aria-hidden="true"></span><button type="button" class="ezb-ib" id="ezbSearch" data-nav aria-label="Search" title="Search">${ic('search')}</button><button type="button" class="ezb-ib mk-ntb" id="ezbNt" data-nav aria-label="Notifications" title="Notifications" aria-haspopup="dialog" aria-expanded="false">${ic('bell')}</button><button type="button" class="ezb-ib" id="ezbMenuB" data-nav aria-label="Menu" title="Menu" aria-haspopup="menu" aria-expanded="false">${ic('menu')}</button>`);
         q('#ezbSearch').addEventListener('click', (e) => { e.stopPropagation(); const s = q('#openPalette'); if (s) s.click(); });
         q('#ezbMenuB').addEventListener('click', (e) => { e.stopPropagation(); this.toggle(e.currentTarget); });
+        q('#ezbNt').addEventListener('click', (e) => { e.stopPropagation(); if (window.MkNt) MkNt.toggle(e.currentTarget); }); if (window.MkNt) MkNt.badge(); // 3.26.2
         paint();
       } else if (tabs.lastElementChild && tabs.lastElementChild.id !== 'ezbMenuB') {   // a tab added later goes before Search
-        qa('.ezb-sep, #ezbSearch, #ezbMenuB', tabs).forEach((n) => tabs.appendChild(n));
+        qa('.ezb-sep, #ezbSearch, #ezbNt, #ezbMenuB', tabs).forEach((n) => tabs.appendChild(n));
       }
       if (!q('#ezbMenuP', tools)) {
-        tools.insertAdjacentHTML('beforeend', `<button type="button" class="ibtn" id="ezbMenuP" data-nav aria-label="Menu" title="Menu" aria-haspopup="menu" aria-expanded="false">${ic('menu')}</button>`);
+        tools.insertAdjacentHTML('beforeend', `<button type="button" class="ibtn mk-ntb" id="ezbNtP" data-nav aria-label="Notifications" title="Notifications" aria-haspopup="dialog" aria-expanded="false">${ic('bell')}</button><button type="button" class="ibtn" id="ezbMenuP" data-nav aria-label="Menu" title="Menu" aria-haspopup="menu" aria-expanded="false">${ic('menu')}</button>`);
         q('#ezbMenuP').addEventListener('click', (e) => { e.stopPropagation(); this.toggle(e.currentTarget); });
+        q('#ezbNtP').addEventListener('click', (e) => { e.stopPropagation(); if (window.MkNt) MkNt.toggle(e.currentTarget); }); if (window.MkNt) MkNt.badge(); // 3.26.2
         paint();
       }
       try { if (typeof DockFit !== 'undefined') DockFit.run(); } catch (e) { /* layout still fits */ }

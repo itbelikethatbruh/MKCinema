@@ -302,7 +302,7 @@
       if (CFG.trailerMode === 'link') { openTrailer(i.yt); return; }
       this.close(true);
       this.i = i; this.cmNext = ''; { const L = arr(list), at = L.findIndex((x) => x.yt === i.yt); this.full = L; this.list = (i.pl && at >= 0 ? [...L.slice(at + 1), ...L.slice(0, at)] : L).filter((x) => x.yt && x.yt !== i.yt).slice(0, 12); } this.chaps = chapters(i.desc); this.segs = []; this.undoTo = -1; this.cc = false; this.speed = 1; this.seeked = false;
-      YD.ok().then(() => { if (this.i === i) this.dress(); }); openTrailer(i.yt).then(() => this.dress());
+      YD.ok().then(() => { if (this.i === i) this.dress(); }); TR.hub = i.yt; openTrailer(i.yt).then(() => this.dress());
       Sponsor.segs(i.yt).then((s) => { if (this.i === i) { this.segs = s; this.marks(); } });
       clearInterval(this.tick); this.tick = setInterval(() => this.step(), 500);
       ok(() => Usage.add('yh', 'play'));

@@ -853,7 +853,7 @@ const SportsPlus = {
           if (g.state === 'in') next = 60e3; else if (g.state === 'pre' && g.date - Date.now() < 20 * 60e3) next = Math.min(next, 2 * 60e3);
           if (was && was !== now && !this.hide()) {
             const fin = g.state === 'post';
-            this.alert(fin ? 'Full time' : 'Score', `${g.away.short} ${g.away.score} – ${g.home.score} ${g.home.short}${fin ? '' : ` · ${g.detail}`}`);
+            this.alert(fin ? 'Full time' : 'Score', `${g.away.short} ${g.away.score} – ${g.home.score} ${g.home.short}${fin ? '' : ` · ${g.detail}`}`, key);
           }
           this.seen[key] = now;
         });
@@ -861,8 +861,8 @@ const SportsPlus = {
     } catch (e) { /* try again later */ }
     this.wt = setTimeout(() => this.watch(), next);
   },
-  alert(title, body) {
-    toast(`${title}: ${body}`, 'ok', 8000, 'spxa');
+  alert(title, body, key) {
+    if (!(window.MkNt && MkNt.take({ key: `score:${key || body}`, ic: 'activity', text: `${title}: ${body}`, renew: true }))) toast(`${title}: ${body}`, 'ok', 8000, 'spxa'); // 3.26.2 to the bell
     try { if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification(title, { body, icon: '/icon-192.png', tag: 'mkc-score' }); } catch (e) { /* no notifications */ }
   },
   kids() { try { return typeof Seats !== 'undefined' && Seats.kids(); } catch (e) { return false; } },

@@ -1,0 +1,10 @@
+/* 3.25.7 tablets get the new main layout (the owner 12-08), sized for the bigger screen. Rollback: localStorage mkc:padPhOff=1 */
+html.mk-ph.mk-pad #mkTabs{left:0;right:0;margin:0 auto;width:min(600px,calc(100% - 24px))}
+html.mk-ph.mk-pad #mkNt{left:auto;width:min(420px,calc(100% - 24px))}
+html.mk-ph.mk-pad .wrap .rail>.card:not(.wide){width:calc((100% - 56px) / 4.3)!important;max-width:190px}
+html.mk-ph.mk-pad #view-library .lib-grid{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:18px 12px!important}
+html.mk-ph.mk-pad #hero #heroLogoWrap .hero-logo{max-width:min(74%,460px)!important}
+@media (orientation:landscape){
+html.mk-ph.mk-pad .wrap .rail>.card:not(.wide){width:calc((100% - 84px) / 6.3)!important}
+html.mk-ph.mk-pad #view-library .lib-grid{grid-template-columns:repeat(7,minmax(0,1fr))!important}
+}

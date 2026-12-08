@@ -8,6 +8,15 @@
    Add each release at the top of RELEASES when its version goes out. */
 /* 2.67.1 tv-playback */
 const RELEASES = [
+  { v: '3.26.0', date: '2026-12-08', items: [
+    ['new', 'Notifications in one place', 'Messages, reminders, score alerts, app updates and new episodes no longer pop up over what you are watching. They wait under the bell, which stays lit until you open it. On TVs and computers the bell is in the side menu.'],
+  ] },
+  { v: '3.25.9', date: '2026-12-08', items: [
+    ['new', 'Sharper phone banner and full-screen trailers', 'On phones the banner shows a sharp, full-size picture that stays put, and trailers open full screen and sideways with one tap.'],
+  ] },
+  { v: '3.25.8', date: '2026-12-08', items: [
+    ['new', 'New layout on tablets', 'Tablets now get the new main layout in any rotation: sections in a bar at the bottom, a tall banner and a bell for new episodes.'],
+  ] },
   { v: '3.25.6', date: '2026-12-07', items: [
     ['new', 'Cinema sound on iPhone, iPad and Mac', 'DTS and Dolby TrueHD sound and Blu-ray subtitles now play right in MKCinema on iPhone, iPad and Mac, in MKV, MP4 and Blu-ray M2TS files, and you can switch sound tracks mid-film.'],
   ] },
@@ -1231,7 +1240,9 @@ const WhatsNew = {
       return `<li class="wn-${esc(k)}"><span class="wn-tag"><i data-lucide="${ic}"></i>${label}</span><div><b>${esc(t)}</b><small>${esc(d)}</small></div></li>`;
     }).join('')}</ul></section>`).join('');
   },
-  open(prev) {
+  open(prev) { return this.card(prev); },
+  /* 3.26.2 the card itself; open() is what the start-up gates wrap, the bell calls card() */
+  card(prev) {
     const all = this.since(prev || '0'); if (!all.length) return;
     const shown = all.slice(0, 3), more = all.length - shown.length;
     const el = X8.layer('whatsNew', { label: 'What’s new', icon: 'sparkles', eyebrow: 'Updated' });
@@ -1256,7 +1267,7 @@ const WhatsNew = {
   },
   section() {
     return { id: 'whatsnew', icon: 'sparkles', label: 'What’s new', intro: `You’re on MKCinema ${APP_VERSION}. Every update in the last few days, newest first. The full history is in CHANGELOG.md on GitHub.`, rows: () => [
-      { key: 'wnCard', label: 'Show what’s new after an update', help: 'One card, once per update, the first time MKCinema opens on the new version.', type: 'toggle', get: () => !Store.raw.get(this.OFF, false), set: (v) => Store.raw.set(this.OFF, !v) },
+      { key: 'wnCard', label: 'Show what’s new after an update', help: 'One note in Notifications, once per update.', type: 'toggle', get: () => !Store.raw.get(this.OFF, false), set: (v) => Store.raw.set(this.OFF, !v) },
       { html: () => { /* 3.5.4 newest first, older on request */ const all = RELEASES.filter((r) => !this.newer(r.v, APP_VERSION)); this.rest = all.slice(12); return `<div class="wn-all">${this.list(all.slice(0, 12))}</div>${this.rest.length ? '<div class="inrow wn-more"><button class="btn btn-ghost btn-sm" type="button" data-nav data-wn-more><i data-lucide="history"></i>Older updates</button></div>' : ''}`; } },
       { html: () => '<p class="tour-note"><a class="u" href="https://github.com/itbelikethatbruh/MKCinema/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Full changelog on GitHub</a> · <a class="u" href="https://github.com/itbelikethatbruh/mkcinema/issues/new/choose" target="_blank" rel="noopener">Report a problem</a></p>' },
     ] };
@@ -1276,7 +1287,9 @@ const WhatsNew = {
     if (!prev) prev = Store.get('toured', false) ? (RELEASES[1] && RELEASES[1].v) || '' : APP_VERSION;
     Store.raw.set(this.KEY, APP_VERSION);
     if (!this.newer(APP_VERSION, prev) || Store.raw.get(this.OFF, false)) return;
-    this.later(prev);
+    // 3.26.2 a note in Notifications instead of a card over the page (the bell's code is read later in the page)
+    const note = () => { if (window.MkNt && MkNt.take({ key: `wn:${APP_VERSION}`, ic: 'sparkles', tag: 'What’s new', text: `What’s new in MKCinema ${APP_VERSION}`, go: { a: 'wn', p: prev } })) return; this.later(prev); };
+    if (document.readyState === 'loading') addEventListener('DOMContentLoaded', note, { once: true }); else note();
   },
 };
 try { WhatsNew.init(); } catch (e) { console.warn('What’s new:', e); }

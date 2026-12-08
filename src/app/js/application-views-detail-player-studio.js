@@ -29,6 +29,28 @@ const S = {
 const remember = (m) => { if (m && m.id) S.metas.set(m.id, { ...(S.metas.get(m.id) || {}), ...m }); return m; };
 const metaPoster = (m) => (window.MkArt && MkArt.poster(m)) || m.poster || (String(m.id).startsWith('tt') ? `https://images.metahub.space/poster/medium/${m.id}/img` : null);
 const metaBg = (m) => (window.MkArt && MkArt.bg(m)) || m.background || (String(m.id).startsWith('tt') ? `https://images.metahub.space/background/medium/${m.id}/img` : null);
+/* mk-3257-art: the phone banner is tall, so a wide picture was cut to a third of its width and blown up about 2.5x (soft).
+   Phones show the title's textless tall poster at full size instead (else the widest copy of the wide picture), and the
+   picture a title first shows with stays for the visit: a later answer never swaps it in front of you. */
+const HeroPic = {
+  fixed: new Map(),
+  off: (() => { try { return localStorage.getItem('mkc:phArtOff') === '1'; } catch (e) { return false; } })(),
+  on() { return !this.off && document.documentElement.classList.contains('mk-ph'); },
+  // a tall banner (phones upright) takes the poster; a wide one (tablets, phones turned) keeps the wide picture, sharper
+  tall() { const h = document.getElementById('hero'), r = h && h.getBoundingClientRect(); return r && r.width > 0 && r.height > 0 ? r.height > r.width * 1.15 : innerHeight > innerWidth * 1.3; },
+  key(m) { return (this.tall() ? 't' : 'w') + String(m && m.id); },
+  big() { const c = navigator.connection; return !(c && (c.saveData || /(^|-)(2g|3g)$/.test(String(c.effectiveType || '')))); },
+  poster(m) { const v = typeof ArtFix === 'object' && ArtFix ? ArtFix.peek(m) : null; return v && v[3] ? `https://image.tmdb.org/t/p/${this.big() ? 'original' : 'w780'}${v[3]}` : ''; },
+  pick(m) {
+    const own = window.MkArt && MkArt.bg(m); if (own) return own;
+    const p = this.tall() && this.poster(m); if (p) return p;
+    const u = metaBg(m) || ''; if (!this.big()) return u;
+    return u.replace(/(\/\/image\.tmdb\.org\/t\/p\/)w1280\//, '$1original/').replace(/(\/\/images\.metahub\.space\/background\/)(small|medium)\//, '$1large/');
+  },
+  // the title's own picture is a poster (so the title's logo shows over it, even when its wide art has the name printed)
+  isPoster(m) { const v = typeof ArtFix === 'object' && ArtFix ? ArtFix.peek(m) : null, f = this.fixed.get(this.key(m)) || ''; return !!(v && v[3] && f.endsWith(v[3])); },
+};
+const heroArt = (m) => { if (!m) return null; if (!HeroPic.on()) return metaBg(m); return HeroPic.fixed.get(HeroPic.key(m)) || HeroPic.pick(m); };
 const metaLogo = (m) => (window.MkLangArt && MkLangArt.logo(m)) || m.logo || (String(m.id).startsWith('tt') ? `https://images.metahub.space/logo/medium/${m.id}/img` : null);
 const yearOf = (m) => String(m.releaseInfo || m.year || '').slice(0, 9);
 const genresOf = (m) => (m.genres || m.genre || []).filter(Boolean);
@@ -215,7 +237,8 @@ function showHero(i, dir = 1) {
   S.heroIdx = (i + S.hero.length) % S.hero.length; const m = S.hero[S.heroIdx];
   $('#hero').dataset.dir = dir < 0 ? 'p' : 'n';
   const bg = $('#heroBg'); const olds = $$('img', bg);
-  bg.insertAdjacentHTML('beforeend', imgTag(metaBg(m), m.name, m.id, { wide: true, lazy: false }));
+  const art = heroArt(m); if (art && HeroPic.on()) HeroPic.fixed.set(HeroPic.key(m), art); /* mk-3257-art */
+  bg.insertAdjacentHTML('beforeend', imgTag(art, m.name, m.id, { wide: true, lazy: false }));
   const img = bg.lastElementChild; img.style.position = 'absolute'; img.style.inset = '0'; img.style.opacity = '0'; img.draggable = false;
   requestAnimationFrame(() => { img.style.opacity = '1'; img.classList.add('in'); });
   if (olds.length) setTimeout(() => olds.forEach((o) => o.remove()), 1000);
@@ -1049,7 +1072,9 @@ async function openTrailer(id) {
   if (CFG.trailerMode === 'link') { window.open(`https://www.youtube.com/watch?v=${encodeURIComponent(id)}`, '_blank', 'noopener'); return; }
   // 2.83.8: trailers play inside MKCinema on every device, so Back closes the trailer and never leaves the app
   closeTrailer(true);
+  const hub = TR.hub === id; TR.hub = null;
   TR.id = id; openLayer('trailer'); trMsg('');
+  if (!hub) TrFull.auto(); /* mk-3257-tr */
   clearTimeout(TR.hideT); TR.hideT = setTimeout(() => { if (!$('#trailer').hidden) document.body.classList.add('tr-on'); }, 300);
   $('#trSlot').innerHTML = '<div id="trYt"></div>'; $('#trFill').style.width = '0%'; $('#trKnob').style.left = '0%'; $('#trCur').textContent = '0:00'; $('#trDur').textContent = '0:00';
   if (engine.offline) { trMsg(`<p>This preview blocks embedded video.</p>${link}`); return; }
@@ -1075,7 +1100,7 @@ async function openTrailer(id) {
   } catch (e) { trMsg(`<p>${esc(e.message)}.</p>${link}`); }
 }
 function closeTrailer(silent) {
-  clearInterval(TR.tick); TR.tick = 0;
+  clearInterval(TR.tick); TR.tick = 0; if (typeof TrFull === 'object') TrFull.mine = false;
   { const after = TR.after; if (!silent && after) { TR.after = null; setTimeout(after, 60); } }
   if (TR.yt) { try { TR.yt.destroy(); } catch (e) { /* already gone */ } TR.yt = null; }
   $('#trSlot').innerHTML = ''; TR.drag = null;
@@ -1084,13 +1109,42 @@ function closeTrailer(silent) {
   { const tb = $('#trailer .tr-box'); if (tb && tb.classList.contains('tr-win')) { tb.classList.remove('tr-win'); trIcon('#trFull', 'maximize'); } }
   if (!silent) closeLayer('trailer');
 }
+/* mk-3257-tr: phones and tablets open a trailer full screen and sideways, like a film; iPhone (no full screen for page
+   parts) fills the window. A refused request (the tap was too long ago) is made again on the next tap on the trailer. */
+const TrFull = {
+  off: (() => { try { return localStorage.getItem('mkc:trFullOff') === '1'; } catch (e) { return false; } })(),
+  armed: false, idleT: 0, mine: false,
+  on() { return !this.off && !IS_TV && TOUCH_UI && document.body.classList.contains('touch-ui'); },
+  box: () => $('#trailer .tr-box'),
+  lock() { try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* the phone keeps its turn */ } },
+  auto() {
+    if (!this.on()) return;
+    const box = this.box(); if (!box) return;
+    if (/iPhone|iPod/.test(navigator.userAgent) || !box.requestFullscreen) { if (!box.classList.contains('tr-win')) { box.classList.add('tr-win'); trIcon('#trFull', 'minimize'); } return; }
+    this.armed = false;
+    if (document.fullscreenElement === box) { this.lock(); this.wake(); return; }
+    try { box.requestFullscreen({ navigationUI: 'hide' }).then(() => { this.mine = true; this.lock(); this.wake(); }, () => { this.armed = true; }); } catch (e) { this.armed = true; }
+  },
+  // the bar hides after 3 s of playing; a tap on the picture brings it back (and taps on the bar keep it)
+  wake() {
+    const box = this.box(); if (!box) return;
+    box.classList.remove('tr-idle'); clearTimeout(this.idleT);
+    this.idleT = setTimeout(() => { const y = TR.yt; let st = -1; try { st = y && y.getPlayerState ? y.getPlayerState() : -1; } catch (e) { /* gone */ } if (document.fullscreenElement === box && !TR.drag && (st === 1 || st === 3)) box.classList.add('tr-idle'); else if (document.fullscreenElement === box) this.wake(); }, 3000);
+  },
+};
+$('#trailer').addEventListener('pointerup', () => { if (TrFull.armed && !$('#trailer').hidden && !document.fullscreenElement) TrFull.auto(); }, true);
+$('#trTap').addEventListener('click', () => { const b = TrFull.box(); if (b && b.classList.contains('tr-idle')) TrFull.wake(); else if (b) { b.classList.add('tr-idle'); clearTimeout(TrFull.idleT); } });
+$('#trBar').addEventListener('pointerdown', () => { if (document.fullscreenElement) TrFull.wake(); });
+// a trailer that opened full screen by itself closes when full screen ends (Back, or the phone's own gesture), like a film;
+// the bar's own button only leaves full screen
+document.addEventListener('fullscreenchange', () => { const b = TrFull.box(); if (b && document.fullscreenElement !== b) { b.classList.remove('tr-idle'); clearTimeout(TrFull.idleT); if (TrFull.mine) { TrFull.mine = false; if (!$('#trailer').hidden) closeTrailer(); } } });
 $('#trClose').onclick = () => closeTrailer();
 $('#trPlay').onclick = () => { const y = TR.yt; if (!y || !y.getPlayerState) return; const st = y.getPlayerState(); if (st === 1 || st === 3) y.pauseVideo(); else y.playVideo(); setTimeout(trSync, 60); };
 $('#trMute').onclick = () => { const y = TR.yt; if (!y || !y.isMuted) return; if (y.isMuted()) y.unMute(); else y.mute(); setTimeout(trSync, 60); };
-$('#trFull').onclick = () => { const box = $('#trailer .tr-box');
+$('#trFull').onclick = () => { const box = $('#trailer .tr-box'); TrFull.mine = false;
   // iPhone has no full screen for page elements: the trailer fills the window instead, like the main player
   if (!box.requestFullscreen) { if (box.webkitRequestFullscreen && !/iPhone|iPod/.test(navigator.userAgent)) { try { if (document.webkitFullscreenElement) document.webkitExitFullscreen(); else box.webkitRequestFullscreen(); return; } catch (e) { /* fall through */ } } const on = box.classList.toggle('tr-win'); trIcon('#trFull', on ? 'minimize' : 'maximize'); return; }
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else if (box.requestFullscreen) box.requestFullscreen().then(() => { if (TOUCH_UI && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); }).catch(() => {}); };
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else if (box.requestFullscreen) box.requestFullscreen().then(() => { if (TOUCH_UI && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); TrFull.wake(); }).catch(() => {}); };
 document.addEventListener('fullscreenchange', () => trIcon('#trFull', document.fullscreenElement && document.fullscreenElement.matches('#trailer .tr-box') ? 'minimize' : 'maximize'));
 (() => {
   const seek = $('#trSeek'), at = (e) => { const r = seek.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1); };

@@ -363,7 +363,7 @@
   C.tune = function (c, metaIn) {
     if (!c) return;
     if (c.drm && !c._drmOk) {
-      toast(`${c.name} is a protected channel (DRM). MKCinema can’t play protected channels yet. Open it in another player if your service allows it.`, 'err', 7000);
+      toast(`${c.name} is a protected channel (DRM). MKCinema can’t play protected channels yet.`, 'err', 7000);
       return;
     }
     const d = this.data.get(c.list);

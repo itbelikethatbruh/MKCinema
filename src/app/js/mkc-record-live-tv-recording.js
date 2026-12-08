@@ -376,7 +376,9 @@
       if (r.why === 'stopped') r.why = '';
       this.persist(r); this.tick();
       const dot = (t) => (/[.!?]$/.test(t) ? t : `${t}.`);
-      if (r.state === 'done') toast(`${r.name} is recorded${r.why ? ` (it ended early: ${r.why.replace(/[.]$/, '')})` : ''}. Save it from Live TV › Recordings.`, r.why ? 'info' : 'ok', 7000, `recd${r.id}`);
+      const recT = r.state === 'done' ? `${r.name} is recorded${r.why ? ` (it ended early: ${r.why.replace(/[.]$/, '')})` : ''}. Save it from Live TV › Recordings.` : dot(`${r.name} wasn’t recorded: ${r.why || 'nothing arrived from the channel'}`);
+      if (window.MkNt && MkNt.take({ key: `rec:${r.id}`, ic: 'circle-dot', text: recT, go: { a: 'view', v: 'tv' }, renew: true })) { /* 3.26.2 to the bell */ }
+      else if (r.state === 'done') toast(`${r.name} is recorded${r.why ? ` (it ended early: ${r.why.replace(/[.]$/, '')})` : ''}. Save it from Live TV › Recordings.`, r.why ? 'info' : 'ok', 7000, `recd${r.id}`);
       else toast(dot(`${r.name} wasn’t recorded: ${r.why || 'nothing arrived from the channel'}`), 'err', 8000, `recd${r.id}`);
       if (!this.list().some((x) => x.state === 'rec')) this.paint();
     },

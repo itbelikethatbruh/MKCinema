@@ -20,10 +20,11 @@
     const img = $('#heroBg') && $('#heroBg').lastElementChild;
     if (!img || img.tagName !== 'IMG') { if (first) { first = false; okWarm(); } return r; }
     const src = img.getAttribute('src') || '';
-    if ((TOUCH_UI || (IS_TV && navigator.deviceMemory && navigator.deviceMemory <= 2)) && /^https:\/\/image\.tmdb\.org\/t\/p\/original\//.test(src)) img.src = src.replace('/t/p/original/', '/t/p/w1280/');
+    const ph = HeroPic.on(); /* mk-3257-art */
+    if ((TOUCH_UI && !ph || (IS_TV && navigator.deviceMemory && navigator.deviceMemory <= 2)) && /^https:\/\/image\.tmdb\.org\/t\/p\/original\//.test(src)) img.src = src.replace('/t/p/original/', '/t/p/w1280/');
     if (first) {
       first = false;
-      const m = MH.exec(img.getAttribute('src') || '');
+      const m = ph ? null : MH.exec(img.getAttribute('src') || '');
       if (!m) { if (img.complete) okWarm(); else img.addEventListener('load', okWarm, { once: true }); return r; }
       const full = img.getAttribute('src');
       img.src = m[1] + 'small' + m[3];

@@ -3,6 +3,7 @@
   'use strict';
   var R = document.documentElement, off = false;
   try { off = localStorage.getItem('mkc:portraitOff') === '1'; } catch (e) {}
+  var padOff = false; try { padOff = localStorage.getItem('mkc:padPhOff') === '1'; } catch (e) {}
   var P = window.MkPortrait = { on: false };
   var SVG = function (d) { return '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; };
   var IC = {
@@ -22,7 +23,7 @@
 
   function fit() {
     var b = document.body; if (!b) return;
-    var on = !off && b.classList.contains('mk-phone') && R.classList.contains('mk-pill') && !R.classList.contains('tv') && !R.classList.contains('mk-pad');
+    var on = !off && (b.classList.contains('mk-phone') || (R.classList.contains('mk-pad') && !padOff)) && R.classList.contains('mk-pill') && !R.classList.contains('tv'); /* 3.25.7 tablets too */
     if (on !== P.on) { P.on = on; R.classList.toggle('mk-ph', on); if (on) build(); seatMiko(); }
   }
 
@@ -41,11 +42,9 @@
       try { if (typeof S !== 'undefined' && S.view === v) { scrollTo({ top: 0, behavior: 'smooth' }); return; } go(v); } catch (er) {}
     });
     // corner pill: updates bell before the menu button
-    var bell = document.createElement('button'); bell.type = 'button'; bell.id = 'mkNtBtn'; bell.setAttribute('data-nav', ''); bell.setAttribute('aria-haspopup', 'dialog'); bell.setAttribute('aria-expanded', 'false'); bell.setAttribute('aria-label', tr('Notifications'));
-    bell.innerHTML = SVG(IC.bell); pill.insertBefore(bell, pill.firstChild);
+    pillBell(); /* 3.26.2 the pill's bell is made by core(), on every screen that has the pill */
     // Miko joins the pill, left of the bell (it comes back to the page when the phone layout is off)
     seatMiko(); new MutationObserver(seatMiko).observe(document.body, { childList: true });
-    bell.addEventListener('click', function (e) { e.stopPropagation(); if (nt && nt.classList.contains('open')) closeNt(); else openNt(); });
     var menu = document.getElementById('mkPillMenu'); if (menu) menu.addEventListener('click', closeNt, true);
     // the brand mark on the banner
     var hero = document.getElementById('hero'), brand = document.querySelector('.dock .brand svg');
@@ -71,9 +70,7 @@
     // banner colour
     var bg = document.getElementById('heroBg');
     if (bg && window.MutationObserver) { new MutationObserver(amb).observe(bg, { childList: true }); amb(); }
-    nt = document.createElement('div'); nt.id = 'mkNt'; nt.setAttribute('role', 'dialog'); nt.setAttribute('aria-label', tr('Notifications')); document.body.appendChild(nt);
-    document.addEventListener('click', function (e) { if (nt.classList.contains('open') && !nt.contains(e.target) && e.target !== bell && !bell.contains(e.target)) closeNt(); }, true);
-    addEventListener('popstate', closeNt);
+    core(); paintBadge(); /* 3.26.2 the panel itself is made for every device (core) */
     setTimeout(check, 4000);
   }
 
@@ -208,22 +205,117 @@
       paintBadge();
     });
   }
-  function paintBadge() { var b = document.getElementById('mkNtBtn'); if (!b) return; var c = get(KEY, { items: [] }), s = get(SEEN, 0); b.classList.toggle('has', (c.items || []).some(function (x) { return x.at > s; })); }
-  function when(at) { var d = Math.round((Date.now() - at) / DAY); return d <= 0 ? tr('Today') : d === 1 ? tr('Yesterday') : new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
-  function paint() {
-    var c = get(KEY, { items: [] }), s = get(SEEN, 0), it = c.items || [];
-    var h = '<h2>' + esc2(tr('Notifications')) + '</h2>';
-    if (!it.length) h += '<div class="nt-empty">' + SVG(IC.bell) + '<b>' + esc2(tr('Nothing new')) + '</b>' + esc2(tr('New episodes, new seasons, 4K copies and new films in a series, for the titles you watch or saved.')) + '</div>';
-    else h += it.map(function (x, k) {
-      return '<button type="button" class="nt-it" data-nav data-k="' + k + '">' + (x.poster ? '<img src="' + esc2(x.poster) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">' : '<img alt="">') +
-        '<span class="nt-tx"><em>' + esc2(x.kind === '4k' ? tr('Now in 4K') : x.kind === 'film' ? tr('New film in a series') : x.season ? tr('New season') : tr('New episode')) + '</em><b>' + esc2(x.name) + '</b><span>' + esc2(x.kind === '4k' ? when(x.at) : x.kind === 'film' ? (x.sub ? x.sub + ' · ' : '') + when(x.at) : 'S' + x.s + ' · E' + x.e + (x.title ? ' · ' + x.title : '') + ' · ' + when(x.at)) + '</span></span>' + (x.at > s ? '<i class="nt-new" aria-hidden="true"></i>' : '') + '</button>';
-    }).join('');
-    nt.innerHTML = h;
-    [].forEach.call(nt.querySelectorAll('.nt-it'), function (b) { b.addEventListener('click', function () { var x = it[+b.getAttribute('data-k')]; closeNt(); try { if (x.kind === '4k' || x.kind === 'film') openDetail({ id: x.id, type: 'movie', name: x.name, poster: x.poster }); else openDetail({ id: x.id, type: 'series', name: x.name, poster: x.poster }, { videoId: x.vid }); } catch (e) {} }); });
+  /* 3.26.2 one place for news: notices that used to pop up on screen by themselves (friend messages, Out now reminders,
+     app updates, What's new, score alerts, finished recordings, the owner's notice, effects turned down) land here, in
+     the same panel as the series updates, and light the bell until it is opened. The bell is in the corner pill on
+     phones and tablets, in the side menu on TVs and computers, and in the top bar's menu (Easy bar) when the top menu is used.
+     Pop-ups that need you now (errors, calls, the answer to something you just did) are unchanged.
+     Rollback on one device: localStorage mkc:ntInboxOff=1 (every notice pops up again). */
+  var NOTES = 'mkc:ntNotes', inboxOff = false;
+  try { inboxOff = localStorage.getItem('mkc:ntInboxOff') === '1'; } catch (e) {}
+  var isTv = function () { try { return !!IS_TV; } catch (e) { return R.classList.contains('tv'); } };
+  function notes() { var l = get(NOTES, []), now = Date.now(); return (Array.isArray(l) ? l : []).filter(function (x) { return x && x.at && now - x.at < 14 * DAY; }); }
+  /* n: { key, ic (icon name), tag, text, sub, poster, go: { a: 'wn'|'set'|'friends'|'detail'|'view', ... }, renew }.
+     The same key replaces the older note; it lights the bell again only with renew (a new score), so a check that runs
+     every half hour never re-lights it for the same update. */
+  function take(n) {
+    if (inboxOff || !n || !n.text) return false;
+    try {
+      var l = notes(), k = String(n.key || n.text), old = null;
+      l = l.filter(function (x) { if (x.key === k) { old = x; return false; } return true; });
+      var it = { kind: n.kind === 'ep' ? 'ep' : 'note', key: k, ic: n.ic || 'bell', tag: n.tag || '', text: String(n.text).slice(0, 300), sub: String(n.sub || '').slice(0, 200), name: n.name || '', poster: n.poster || '', go: n.go || null, at: old && !n.renew ? old.at : Date.now() };
+      if (it.kind === 'ep') { it.id = n.id; it.vid = n.vid; it.s = n.s; it.e = n.e; it.title = n.title || ''; it.season = +n.e === 1 && +n.s > 1; }
+      l.unshift(it); l.sort(function (a, b) { return b.at - a.at; }); put(NOTES, l.slice(0, 40));
+    } catch (e) { return false; }
+    if (shown()) { paint(); markSeen(); } else paintBadge();
+    return true;
   }
-  function openNt() { if (!nt) return; paint(); nt.classList.add('open'); var b = document.getElementById('mkNtBtn'); if (b) b.setAttribute('aria-expanded', 'true'); var c = get(KEY, { items: [] }); put(SEEN, Math.max.apply(null, [get(SEEN, 0)].concat((c.items || []).map(function (x) { return x.at; })))); setTimeout(paintBadge, 600); var f = nt.querySelector('.nt-it'); if (f && document.body.classList.contains('kbd')) f.focus(); if (Date.now() - (get(KEY, { at: 0 }).at || 0) > 36e5) check(true); }
-  function closeNt() { if (!nt || !nt.classList.contains('open')) return; nt.classList.remove('open'); var b = document.getElementById('mkNtBtn'); if (b) b.setAttribute('aria-expanded', 'false'); }
+  function all() {
+    var c = get(KEY, { items: [] }), it = (c.items || []).slice(), vids = {};
+    it.forEach(function (x) { if (x.vid) vids[x.vid] = 1; });
+    notes().forEach(function (x) { if (x.kind === 'ep' && vids[x.vid]) return; it.push(x); });
+    return it.sort(function (a, b) { return b.at - a.at; });
+  }
+  var lastSeen = 0; // what was seen before this opening: rows newer than it keep their dot while the panel is open
+  function markSeen() { put(SEEN, Math.max.apply(null, [get(SEEN, 0)].concat(all().map(function (x) { return x.at; })))); }
+  function shown() { var L = document.getElementById('mkNtL'); return !!(nt && nt.classList.contains('open')) || !!(L && !L.hidden); }
+  function core() {
+    if (nt) return; nt = document.createElement('div'); nt.id = 'mkNt'; nt.setAttribute('role', 'dialog'); nt.setAttribute('aria-label', tr('Notifications')); document.body.appendChild(nt);
+    document.addEventListener('click', function (e) { if (nt.classList.contains('open') && !nt.contains(e.target) && !(e.target.closest && e.target.closest('.mk-ntb'))) closeNt(); }, true);
+    addEventListener('keydown', function (e) { if (e.key !== 'Escape' || !nt.classList.contains('open')) return; var b = document.querySelector('.mk-ntb[aria-expanded=true]'); closeNt(); e.stopPropagation(); try { if (b && b.getClientRects().length) b.focus(); } catch (x) {} }, true);
+    addEventListener('popstate', closeNt);
+    pillBell(); paintBadge();
+  }
+  // the bell in the corner pill (phones, tablets) and at the start of the bottom pill of narrow windows
+  function pillBell() {
+    var pill = document.getElementById('mkPill'); if (!pill || document.getElementById('mkNtBtn')) return;
+    var bell = document.createElement('button'); bell.type = 'button'; bell.id = 'mkNtBtn'; bell.className = 'mk-ntb'; bell.setAttribute('data-nav', ''); bell.setAttribute('aria-haspopup', 'dialog'); bell.setAttribute('aria-expanded', 'false'); bell.setAttribute('aria-label', tr('Notifications'));
+    bell.innerHTML = SVG(IC.bell); pill.insertBefore(bell, pill.firstChild);
+    bell.addEventListener('click', function (e) { e.stopPropagation(); toggle(bell); });
+  }
+  function toggle(from) { if (shown()) closeNt(); else openNt(from); }
+  var MK = window.MkNt = { take: take, open: function (f) { core(); openNt(f); }, close: function () { closeNt(); }, toggle: function (f) { core(); toggle(f); }, has: function () { return unseen(); }, badge: function () { paintBadge(); }, check: function () { check(true); } };
+  function unseen() { var s = get(SEEN, 0); return all().some(function (x) { return x.at > s; }); }
+  function paintBadge() {
+    var has = unseen(); MK.unseen = has;
+    [].forEach.call(document.querySelectorAll('.mk-ntb'), function (b) { b.classList.toggle('has', has); });
+  }
+  function when(at) { var d = Math.round((Date.now() - at) / DAY); return d <= 0 ? tr('Today') : d === 1 ? tr('Yesterday') : new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
+  function row(x, k, s) {
+    var dot = x.at > s ? '<i class="nt-new" aria-hidden="true"></i>' : '';
+    if (x.kind === 'note') {
+      return '<button type="button" class="nt-it nt-note" data-nav data-k="' + k + '"><span class="nt-ic"><i data-lucide="' + esc2(x.ic || 'bell') + '"></i></span>' +
+        '<span class="nt-tx">' + (x.tag ? '<em>' + esc2(tr(x.tag)) + '</em>' : '') + '<b>' + esc2(tr(x.text)) + '</b>' + (x.sub ? '<span class="nt-sub">' + esc2(tr(x.sub)) + '</span>' : '') + '<span>' + esc2(when(x.at)) + '</span></span>' + dot + '</button>';
+    }
+    return '<button type="button" class="nt-it" data-nav data-k="' + k + '">' + (x.poster ? '<img src="' + esc2(x.poster) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">' : '<img alt="">') +
+      '<span class="nt-tx"><em>' + esc2(x.kind === '4k' ? tr('Now in 4K') : x.kind === 'film' ? tr('New film in a series') : x.season ? tr('New season') : tr('New episode')) + '</em><b>' + esc2(x.name) + '</b><span>' + esc2(x.kind === '4k' ? when(x.at) : x.kind === 'film' ? (x.sub ? x.sub + ' · ' : '') + when(x.at) : 'S' + x.s + ' · E' + x.e + (x.title ? ' · ' + x.title : '') + ' · ' + when(x.at)) + '</span></span>' + dot + '</button>';
+  }
+  function act(x) {
+    var g = x.go || {};
+    try {
+      if (x.kind === '4k' || x.kind === 'film') { openDetail({ id: x.id, type: 'movie', name: x.name, poster: x.poster }); return true; }
+      if (x.kind !== 'note') { openDetail({ id: x.id, type: 'series', name: x.name, poster: x.poster }, { videoId: x.vid }); return true; }
+      if (g.a === 'wn' && typeof WhatsNew !== 'undefined') { (WhatsNew.card || WhatsNew.open).call(WhatsNew, g.p || ''); return true; }
+      if (g.a === 'set') { openSettings(g.s); return true; }
+      if (g.a === 'friends' && typeof Friends !== 'undefined') { Friends.open(g.id || undefined); return true; }
+      if (g.a === 'detail' && g.id) { openDetail({ id: g.id, type: g.t || 'movie', name: x.name || '' }); return true; }
+      if (g.a === 'view' && g.v) { go(g.v); return true; }
+    } catch (e) {}
+    return false;
+  }
+  function paint(into) {
+    var box = into || (document.getElementById('mkNtL') && !document.getElementById('mkNtL').hidden ? X8.body('mkNtL') : nt); if (!box) return;
+    var s = into || shown() ? lastSeen : get(SEEN, 0), it = all();
+    var h = '<h2' + (box === nt ? '' : ' class="x8-h"') + '>' + esc2(tr('Notifications')) + '</h2>';
+    if (!it.length) h += '<div class="nt-empty">' + SVG(IC.bell) + '<b>' + esc2(tr('Nothing new')) + '</b>' + esc2(tr('New episodes, new seasons, 4K copies and new films in a series, for the titles you watch or saved.')) + '</div>';
+    else h += '<div class="nt-list">' + it.map(function (x, k) { return row(x, k, s); }).join('') + '</div>';
+    box.innerHTML = h; try { icons(); } catch (e) {}
+    [].forEach.call(box.querySelectorAll('.nt-it'), function (b) { b.addEventListener('click', function () { var x = it[+b.getAttribute('data-k')]; if (!x) return; var can = x.kind !== 'note' || (x.go && x.go.a); if (!can) return; closeNt(); act(x); }); });
+  }
+  function openNt(from) {
+    core(); if (!nt) return; lastSeen = get(SEEN, 0);
+    if (isTv() && typeof X8 !== 'undefined') {
+      // TVs: the house pop-up, so the remote, OK and Back work as in every other panel
+      var L = X8.layer('mkNtL', { label: 'Notifications', icon: 'bell' }); var m = L.querySelector('.x8-modal'); if (m) m.classList.add('nt-x8');
+      paint(X8.body('mkNtL')); X8.open('mkNtL'); markSeen(); setTimeout(paintBadge, 600);
+      setTimeout(function () { var f = document.querySelector('#mkNtL .nt-it') || document.querySelector('#mkNtL [data-x8close]'); try { if (f) Nav.focus(f, true); } catch (e) {} }, 80);
+    } else {
+      R.classList.toggle('mk-nt-side', !!(from && from.closest && from.closest('#mkSide')));
+      R.classList.toggle('mk-nt-dock', !!(from && from.closest && from.closest('.dock-wrap')));
+      R.classList.toggle('mk-nt-pill', !!(from && from.closest && from.closest('#mkPill')) && !R.classList.contains('mk-ph'));
+      paint(nt); nt.classList.add('open');
+      [].forEach.call(document.querySelectorAll('.mk-ntb'), function (b) { b.setAttribute('aria-expanded', 'true'); });
+      markSeen(); setTimeout(paintBadge, 600);
+      var f = nt.querySelector('.nt-it'); if (f && (document.body.classList.contains('kbd') || R.classList.contains('mk-kb'))) f.focus();
+    }
+    if (Date.now() - (get(KEY, { at: 0 }).at || 0) > 36e5) check(true);
+  }
+  function closeNt() {
+    var L = document.getElementById('mkNtL'); if (L && !L.hidden) try { X8.close('mkNtL'); } catch (e) {}
+    if (!nt || !nt.classList.contains('open')) return; nt.classList.remove('open');
+    [].forEach.call(document.querySelectorAll('.mk-ntb'), function (b) { b.setAttribute('aria-expanded', 'false'); });
+  }
 
-  var go2 = function () { fit(); addEventListener('resize', fit); setTimeout(fit, 1500); setTimeout(fit, 5000); };
+  var go2 = function () { fit(); core(); addEventListener('resize', fit); setTimeout(fit, 1500); setTimeout(fit, 5000); setTimeout(function () { if (!P.on) check(); }, isTv() ? 30000 : 20000); }; /* 3.26.2 updates on every device */
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go2); else go2();
 })();
