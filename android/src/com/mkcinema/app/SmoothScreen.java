@@ -7,6 +7,7 @@ import android.content.res.Configuration;
 import android.os.Build;
 import android.os.PowerManager;
 import android.view.Display;
+import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 
@@ -64,13 +65,43 @@ final class SmoothScreen {
         catch (Exception e) { return false; }
     }
 
+    /** 1.19.7: the page's WebView, so Android 15+ also hears a "high frame rate" vote from the view that draws. Some
+        phones (adaptive refresh rate) let each view's own vote pull the drawing rate back to 60 even when the window
+        asked for a 120 Hz mode. */
+    private static java.lang.ref.WeakReference<View> view = new java.lang.ref.WeakReference<>(null);
+    static void view(View v) { view = new java.lang.ref.WeakReference<>(v); }
+
     private static void ask(Activity a, int modeId) {
         Window w = a.getWindow(); WindowManager.LayoutParams lp = w.getAttributes();
-        if (lp.preferredDisplayModeId != modeId) { lp.preferredDisplayModeId = modeId; w.setAttributes(lp); }
+        float rate = 0;
+        if (modeId != 0) for (Display.Mode m : modes(a)) if (m.getModeId() == modeId) rate = m.getRefreshRate();
+        // 1.19.7: preferredRefreshRate too (some phone makers' rate rules read it and ignore the mode id)
+        if (lp.preferredDisplayModeId != modeId || lp.preferredRefreshRate != rate) { lp.preferredDisplayModeId = modeId; lp.preferredRefreshRate = rate; w.setAttributes(lp); }
+        View v = view.get();
+        if (v != null && Build.VERSION.SDK_INT >= 35) {
+            boolean high = modeId != 0 && on(a) && !saver(a);
+            try { v.setRequestedFrameRate(high ? View.REQUESTED_FRAME_RATE_CATEGORY_HIGH : View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT); } catch (Throwable ignored) { }
+        }
     }
 
+    /** 1.19.7: the rate the screen really runs at for this app right now (0 when unknown) and whether Battery Saver is on.
+        Battery Saver (and the phone's own "Smooth display" / "Motion smoothness" setting at 60) cap every app at 60 Hz;
+        no app can go past them, so the page says so instead of claiming 120. */
+    @SuppressWarnings("deprecation")
+    static float now(Activity a) { try { return display(a).getRefreshRate(); } catch (Exception e) { return 0; } }
+    static boolean saverOn(Context c) { return saver(c); }
+
+    /** the film's frame rate while the page plays one (0: no film), so refresh() can put it back */
+    private static float filmFps = 0;
+
+    /** 1.19.7: run the last request again: on return to the app and when Battery Saver turns on or off (it used to be
+        read only when the app started, so turning Battery Saver off left the screen at 60 Hz until a restart) */
+    static void refresh(Activity a) { if (filmFps > 0) film(a, filmFps); else apply0(a); }
+
     /** puts the window back to the Smooth screen choice: highest rate when on, the phone's own choice when off */
-    static void apply(Activity a) {
+    static void apply(Activity a) { filmFps = 0; apply0(a); }
+
+    private static void apply0(Activity a) {
         if (a == null || Build.VERSION.SDK_INT < 23 || tv(a)) return;
         Display.Mode m = on(a) && !saver(a) ? top(a) : null;
         ask(a, m == null ? 0 : m.getModeId());
@@ -85,7 +116,8 @@ final class SmoothScreen {
         Smooth screen on). No multiple, or fps <= 0: back to the Smooth screen choice. */
     static void film(Activity a, float fps) {
         if (a == null || Build.VERSION.SDK_INT < 23 || tv(a)) return;
-        if (fps < 20 || fps > 70 || saver(a)) { apply(a); return; }
+        filmFps = fps >= 20 && fps <= 70 ? fps : 0;
+        if (fps < 20 || fps > 70 || saver(a)) { apply0(a); return; }
         final float want = Math.abs(fps - 24) < 0.6 ? 23.976f : fps;
         final boolean high = on(a);
         Display.Mode best = null;
@@ -94,7 +126,7 @@ final class SmoothScreen {
             if (Math.round(r) < 1 || Math.abs(r - Math.round(r)) >= 0.01f) continue;
             if (best == null || (high ? m.getRefreshRate() > best.getRefreshRate() : m.getRefreshRate() < best.getRefreshRate())) best = m;
         }
-        if (best == null) { apply(a); return; }
+        if (best == null) { apply0(a); return; }
         ask(a, best.getModeId());
     }
 }

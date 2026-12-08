@@ -333,7 +333,7 @@ const Guide240 = {
     const bulk = $('#gsBulk', root); if (bulk && IS_TV && typeof TvType !== 'undefined') try { TvType.guard(bulk); } catch (e) { /* older build */ }
     on('#gsBulkGo', async () => {
       const st = $('#gsBulkSt'), btn = $('#gsBulkGo');
-      const links = [...new Set(String(bulk.value).split(/[\s,]+/).map((x) => x.trim()).filter((x) => /^(https?|stremio):\/\//i.test(x)))];
+      const links = [...new Set(String(bulk.value).split(/[\s,]+/).map((x) => x.trim()).map((x) => (/^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?\//i.test(x) ? `https://${x}` : x)).filter((x) => /^(https?|stremio):\/\//i.test(x)))];
       if (!links.length) { st.textContent = 'Paste at least one https:// or stremio:// link.'; return; }
       btn.disabled = true; let ok = 0, bad = [];
       for (const [i, u] of links.entries()) {
