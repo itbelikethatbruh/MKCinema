@@ -584,3 +584,20 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Files: tools/journey-check.mjs
 - Verified by: forced banner turn inside the watch window: origin/main tool FAIL `img moved 34 px; button "Show featured 2" moved 24 px`, this tool PASS; normal phone run on live 53/0.
 - Risk/rollback: a real jump inside the banner during a turn is no longer caught in that one window (banner jumps without a turn still are).
+### 2026-12-08 08:25 · Mac app · Any pop-up or new-window link closes the Mac app (Update button, "Open the addon's page")
+- Status: fixed+verified (macOS 15 and 26 runners)
+- Symptom: the Mac app quits at once when the page opens a new window: Settings › Updates › Update (window.open) and "Open the addon's page" on "The addon sent a message, not a video" (target=_blank link). Reported on 1.4.0/1.4.1; device: desktop (Mac).
+- Root cause: `mac/main.js` implemented `webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:` in JXA. Whatever a JXA method returns for an `id` result reaches WebKit as a bad pointer: EXC_BAD_ACCESS in `WebKit::UIDelegate::UIClient::createNewPage` (crash report from the runner). Every version with that method crashed; the launch test never opened a window, so CI stayed green.
+- Fix: the method is gone (WebKit then opens no second window and asks nothing). The page bridge reports new windows instead: `window.open` with no target or a non-_self target, and target=_blank or Cmd-clicked links that the page did not cancel, send `open`; `bridge()` (main frame of MKCinema's page only) loads MKCinema pages in the window and hands the rest to `openOutside` (same scheme list). Frames still can't open anything.
+- Files: mac/main.js, .github/workflows/mac-smoke.yml
+- Verified by: new launch-test step (flag `selftest-links`: window.open + target=_blank link click from the page, then the normal ping). Before the fix: both runners crashed (osascript .ips, `missing: opened outside example.com`, run 48016340151). After: macOS 15 and 26 PASS, `opened outside example.com` and `example.org` logged, app quits by itself (run 48017357990).
+- Not verified: a real person's Mac; middle-click (auxclick) on links opens nothing now.
+- New UI text: none.
+### 2026-12-08 08:25 · Mac app · Mac app 1.4.1 says it is 1.4.0, so Updates offers 1.4.1 forever
+- Status: fixed+verified (macOS 15 and 26 runners)
+- Symptom: after installing 1.4.1, Settings › Updates still shows "On this device: 1.4.0 · Newest: 1.4.1" with an Update button; device: desktop (Mac).
+- Root cause: `mac/main.js` had `VERSION = '1.4.0'` hard-coded; the 1.4.1 package bump changed Info.plist and package.sh only.
+- Fix: VERSION is read from the bundle's Info.plist (CFBundleShortVersionString), falling back to 1.4.1.
+- Files: mac/main.js, .github/workflows/mac-smoke.yml (checks the log says `started <Info.plist version>`)
+- Verified by: runners log `started 1.4.1`; the new check passes.
+- New UI text: none.
