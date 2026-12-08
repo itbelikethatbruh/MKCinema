@@ -43,6 +43,8 @@
     });
     // corner pill: updates bell before the menu button
     pillBell(); /* 3.26.2 the pill's bell is made by core(), on every screen that has the pill */
+    // 3.26.3 the seat in use shows as its picture at the end of the pill; a tap opens Who's watching (only with 2+ seats)
+    seatBtn(); document.addEventListener('mkc:seats', seatBtn);
     // Miko joins the pill, left of the bell (it comes back to the page when the phone layout is off)
     seatMiko(); new MutationObserver(seatMiko).observe(document.body, { childList: true });
     var menu = document.getElementById('mkPillMenu'); if (menu) menu.addEventListener('click', closeNt, true);
@@ -252,6 +254,19 @@
     var bell = document.createElement('button'); bell.type = 'button'; bell.id = 'mkNtBtn'; bell.className = 'mk-ntb'; bell.setAttribute('data-nav', ''); bell.setAttribute('aria-haspopup', 'dialog'); bell.setAttribute('aria-expanded', 'false'); bell.setAttribute('aria-label', tr('Notifications'));
     bell.innerHTML = SVG(IC.bell); pill.insertBefore(bell, pill.firstChild);
     bell.addEventListener('click', function (e) { e.stopPropagation(); toggle(bell); });
+  }
+  function seatBtn() {
+    var pill = document.getElementById('mkPill'); if (!pill) return;
+    var b = document.getElementById('mkSeatBtn'), s = null, av = '';
+    try { if (typeof Seats !== 'undefined' && Seats.list().length) { s = Seats.cur(); av = Seats.avatar(s); } } catch (e) { av = ''; }
+    if (!b) {
+      if (!av) return;
+      b = document.createElement('button'); b.type = 'button'; b.id = 'mkSeatBtn'; b.setAttribute('data-nav', ''); b.setAttribute('aria-haspopup', 'dialog');
+      b.addEventListener('click', function (e) { e.stopPropagation(); closeNt(); try { Seats.pick({ force: true }); } catch (x) {} });
+      pill.appendChild(b);
+    }
+    b.hidden = !av; if (!av) return;
+    b.innerHTML = av; b.setAttribute('aria-label', (s.name || '') + ' · ' + tr('Who’s watching?')); b.title = s.name || '';
   }
   function toggle(from) { if (shown()) closeNt(); else openNt(from); }
   var MK = window.MkNt = { take: take, open: function (f) { core(); openNt(f); }, close: function () { closeNt(); }, toggle: function (f) { core(); toggle(f); }, has: function () { return unseen(); }, badge: function () { paintBadge(); }, check: function () { check(true); } };

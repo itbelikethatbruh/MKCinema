@@ -707,3 +707,25 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Risk/rollback: localStorage mkc:ntInboxOff=1 brings back the old pop-ups and banners.
 - New UI text: "Notifications in one place", "One note in Notifications, once per update.", What's new body (47 languages)
 - 2026-12-08 (release thread): tablets missed the 3.24 layout because fit() excluded html.mk-pad; fixed in 3.25.7-tablet-layout, rollback mkc:padPhOff=1. Live since web 3.25.8; source synced here with web 3.26.1.
+
+### 2026-12-08 16:10 · UI / What's new · versions shipped without notes left the list skipping the version you are on, and the bell note opened to nothing
+- Status: fixed+verified
+- Symptom: on 3.26.2 the What's new list started at 3.26.0 (3.26.1 and 3.26.2 had no entry); a silent update still lit the bell with "What's new in MKCinema x", which opened nothing; device: all.
+- Root cause: `mkc-228w-what-s-new.js` only lists hand-written RELEASES entries, and `WhatsNew.init` posted the note whenever the version rose, even when `since(prev)` was empty.
+- Fix: entries for 3.26.1, 3.26.2 and 3.25.3-3.25.5; a version with no entry gets an automatic "Fixes and speed" entry at run time (dated the day the device first ran it, `mkc:wnAutoDay`); an update whose only entries are automatic sends no note.
+- Files: src/app/js/mkc-228w-what-s-new.js, app/index.html, app/i18n/*.json
+- Commit: see PR
+- Verified by: web-src check; minify + lazy-split + csp-hash; es-check 0; stub grep 0; smoke-web minified OK; Playwright on the split build with APP_VERSION 3.26.9: list 3.26.9 (auto) > 3.26.2 > 3.26.1, no note from 3.26.8, note from 3.26.0.
+- Risk/rollback: none known; entries newer than APP_VERSION stay hidden as before.
+- New UI text: "Fixes and speed", "Smaller fixes and speed-ups across the app.", "Fixes right in the app", "When a source or channel can’t play, MKCinema now shows the fix right here: another source, another channel, or the setting that makes it play.", "Android apps update themselves again", "On Android phones, tablets and TVs, new versions of the app download by themselves again, so you stay on the newest one." (47 languages added)
+
+### 2026-12-08 16:10 · UI / seats · phones and tablets had nowhere to see which seat is in use
+- Status: fixed+verified
+- Symptom: after picking a seat at start, the phone/tablet layout showed no seat anywhere, so people forgot which seat they were in; device: phone, tablet.
+- Root cause: the seat picture lives on the side menu (TVs, computers) and the account chip, neither shown in the phone layout (`mk-324-ph-js`).
+- Fix: `seatBtn()` in `mk-324-ph-js` puts the seat's picture at the end of the corner pill when the house has 2+ seats; a tap opens Who's watching. `Seats.refresh()` fires `mkc:seats` so edits repaint it.
+- Files: src/app/js/mk-324-ph-js-function-use-strict.js, src/app/js/mkc-28-big-screen-release.js, src/app/css/mk-324-ph-phone-layout-main.css, app/index.html
+- Commit: see PR
+- Verified by: Playwright phone 412 px + tablet 820 px on source and split builds: button 38x38 at the pill end, same size as Miko/bell; tap opens Who's watching; switching seat shows the new animal after reload; 0 page errors.
+- Risk/rollback: hidden with 1 seat; `mkc:portraitOff=1` still removes the phone layout.
+- New UI text: none (aria label reuses "Who’s watching?")

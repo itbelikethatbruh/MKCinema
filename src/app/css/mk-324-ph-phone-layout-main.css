@@ -2,7 +2,7 @@
 /* 3.24 phone layout (main UI on phones): one bottom bar with five sections, a small corner pill (updates, menu),
    a tall banner with everything centred, the banner's colour flowing into the first rows, bigger posters and an
    updates panel for series you follow. Emergency rollback: localStorage mkc:portraitOff=1 */
-#mkTabs,#mkNt,#mkNtBtn,#mkPhMark,#heroHold{display:none}
+#mkTabs,#mkNt,#mkNtBtn,#mkSeatBtn,#mkPhMark,#heroHold{display:none}
 #mkHeroCtl{display:contents}
 html.mk-ph .dock-wrap{display:none!important}
 html.mk-ph,html.mk-ph body{--dock-h:0px!important}
@@ -24,6 +24,9 @@ html.mk-ph #mkPill button{flex:none!important;width:38px;height:38px;border-radi
 html.mk-ph #mkPill button span{display:none}
 html.mk-ph #mkPill button svg{width:20px!important;height:20px!important;opacity:1!important}
 html.mk-ph #mkNtBtn{display:flex}
+html.mk-ph #mkSeatBtn{display:flex;align-items:center;justify-content:center;padding:0!important}
+html.mk-ph #mkSeatBtn[hidden]{display:none}
+html.mk-ph #mkPill #mkSeatBtn .seat-av{display:inline-flex;width:30px;height:30px;border-radius:50%;font-size:14px;box-shadow:0 0 0 1.5px rgba(var(--kd9d4c7-c,217,212,199),.45)}
 html.mk-ph #mkNtBtn.has::after{content:"";position:absolute;top:8px;right:9px;width:8px;height:8px;border-radius:50%;background:var(--brand,#e8b04a);box-shadow:0 0 0 2px rgba(var(--k0e0e10-c,14,14,16),.9)}
 html.mk-ph #mkNtBtn[aria-expanded=true]{background:rgba(var(--kffffff-c,255,255,255),.12)}
 html.mk-ph.mk-pill.mk-pill-down #mkPill{transform:translate3d(0,calc(-100% - 20px - env(safe-area-inset-top,0px)),0)}
