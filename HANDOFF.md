@@ -601,3 +601,11 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Files: mac/main.js, .github/workflows/mac-smoke.yml (checks the log says `started <Info.plist version>`)
 - Verified by: runners log `started 1.4.1`; the new check passes.
 - New UI text: none.
+
+### 2026-12-08 Phone banner soft and swapping pictures; phone trailers boxed (web patch 3.25.7-phone-art-trailers, tmdb-person v16)
+- Symptom: on phones the Home banner looked blurry, pictures could change after they showed, and trailers played in a small box in landscape with the bar under them.
+- Root cause: the tall phone banner (412x705) cuts the middle third out of a 1280x720 wide picture and scales it about 2.5x; the 2.46.4 first-screen rule also turned every phone banner into the 1280 px copy and swapped a small copy for the full one on screen; a late art answer could repaint the banner while the start-up class was still on. Trailers only went full screen from the bar button, and full screen kept 16 px padding and the bar below the video.
+- Fix: phones (html.mk-ph, tall banner) show the title's best-liked textless 2:3 poster at full size (w780 on Data Saver/2g/3g), else the full-size wide picture; the picture a title first shows with is kept for the visit (heroArt/HeroPic), the first banner waits up to 1.2 s for it; tmdb-person v16 returns `poster` in a=art. Touch devices open trailers full screen + landscape (retry on next tap if refused), video fills the screen, bar floats and hides after 3 s, leaving full screen closes the trailer; iPhone fills the window. YouTube page keeps its own layout.
+- Files: app/index.html (web patch, via release), app/supabase/functions/tmdb-person/index.ts
+- Verified by: Pixel 7 rig with a v16 stand-in: banner naturalWidth 2000 (was 1280), one picture per title from first paint; trailer frame 915x412 full screen (was 590x332), es-check 0, smoke ok.
+- Risk/rollback: original posters are 0.5-2 MB each (the next one is fetched ahead); textless posters on TMDB can be fan-made (filtered to vote average >= 5). Rollbacks mkc:phArtOff=1, mkc:trFullOff=1.

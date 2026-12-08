@@ -23,7 +23,7 @@
 // and no taste, history or account is ever sent here: just the one ask. Answers are trimmed to
 // the fields the person page draws. Calls must carry the project's publishable key in `apikey` (or `k`) and come from the live
 // sites (the same rule as debrid-relay). Nothing is stored and nothing is logged: this file has no console calls on purpose.
-const VERSION = 15;
+const VERSION = 16;
 const ORIGINS = [/^https:\/\/(mkcinema|mkctv)\.pages\.dev$/, /^https:\/\/((app|tv)\.)?mkcinema\.app$/];
 const RATE = { limit: 90, windowMs: 60_000 }; // per client IP, per isolate (best effort)
 const API = 'https://api.themoviedb.org/3';
@@ -88,7 +88,10 @@ function pickArt(hit: any, im: any) {
   const logos = ((im && im.logos) || []).filter((l: any) => l && l.file_path && !/\.svg$/i.test(l.file_path));
   const logo = logos.find((l: any) => l.iso_639_1 === 'en') || null;
   const bg = (main || clean[0] || null);
-  return { bg: str(bg && bg.file_path, 80), titled: bg ? '' : str(titled && titled.file_path, 80), logo: str(logo && logo.file_path, 80) };
+  // v16: the best-liked textless tall poster (2:3, at least 1000 px wide), for the tall phone banner
+  const poster = ((im && im.posters) || []).filter((x: any) => x && x.file_path && (!x.iso_639_1 || x.iso_639_1 === 'xx') && num(x.width) >= 1000 && num(x.height) > num(x.width) && num(x.vote_average) >= 5)
+    .sort((x: any, y: any) => score(y) - score(x))[0];
+  return { bg: str(bg && bg.file_path, 80), titled: bg ? '' : str(titled && titled.file_path, 80), logo: str(logo && logo.file_path, 80), poster: str(poster && poster.file_path, 80) };
 }
 
 // a film's or show's row for Your Picks and Miko: IMDb id (so every addon finds it), names, year, art, genres, score
@@ -163,7 +166,7 @@ async function answer(a: string, p: URLSearchParams): Promise<[number, unknown, 
     if (!/^tt\d{5,10}$/.test(tt)) return [400, { error: 'bad title id' }, 0];
     const f = await tmdb(`find/${tt}`, { external_source: 'imdb_id' });
     const hit = f && ((f.movie_results || [])[0] ? { k: 'movie', x: f.movie_results[0] } : (f.tv_results || [])[0] ? { k: 'tv', x: f.tv_results[0] } : null);
-    if (!hit) return [200, { tmdb: null, bg: '', titled: '', logo: '' }, 86400];
+    if (!hit) return [200, { tmdb: null, bg: '', titled: '', logo: '', poster: '' }, 86400];
     const im = await tmdb(`${hit.k}/${num(hit.x.id)}/images`, { include_image_language: 'en,null' });
     return [200, { tmdb: { kind: hit.k, id: num(hit.x.id) }, ...pickArt(hit.x, im) }, 7 * 86400];
   }
