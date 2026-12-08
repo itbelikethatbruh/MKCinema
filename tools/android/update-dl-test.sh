@@ -8,6 +8,14 @@ mkdir -p "$OUT"; P=com.mkcinema.app
 note() { echo "[$(date +%T)] $*" | tee -a "$OUT/steps.txt"; }
 screen() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | python3 -c "
 import sys, re, html; x = sys.stdin.read(); print(' | '.join(html.unescape(t) for t in re.findall(r'(?:text|content-desc)=\"([^\"]+)\"', x)))"; }
+# 12-08: fresh installs open on the first-run screens (language, then any start screens). The update waits until they
+# are done, so tap through them. tap "<exact text>" taps the centre of the first node with that text or description.
+tap() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; local xy; xy=$(adb shell cat /sdcard/ui.xml 2>/dev/null | python3 -c "
+import sys, re, html; x = sys.stdin.read(); want = sys.argv[1]
+for m in re.finditer(r'<node [^>]*>', x):
+    n = m.group(0); t = re.search(r'text=\"([^\"]*)\"', n); d = re.search(r'content-desc=\"([^\"]*)\"', n); b = re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"', n)
+    if b and want in (html.unescape(t.group(1)).strip() if t else '', html.unescape(d.group(1)).strip() if d else ''):
+        x1, y1, x2, y2 = map(int, b.groups()); print((x1 + x2) // 2, (y1 + y2) // 2); break" "$1"); [ -n "$xy" ] && adb shell input tap $xy && note "tapped $1"; }
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
 sleep 45
 adb install -r "$APK" 2>&1 | tee -a "$OUT/steps.txt"
@@ -19,6 +27,7 @@ res=FAIL; seenMB=""
 for i in $(seq 1 36); do
   sleep 5
   s=$(screen)
+  if echo "$s" | grep -q "Choose your language"; then tap "Continue →" || tap "Continue"; continue; fi
   m=$(echo "$s" | grep -oE "[0-9.]+ MB of [0-9.]+ MB[^|]*" | head -1); [ -n "$m" ] && { seenMB="$m"; note "progress: $m"; }
   if echo "$s" | grep -q "not signed by MKCinema"; then note "page: $(echo "$s" | grep -oE "The update did not finish[^|]*\| [^|]*")"; res=PASS; break; fi
   if echo "$s" | grep -qiE "did not start|Reason:"; then note "page: $s"; break; fi

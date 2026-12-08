@@ -693,3 +693,13 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Not verified: a real 120 Hz phone (no device here); whether the Android 15 view vote changes anything on Pixel (harmless where toolkit voting is off).
 - Risk/rollback: web mkc:hzOff=1 hides the row as before; native change only runs with the setting on (vote) or re-applies the same request.
 - New UI text: "Battery Saver is on, so Android holds every app at 60 Hz right now. Turn Battery Saver off and MKCinema runs at {0} Hz again.", "{0} fps · Battery Saver", "{0} fps · screen {1} Hz" (47 languages added)
+### 2026-12-08 05:40 · tools/android/update-dl-test.sh · own-download CI test fails on every Android PR
+- Status: fixed, verified by CI on this PR
+- Symptom: `own-download` (android-update-test.yml) RESULT: FAIL (progress seen: none) on PR 556 (twice) and PR 561; end.png shows the first-run "Choose your language" screen.
+- Root cause: the test installs a fresh app, which now opens on the live web app's first-run language screen; the update download waits until first-run is done, and the test never taps past it.
+- Fix: a tap "<text>" helper (uiautomator bounds) and the wait loop taps Continue whenever "Choose your language" shows.
+- Files: tools/android/update-dl-test.sh, HANDOFF.md
+- Commit: see PR
+- Verified by: bash -n; the tap helper's parser against a sample dump; the own-download job on this PR.
+- Risk/rollback: test-only.
+- New UI text: none
