@@ -109,7 +109,7 @@ ExitAsk.init();
       // for where the highlight rests (counting every button on Home took part of each remote press on slow TVs).
       // A redraw before then still finds the same button by its id, data and text. Rollback: mkc:tvSpeedOff=1
       if (typeof TV_SPEED_OFF !== 'undefined' && TV_SPEED_OFF) { last = { el, root, ctx: ctxOf(root), sig: sigOf(el), idx: place() }; return; }
-      const x = last = { el, root, ctx: ctxOf(root), sig: sigOf(el), idx: -1 };
+      const sec = el.closest('section[id], section[data-arr-k]'), x = last = { el, root, ctx: ctxOf(root), sig: sigOf(el), idx: -1, sec: sec ? (sec.id ? '#' + sec.id : 'k' + sec.dataset.arrK) : '' };
       cancelAnimationFrame(fiT); clearTimeout(fiS);
       fiT = requestAnimationFrame(() => { fiS = setTimeout(() => { if (last === x && el.isConnected) { try { x.idx = place(); } catch (err) { /* keep -1 */ } } }, 0); });
     } catch (err) { last = null; }
@@ -123,7 +123,9 @@ ExitAsk.init();
     const list = Nav.items(root).filter((el) => getComputedStyle(el).visibility !== 'hidden'); if (!list.length) return;
     /* 3.5.5: each button's place in the same count focusin made; of several matches the nearest to the old place wins */
     const at = new Map(); { let i = 0; for (const e of root.querySelectorAll('[data-nav], button, a[href], input, select, textarea, [tabindex="0"]')) { if (e.disabled || e.tabIndex < 0 || e.style.visibility === 'hidden') continue; at.set(e, i); i++; } }
-    const near = (arr) => { if (arr.length < 2 || x.idx < 0) return arr[0]; let best = arr[0], d = 1e9; for (const el of arr) { const q = Math.abs((at.has(el) ? at.get(el) : 1e6) - x.idx); if (q < d) { d = q; best = el; } } return best; };
+    const secOf = (e) => { const q = e.closest('section[id], section[data-arr-k]'); return q ? (q.id ? '#' + q.id : 'k' + q.dataset.arrK) : ''; };
+    // place not counted yet (the redraw came within the same frame): the same title in the same row wins
+    const near = (arr) => { if (arr.length > 1 && x.idx < 0 && x.sec) { const m = arr.find((e) => secOf(e) === x.sec); if (m) return m; } if (arr.length < 2 || x.idx < 0) return arr[0]; let best = arr[0], d = 1e9; for (const el of arr) { const q = Math.abs((at.has(el) ? at.get(el) : 1e6) - x.idx); if (q < d) { d = q; best = el; } } return best; };
     const s = x.sig, find = (f) => near(list.filter(f));
     const pick = (s.id && find((el) => el.id === s.id))
       || (s.data && find((el) => { const o = sigOf(el); return o.tag === s.tag && o.data === s.data; }))
