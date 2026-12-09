@@ -3493,6 +3493,39 @@ const Updater = {
   },
   /* 3.21.6-tv-update */
   tvDlNeed() { try { if (!IS_TV || localStorage.getItem('mkc:tvUpdOff') === '1') return false; } catch (e) { /* storage off */ } try { return this.noPerm === true || !(window.MKAndroid && typeof MKAndroid.updateProgress === 'function'); } catch (e) { return true; } },
+  /* 3.26.8 TV update permission. A TV app that may not install apps yet (Android's "Install unknown apps", off for
+     apps put on with Downloader) sends Update to Android's permission screen with a short toast, and nothing went on
+     after the person came back: they had to find Update again, so most never did (app 1.15.3 TVs stayed put).
+     Now: back from that screen, the update goes on by itself when the permission is there (app 1.17.4+), or the update
+     bar comes back with Update focused and the Downloader steps. When the screen never opened (some TVs have none),
+     the bar shows the Downloader steps at once. Counts feat upd_perm_ask/_ok/_back/_none. Rollback mkc:updPermOff=1. */
+  permAt: 0, permHid: false, permT: 0,
+  permOff() { try { return !IS_TV || localStorage.getItem('mkc:updPermOff') === '1'; } catch (e) { return !IS_TV; } },
+  permGo() {
+    if (this.permOff()) return;
+    this.permAt = Date.now(); this.permHid = false; clearTimeout(this.permT);
+    this.permT = setTimeout(() => {
+      if (!this.permAt || this.permHid) return;
+      this.permAt = 0;
+      // still here 4 s later: the download started in the app, or (no permission) Android had no screen to show
+      if (this.noPerm === true) { try { Usage.add('feat', 'upd_perm_none'); } catch (e) { /* counts off */ } this.permBar(); }
+    }, 4000);
+  },
+  permBar() { const v = this.v; if (!v || !v.android) return; try { if (window.MkUpdProg) MkUpdProg.stop(); } catch (e) { /* no bar */ } this.bar('app', v); },
+  /* the page is visible again; true when this took care of it */
+  permBack() {
+    if (!this.permAt || !this.permHid) return false;
+    const t = this.permAt; this.permAt = 0; clearTimeout(this.permT);
+    if (Date.now() - t > 10 * 60e3) return false;
+    try { Usage.add('feat', 'upd_perm_ask'); } catch (e) { /* counts off */ }
+    const v = this.v || {}, url = v.apk || 'https://mkcinema.app/download/MKCinema.apk';
+    let ok = false;
+    try { if (typeof MKAndroid.updateProgress === 'function') ok = !!MKAndroid.updateAuto(url); } catch (e) { ok = false; }
+    if (ok) { this.noPerm = false; try { Usage.add('feat', 'upd_perm_ok'); } catch (e) { /* counts off */ } if (window.MkUpdProg) MkUpdProg.show(v.android || '', true); return true; }
+    try { Usage.add('feat', 'upd_perm_back'); } catch (e) { /* counts off */ }
+    setTimeout(() => this.permBar(), 600);
+    return true;
+  },
   tvDl() { const el = $('#updBar'); const sm = el && el.querySelector('small'); if (sm) { sm.textContent = 'Open Downloader on your TV and enter 6400996 (or tv.mkcinema.app), then install over this one.'; return; } toast('Open Downloader on your TV and enter 6400996 (or tv.mkcinema.app), then install over this one.', 'info', 12000); },
   bar(kind, v) {
     let el = $('#updBar'); if (el) el.remove();
@@ -3510,7 +3543,7 @@ const Updater = {
     if (go) go.onclick = () => {
       if (kind === 'web') { go.disabled = true; this.swFetch().then(() => location.reload()); return; }
       const url = v.apk || 'https://mkcinema.app/download/MKCinema.apk';
-      if (canSelf) { let ok = false; try { ok = MKAndroid.update(url); } catch (e) { ok = false; } if (ok && window.MkUpdProg) MkUpdProg.show((Updater.v || {}).android || '', true); else toast(ok ? 'Downloading the update… the installer opens when it is done' : 'The download could not start', ok ? 'info' : 'err', 6000); if (ok) { el.remove(); Nav.settle(); } return; }
+      if (canSelf) { let ok = false; this.permGo(); try { ok = MKAndroid.update(url); } catch (e) { ok = false; } if (ok && IS_TV && this.noPerm === true && !this.permOff()) { /* Android's permission screen opens (its own toast says what to do); see permBack */ } else if (ok && window.MkUpdProg) MkUpdProg.show((Updater.v || {}).android || '', true); else toast(ok ? 'Downloading the update… the installer opens when it is done' : 'The download could not start', ok ? 'info' : 'err', 6000); if (ok) { el.remove(); Nav.settle(); } return; }
       window.open(url, '_blank', 'noopener');
     };
   },
@@ -3521,7 +3554,7 @@ const Updater = {
     const pb = back; back = function (...a) { const el = onTvBar(); if (el) { el.remove(); Nav.settle(); return; } return pb.apply(this, a); };
     setTimeout(() => this.check(true), 20000);
     setInterval(() => this.check(), this.EVERY);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.away = Date.now(); return; } if (this.applyQuiet()) return; this.away = 0; this.check(); }); // 3.12.1
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.away = Date.now(); if (this.permAt) this.permHid = true; return; } if (this.permBack()) return; if (this.applyQuiet()) return; this.away = 0; this.check(); }); // 3.12.1
   },
 };
 Updater.init();
@@ -3573,7 +3606,7 @@ const Updates = {
     if (id === 'web') { this.busy = 'web'; this.paint(); Updater.swFetch(8000).then(() => location.reload()); return; }
     if (id === 'app') {
       const url = v.apk || 'https://mkcinema.app/download/MKCinema.apk';
-      if (this.canSelf()) { let ok = false; try { ok = MKAndroid.update(url); } catch (e) { ok = false; } if (ok && window.MkUpdProg) MkUpdProg.show((Updater.v || {}).android || '', true); else toast(ok ? 'Downloading the update… the installer opens when it is done' : 'The download could not start', ok ? 'info' : 'err', 6000); return; }
+      if (this.canSelf()) { let ok = false; Updater.permGo(); try { ok = MKAndroid.update(url); } catch (e) { ok = false; } if (ok && IS_TV && Updater.noPerm === true && !Updater.permOff()) { /* Android's permission screen opens (its own toast says what to do); see permBack */ } else if (ok && window.MkUpdProg) MkUpdProg.show((Updater.v || {}).android || '', true); else toast(ok ? 'Downloading the update… the installer opens when it is done' : 'The download could not start', ok ? 'info' : 'err', 6000); return; }
       window.open(url, '_blank', 'noopener'); return;
     }
     if (id === 'desk') { window.open(v[`${x.plat}Url`] || this.DL[x.plat] || 'https://mkcinema.app/#download', '_blank', 'noopener'); toast('The download opens in your browser. Run it and it installs over this one. Your settings stay.', 'info', 7000); }
