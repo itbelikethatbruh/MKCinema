@@ -2249,19 +2249,22 @@ CFG_HOOKS.push((k) => { if (k === 'customCss') CustomCss.apply(); });
    addons stay hidden unless the viewer confirms they are 18 or older. MKCinema recommends none of them. */
 /* TV text boxes: landing on one with the remote must not pop the on-screen keyboard (it covers the screen and, on Fire TV,
    fights the remote). The box is read-only with inputmode none (some TV keyboards ignore one of the two) until OK is pressed
-   on it; once the remote leaves it, it goes back to that state. */
+   on it; once the remote leaves it, it goes back to that state.
+   That OK press is caught on the way down at the document, before the box sees it: TV engines before Chrome 89 run a
+   box's own listeners in the order they were added, so a box's own "Enter = send" (Sign in, Connect, Unlock) added
+   before this guard ran on the press meant to open it ("Enter your password") instead of letting the person type. */
 const TvType = {
   guard(el) {
     if (!el || el._tvType) return; el._tvType = true;
     const arm = () => { el.setAttribute('inputmode', 'none'); el.readOnly = true; el.dataset.tvArmed = '1'; };
     arm();
-    el.addEventListener('keydown', (e) => {
-      if ((e.key === 'Enter' || e.keyCode === 23) && el.dataset.tvArmed) {
-        e.preventDefault(); e.stopPropagation(); if (window.MkTvKb && MkTvKb.want()) { MkTvKb.open(el); return; } delete el.dataset.tvArmed; el.readOnly = false; el.setAttribute('inputmode', 'search');
-        el.blur(); setTimeout(() => { el.focus({ preventScroll: true }); try { el.click(); } catch (x) { /* none */ } }, 30);
-      }
-    }, true);
     el.addEventListener('blur', () => { if (!el.dataset.tvArmed) setTimeout(() => { if (document.activeElement !== el) arm(); }, 60); });
+  },
+  unarm(e) {
+    const el = e.target;
+    if (!el || !el._tvType || !el.dataset || !el.dataset.tvArmed || !(e.key === 'Enter' || e.keyCode === 23)) return;
+    e.preventDefault(); e.stopPropagation(); if (window.MkTvKb && MkTvKb.want()) { MkTvKb.open(el); return; } delete el.dataset.tvArmed; el.readOnly = false; el.setAttribute('inputmode', 'search');
+    el.blur(); setTimeout(() => { el.focus({ preventScroll: true }); try { el.click(); } catch (x) { /* none */ } }, 30);
   },
   /* 2.84.4: a box the viewer opened in order to type (Search) is ready at once, keyboard up, without a second OK */
   open(el) {
@@ -2271,6 +2274,7 @@ const TvType = {
     el.blur(); setTimeout(() => { el.focus({ preventScroll: true }); try { el.click(); } catch (x) { /* none */ } }, 30);
   },
 };
+document.addEventListener('keydown', (e) => TvType.unarm(e), true);
 /* ---------------- 2.41.0 Addon Finder ----------------
    Search the community addon lists and install in one press. The list is a small copy that ships with the app
    (addons/directory.json, rebuilt at every release from stremio-addons.net and Stremio's own addon catalog), so it
