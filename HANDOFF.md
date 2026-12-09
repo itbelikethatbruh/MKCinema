@@ -739,3 +739,14 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: Playwright phone 412 px + tablet 820 px on source and split builds: button 38x38 at the pill end, same size as Miko/bell; tap opens Who's watching; switching seat shows the new animal after reload; 0 page errors.
 - Risk/rollback: hidden with 1 seat; `mkc:portraitOff=1` still removes the phone layout.
 - New UI text: none (aria label reuses "Who’s watching?")
+
+### 2026-12-09 00:40 · UI / TV remote · password box could not be opened with OK on older TV engines
+- Status: fixed, not verified on device (verified on a real Chromium 83 engine)
+- Symptom: Android TV (Reddit, "password box unable to select after startup"): OK on the Settings › Account password box showed "Sign in: Enter your password" instead of opening the box; OK on the first-start debrid key box showed "Pick your debrid service first" and moved the highlight away; Unlock synced keys the same. device: tv (engines before Chrome 89).
+- Root cause: `TvType.guard` (mkc-28-big-screen-release.js) caught the opening OK with a capture listener on the box itself. Before Chrome 89 a target's listeners run in the order they were added, so the box's own Enter listener (Account bind, MkKeyStep.after, sk-pass), added before the guard, ran first.
+- Fix: the open-on-OK step is `TvType.unarm`, run from one document capture listener, so it runs before anything on the box in every engine. Enter in an open box still sends.
+- Files: src/app/js/mkc-28-big-screen-release.js, app/index.html
+- Commit: see PR
+- Verified by: web-src check; minify + csp-hash; es-check 0; stub grep 0; smoke-web app + minified OK; journey-check /tmp/web --devices=tv 66 pass 0 problems; Chromium 83 headless with TV app UA: Account email/password and key box open on OK and take typing, no toast; Enter in the open box still runs Sign in / Connect. Live 3.26.3 on the same rig shows the toasts.
+- Risk/rollback: document-level keydown capture listeners added later still see the press; listeners on the box and its ancestors no longer see the opening OK (intended). No switch.
+- New UI text: none
