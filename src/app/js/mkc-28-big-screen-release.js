@@ -2828,14 +2828,24 @@ const TvHome = {
           const d = r.top - top + r.height / 2 - (sp + (h - sp) / 2);
           if (Math.abs(d) > 6) (lay || window).scrollBy({ top: d, behavior: quick || window.MK_INSTANT ? 'auto' : 'smooth' });
         };
-        let r;
-        try { r = focus(el, quick); } finally { delete el.scrollIntoView; }
-        if (rail.scrollWidth > rail.clientWidth + 2) {
+        // the row is measured before the highlight moves (3.27 TV speed): measured after it, the new highlight's
+        // styles had to be worked out a second time inside the same key press, which cost slow TVs a frame on every press
+        // (not with "Highlighted poster turns wide", where moving on narrows the last poster and shifts this one)
+        // Rollback: localStorage mkc:tvSpeedOff=1
+        const measure = () => {
+          if (!(rail.scrollWidth > rail.clientWidth + 2)) return -1;
           // measured from layout offsets, not on-screen boxes: the selected poster is scaled up, and measuring its
           // scaled box made every press land a few pixels short and slide back (a visible shudder)
           const first = rail.firstElementChild, ml = (x) => parseFloat(getComputedStyle(x).marginLeft) || 0;
           // a Top 10 rank number sits in the card's left margin, so it stays in view
-          const left = Math.max(0, Math.min(rail.scrollWidth - rail.clientWidth, ml(first) + el.offsetLeft - first.offsetLeft - ml(el)));
+          return Math.max(0, Math.min(rail.scrollWidth - rail.clientWidth, ml(first) + el.offsetLeft - first.offsetLeft - ml(el)));
+        };
+        const pre = !TV_SPEED_OFF && !(window.FocusWide && FocusWide.on && FocusWide.on());
+        let left = pre ? measure() : -1;
+        let r;
+        try { r = focus(el, quick); } finally { delete el.scrollIntoView; }
+        if (!pre) left = measure();
+        if (left >= 0) {
           if (Math.abs(left - (rail._tw && rail._tw.raf ? rail._tw.to : rail.scrollLeft)) > 1) {
             // 2.94.2: old sticks jump straight there (every glide frame is a full redraw on them)
             if (window.MK_INSTANT) { if (rail._tw && rail._tw.raf) { cancelAnimationFrame(rail._tw.raf); rail._tw.raf = 0; } rail.scrollLeft = left; }

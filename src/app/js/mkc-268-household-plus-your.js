@@ -707,7 +707,9 @@ const HeroText = {
   /* 2.75.7 hero fit */
   fit(p, tries) {
     const full = (p.dataset.mkFull !== undefined && p.dataset.mkShown === p.textContent) ? p.dataset.mkFull : p.textContent;
-    p.dataset.mkFull = full; p.textContent = full; p.dataset.mkShown = full;
+    // only what changed is written: while the text is not laid out yet this runs again every frame (up to 30), and each
+    // write woke every page-wide watcher and forced a new layout on TVs
+    if (p.dataset.mkFull !== full) p.dataset.mkFull = full; if (p.textContent !== full) p.textContent = full; if (p.dataset.mkShown !== full) p.dataset.mkShown = full;
     if (!full) return;
     if (!p.clientHeight) { if ((tries || 0) < 30) requestAnimationFrame(() => this.fit(p, (tries || 0) + 1)); return; }
     const over = () => p.scrollHeight > p.clientHeight + 1;

@@ -805,3 +805,25 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: err-fixes.cjs: focusin on window with the picker open = no error (live: "parameter 1 is not of type 'Node'").
 - Risk/rollback: none needed.
 - New UI text: none
+
+### 2026-12-09 22:30 · UI / TV remote · Down from the first poster landed on the second poster of the next row
+- Status: fixed, verified in browser (TV rig)
+- Symptom: Reddit report (Android TV): first poster in a row, Down, highlight goes to the 2nd poster below.
+- Root cause: `Nav.move` scored Up/Down candidates by middle points. From a wide tile (Networks row, 320 px) the 2nd poster below sat nearer the tile's middle than the 1st.
+- Fix: Up/Down from one row into another lines items up by their starting edge (right edge in RTL).
+- Files: src/app/js/application-views-detail-player-studio.js, app/index.html
+- Commit: see PR
+- Verified by: tvr.cjs walk on a 960x540 TV rig: 27 wrong jumps in 9 runs on 3.26.7, 0 after. journey-check TV 66/0, phone 53/0.
+- Risk/rollback: `localStorage['mkc:tvSpeedOff']='1'`.
+- New UI text: none
+
+### 2026-12-09 22:30 · UI / TV Home · each remote stop made ~170 page changes and slow TVs fell behind
+- Status: fixed, verified in browser (TV rig, CPU 6x)
+- Symptom: Reddit report "really slow" on Android TV (Matinee, Top menu, many addon rows).
+- Root cause: banner description fit rewrote its text and 2 data attributes every frame for up to 30 frames; phone tabs fit and TV banner fit removed absent classes; Premiere re-set `<html>` classes and the row strip every press; each change woke 3 page-wide MutationObservers (one re-measured every row). Rail focus measured the row after the highlight moved (2nd forced style pass). Up/Down measured title-line buttons in rows the browser was skipping. The focus-stay helper counted every button on each focus.
+- Fix: write only on change (contains() guards), measure the row before focus (not with Highlighted poster turns wide), skip far / wrong-side Home rows as a whole, count the focus place after the frame.
+- Files: src/app/js/mkc-268-household-plus-your.js, mk-phone-more-js-phones-sections-pill.js, mk-362-hero-fit-tv-banner-fit.js, mk-330-premiere-premiere-s-new.js, mkc-28-big-screen-release.js, exit-prompt.js, application-views-detail-player-studio.js, app/index.html
+- Commit: see PR
+- Verified by: tvm.cjs 4 interleaved pairs: CPU work during a 30-press Home walk 14.6 -> 11.5 s, script -28%, page changes -49%, press median 140 -> 124 ms. Minified copy: es-check 0, smoke ok, journeys TV 66/0, phone 53/0. Slowest presses (p95) not clearly better.
+- Risk/rollback: `localStorage['mkc:tvSpeedOff']='1'` (the write guards need none).
+- New UI text: none

@@ -99,10 +99,20 @@ ExitAsk.init();
     text: (el.textContent || '').trim().slice(0, 40),
   });
   const ctxOf = (root) => `${(root && root.id) || ''}|${root && root.id === 'detail' && typeof D === 'object' && D && D.meta ? D.meta.id : ''}`;
-  let last = null, q = 0, fiT = 0;
+  let last = null, q = 0, fiT = 0, fiS = 0;
   document.addEventListener('focusin', (e) => {
     const el = e.target; if (!el || el === document.body || !el.matches) return;
-    try { const root = Nav.root(); if (!root || root.id === 'hud' || !root.contains(el)) { last = null; return; } let idx = -1, i = 0; for (const e of root.querySelectorAll('[data-nav], button, a[href], input, select, textarea, [tabindex="0"]')) { if (e === el) { idx = i; break; } if (!(e.disabled || e.tabIndex < 0 || e.style.visibility === 'hidden')) i++; } last = { el, root, ctx: ctxOf(root), sig: sigOf(el), idx }; } catch (err) { last = null; }
+    try {
+      const root = Nav.root(); if (!root || root.id === 'hud' || !root.contains(el)) { last = null; return; }
+      const place = () => { let idx = -1, i = 0; for (const e of root.querySelectorAll('[data-nav], button, a[href], input, select, textarea, [tabindex="0"]')) { if (e === el) { idx = i; break; } if (!(e.disabled || e.tabIndex < 0 || e.style.visibility === 'hidden')) i++; } return idx; };
+      // 3.27 TV speed: the button's place among all of the panel's buttons is counted after the frame is drawn, and only
+      // for where the highlight rests (counting every button on Home took part of each remote press on slow TVs).
+      // A redraw before then still finds the same button by its id, data and text. Rollback: mkc:tvSpeedOff=1
+      if (typeof TV_SPEED_OFF !== 'undefined' && TV_SPEED_OFF) { last = { el, root, ctx: ctxOf(root), sig: sigOf(el), idx: place() }; return; }
+      const x = last = { el, root, ctx: ctxOf(root), sig: sigOf(el), idx: -1 };
+      cancelAnimationFrame(fiT); clearTimeout(fiS);
+      fiT = requestAnimationFrame(() => { fiS = setTimeout(() => { if (last === x && el.isConnected) { try { x.idx = place(); } catch (err) { /* keep -1 */ } } }, 0); });
+    } catch (err) { last = null; }
   }, true);
   const restore = () => {
     const a = document.activeElement; if (a && a !== document.body) return;

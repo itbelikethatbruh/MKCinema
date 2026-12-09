@@ -27,8 +27,8 @@
       const on = live();
       de.classList.toggle('mk-pm', on);
       const all = [...tabsEl.querySelectorAll('.tab')];
-      all.forEach(t => t.classList.remove('mk-pm-out'));
-      btn.classList.remove('mk-pm-show');
+      all.forEach(t => { if (t.classList.contains('mk-pm-out')) t.classList.remove('mk-pm-out'); }); // an absent class removed still counts as a change
+      if (btn.classList.contains('mk-pm-show')) btn.classList.remove('mk-pm-show');
       if (!on) { close(); return; }
       if (fits()) { close(); return; }
       btn.classList.add('mk-pm-show');

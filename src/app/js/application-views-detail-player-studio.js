@@ -2420,6 +2420,8 @@ if (typeof IS_TV !== 'undefined' && IS_TV) setInterval(() => {
     Nav.settle();
   } catch (e) { /* never break the app */ }
 }, 500);
+/* 3.27 TV speed + row Down fix. Rollback: localStorage mkc:tvSpeedOff=1 */
+const TV_SPEED_OFF = (function () { try { return localStorage.getItem('mkc:tvSpeedOff') === '1'; } catch (e) { return false; } })();
 const Nav = {
   root() {
     for (const id of ['castLayer', 'partyLayer']) if (!$(`#${id}`).hidden) return $(`#${id}`);
@@ -2435,9 +2437,19 @@ const Nav = {
   cvOn: !(function(){try{return localStorage.getItem("mkc:fastScreensOff")==="1"||localStorage.getItem("mkc:navCvOff")==="1"}catch(e){return false}})(),
   items(root) {
     const out = [], rects = this.rects; rects.clear();
-    const railR = new Map(), vh = innerHeight;
+    const railR = new Map(), vh = innerHeight, secR = new Map(), hr = !TV_SPEED_OFF && root.id === 'app' && !!document.getElementById('homeRows');
     for (const el of root.querySelectorAll('[data-nav], button, a[href], input, select, textarea, [tabindex="0"]')) {
       if (el.disabled || el.tabIndex < 0 || el.style.visibility === 'hidden') continue;
+      // 3.27 TV speed: a Home row far off screen (or, going up or down, wholly on the other side) is left out as a whole:
+      // the buttons in its title line were measured one by one, which laid out rows the browser was skipping
+      if (hr) {
+        const sec = el.closest('#homeRows > section');
+        if (sec) {
+          let ok = secR.get(sec);
+          if (ok === undefined) { const q = sec.getBoundingClientRect(), vh2 = Nav.vHint; ok = !(q.height > 0) || (q.bottom > -vh * 1.5 && q.top < vh * 2.5 && !(vh2 && (vh2.dir === 'down' ? q.bottom <= vh2.top + 4 : q.top >= vh2.bottom - 4))); secR.set(sec, ok); }
+          if (!ok) continue;
+        }
+      }
       const pr = el.parentElement;
       if (pr && pr.classList.contains('rail')) {
         let rr = railR.get(pr);
@@ -2448,7 +2460,11 @@ const Nav = {
         if (rr === undefined) {
           let skip = false;
           if (Nav.cvOn && pr.checkVisibility && !pr.checkVisibility({ contentVisibilityAuto: true })) { const sec = pr.closest('section'); if (sec) { const q = sec.getBoundingClientRect(); skip = q.bottom <= 0 || q.top >= vh; } }
-          if (skip) rr = false; else { const b = pr.getBoundingClientRect(); rr = b.bottom > -vh * 1.5 && b.top < vh * 2.5; }
+          if (skip) rr = false; else {
+            const b = pr.getBoundingClientRect(); rr = b.bottom > -vh * 1.5 && b.top < vh * 2.5;
+            // 3.27 TV speed: Up or Down from a row never lands in a row on the other side, so its posters are not measured
+            const vh2 = Nav.vHint; if (rr && vh2 && (vh2.dir === 'down' ? b.bottom <= vh2.top + 4 : b.top >= vh2.bottom - 4)) rr = false;
+          }
           railR.set(pr, rr);
         }
         if (!rr) continue;
@@ -2467,7 +2483,7 @@ const Nav = {
     do { el = dir === 'right' ? el.nextElementSibling : el.previousElementSibling; } while (el && !el.matches('[data-nav]'));
     return el && !el.closest('[hidden]') ? el : null;
   },
-  mem: new WeakMap(), auto: null, settleT: 0,
+  mem: new WeakMap(), auto: null, settleT: 0, vHint: null,
   // 3.21 fast screens: focus first, then the class (guarded), so focus() does not force a style pass. Off: mkc:navOrderOff=1
   orderOn: !(function(){try{return localStorage.getItem("mkc:fastScreensOff")==="1"||localStorage.getItem("mkc:navOrderOff")==="1"}catch(e){return false}})(),
   focus(el, fast) {
@@ -2555,7 +2571,10 @@ const Nav = {
     const root = this.root();
     const cur = root.contains(document.activeElement) && document.activeElement !== document.body ? document.activeElement : null;
     if (cur && (dir === 'left' || dir === 'right')) { const n = this.step(cur, dir); if (n) { this.focus(n, fast); return; } }
-    const list = this.items(root); if (!list.length) return;
+    // Up/Down from a poster: rows wholly on the other side are left out of the measuring (see items)
+    const vHint = !TV_SPEED_OFF && cur && (dir === 'up' || dir === 'down') && cur.parentElement && cur.parentElement.classList.contains('rail') && !cur.closest('[data-nav-lane]') && !cur.getAttribute(dir === 'down' ? 'data-nav-down' : 'data-nav-up');
+    if (vHint) { const q = cur.parentElement.getBoundingClientRect(); Nav.vHint = { dir, top: q.top, bottom: q.bottom }; }
+    let list; try { list = this.items(root); } finally { Nav.vHint = null; } if (!list.length) return;
     if (!cur) { if (IS_TV || this.kb) this.restore(fast); else this.focus(list[0]); return; }
     // 2.67.1 tv-playback: a lane (a film's cast and crew names) is one stop going up or down; Left and Right walk its names
     const lane = cur.closest('[data-nav-lane]'), vert = dir === 'up' || dir === 'down';
@@ -2566,11 +2585,16 @@ const Nav = {
     let best = null, bestScore = Infinity;
     /* 3.5.8: TV Left/Right: something in the same line wins over anything above or below; on Home nothing else counts */
     const inLine = (IS_TV || this.kb) && !vert && !lane && (root.id === 'app' || root.id === 'detail'); let off = null, offScore = Infinity;
+    // Up/Down from a row into another row lines items up by their starting edge, not their middle: from the first wide
+    // tile of a row the first poster below is picked, not the second one that happens to sit under the tile's middle
+    const cRail = !TV_SPEED_OFF && vert && !lane && cur.parentElement && cur.parentElement.classList.contains('rail') ? cur.parentElement : null;
+    const rtl = !!cRail && getComputedStyle(cRail).direction === 'rtl';
     for (const el of list) {
       if (el === cur || el.contains(cur) || cur.contains(el)) continue;
       if (lane && vert && lane.contains(el)) continue;
       const b = this.rects.get(el) || el.getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2;
-      const dx = bx - ax, dy = by - ay;
+      const er = cRail && el.parentElement, edge = !!er && er !== cRail && er.classList.contains('rail');
+      const dx = edge ? (rtl ? b.right - a.right : b.left - a.left) : bx - ax, dy = by - ay;
       let main, cross, overlap;
       if (dir === 'left' || dir === 'right') { main = dir === 'right' ? dx : -dx; cross = Math.abs(dy); overlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0; }
       else { main = dir === 'down' ? dy : -dy; cross = Math.abs(dx); overlap = Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0; }
