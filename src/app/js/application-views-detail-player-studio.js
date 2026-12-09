@@ -1535,7 +1535,7 @@ async function closePlayer() {
   if (document.fullscreenElement && !window.MkKeepFull) document.exitFullscreen().catch(() => {});
   try { if (video.webkitDisplayingFullscreen && video.webkitExitFullscreen) video.webkitExitFullscreen(); } catch (e) { /* not in Apple's video full screen */ }
   $('#player').classList.remove('full'); cancelAnimationFrame(P.raf);
-  closeDrawers(); $('#subMenu').hidden = true; $('#optMenu').hidden = true; P.aspect = 'fit'; P.zoom = 1; applyPicture(); setLock(false); releaseWake();
+  closeDrawers(); $('#subMenu').hidden = true; $('#optMenu').hidden = true; P.aspect = PicFit.start(); P.zoom = 1; applyPicture(); setLock(false); releaseWake();
   P.ctx = null; P.stream = null; if (window.MkRec) MkRec.playing(null);
   if (S.view === 'home') renderHome(); if (S.view === 'library') renderLibrary();
   if (!$('#detail').hidden && D.meta) {
@@ -1608,14 +1608,35 @@ $('#pBack').onclick = () => seekBy(-step(-1)); $('#pFwd').onclick = () => seekBy
 $('#pmBack').onclick = () => { seekBy(-step(-1)); seekFx(-1); }; $('#pmFwd').onclick = () => { seekBy(step()); seekFx(1); };
 /* Picture: aspect ratio (VLC-style forced ratios) and zoom */
 const ASPECTS = [['fit', 'Fit'], ['crop', 'Crop bars'], ['fill', 'Fill'], ['stretch', 'Stretch'], ['16:9', '16:9'], ['4:3', '4:3'], ['21:9', '21:9']];
-P.aspect = 'fit'; P.zoom = 1;
+/* 3.26.5: every film loads the same way. Phones (screens wider than 16:9) start each film on Fill, so a 16:9 file, or a
+   wide film inside a 16:9 file with black bars in the picture, spans the whole width instead of sitting in a box with
+   bars on all four sides. On phones Fill fills the width only: a film wider than the screen keeps its shape (nothing is
+   cut at the sides) and a near-square 4:3 picture stays fitted (filling would cut off too much). A pick in Settings ›
+   Picture or a pinch is remembered for the next film on this device. Rollback: localStorage['mkc:fillOff']='1'. */
+const PicFit = {
+  off() { try { return localStorage.getItem('mkc:fillOff') === '1'; } catch (e) { return false; } },
+  phone() {
+    if (IS_TV || !matchMedia('(pointer: coarse)').matches) return false;
+    const a = screen.width || innerWidth, b = screen.height || innerHeight;
+    return Math.max(a, b) / Math.max(1, Math.min(a, b)) >= 1.9;
+  },
+  start() { if (this.off()) return 'fit'; const s = Store.get('picFit', ''); return /^(fit|fill|crop)$/.test(s) ? s : this.phone() ? 'fill' : 'fit'; },
+  keep(a) { if (!this.off() && /^(fit|fill|crop)$/.test(a)) Store.set('picFit', a); },
+  /* Fill = cover the screen; on phones only when the film is narrower than the screen and at least 1.6:1 */
+  cover(vw, vh) {
+    if (this.off() || !this.phone() || !(vw > 0 && vh > 0)) return true;
+    const r = $('#stage').getBoundingClientRect(), va = vw / vh;
+    return !(r.width > 0 && r.height > 0) || (va < r.width / r.height && va >= 1.6);
+  },
+};
+P.aspect = PicFit.start(); P.zoom = 1;
 function applyPicture() {
   if (window.MkNative && MkNative.active) MkNative.picture();
   const v = video, a = P.aspect || 'fit';
   v.style.width = ''; v.style.height = ''; v.style.margin = ''; P.crop = 1;
   if (a === 'crop') P.crop = CropBars.scale();
   if (a === 'crop') v.style.objectFit = 'contain';
-  else if (a === 'fit' || a === 'fill' || a === 'stretch') v.style.objectFit = { fit: 'contain', fill: 'cover', stretch: 'fill' }[a];
+  else if (a === 'fit' || a === 'fill' || a === 'stretch') v.style.objectFit = a === 'fill' && !PicFit.cover(v.videoWidth, v.videoHeight) ? 'contain' : { fit: 'contain', fill: 'cover', stretch: 'fill' }[a];
   else {
     const [x, y] = a.split(':').map(Number), R = x / y, st = $('#stage').getBoundingClientRect();
     let w = st.width, h = w / R; if (h > st.height) { h = st.height; w = h * R; }
@@ -1623,7 +1644,8 @@ function applyPicture() {
   }
   const z = (P.zoom || 1) * (P.crop || 1); v.style.transform = z !== 1 ? `scale(${z.toFixed(4)})` : '';
 }
-addEventListener('resize', () => { if (!$('#player').hidden && (P.aspect.includes(':') || P.aspect === 'crop')) applyPicture(); });
+addEventListener('resize', () => { if (!$('#player').hidden && (P.aspect.includes(':') || P.aspect === 'crop' || P.aspect === 'fill')) applyPicture(); });
+video.addEventListener('resize', () => { if (P.aspect === 'fill' && !$('#player').hidden) applyPicture(); }); // 3.26.5: the film's size is known
 /* Lock: hides every control so a pocket or a stray thumb can't pause or seek */
 function setLock(on) {
   P.locked = on; $('#player').classList.toggle('locked', on); $('#pUnlock').hidden = true;
@@ -1644,8 +1666,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
   $('#stage').addEventListener('touchend', () => {
     if (!d0 || P.locked) { d0 = 0; return; }
     const k = d1 / d0; d0 = 0;
-    if (k > 1.15 && P.aspect !== 'fill') { P.aspect = 'fill'; applyPicture(); toast('Fill screen'); }
-    else if (k < .87 && P.aspect !== 'fit') { P.aspect = 'fit'; P.zoom = 1; applyPicture(); toast('Fit to screen'); }
+    if (k > 1.15 && P.aspect !== 'fill') { P.aspect = 'fill'; PicFit.keep('fill'); applyPicture(); toast('Fill screen'); }
+    else if (k < .87 && P.aspect !== 'fit') { P.aspect = 'fit'; P.zoom = 1; PicFit.keep('fit'); applyPicture(); toast('Fit to screen'); }
   }, { passive: true });
 })();
 function seekFx(dir) {
@@ -2097,7 +2119,7 @@ function renderOptMenu() {
   $$('[data-speed]', m).forEach((b) => b.addEventListener('click', () => { video.playbackRate = Number(b.dataset.speed); renderOptMenu(); }));
   $$('[data-level]', m).forEach((b) => b.addEventListener('click', () => { P.hls.currentLevel = Number(b.dataset.level); renderOptMenu(); }));
   $$('[data-audio]', m).forEach((b) => b.addEventListener('click', () => { const i = Number(b.dataset.audio); if (P.hls && P.hls.audioTracks.length > 1) P.hls.audioTrack = i; else Array.from(video.audioTracks).forEach((t, k) => { t.enabled = k === i; }); renderOptMenu(); }));
-  $$('[data-fit]', m).forEach((b) => b.addEventListener('click', () => { P.aspect = b.dataset.fit; CropBars.m = null; applyPicture(); renderOptMenu(); if (P.aspect === 'crop') CropBars.chosen(); }));
+  $$('[data-fit]', m).forEach((b) => b.addEventListener('click', () => { P.aspect = b.dataset.fit; PicFit.keep(P.aspect); CropBars.m = null; applyPicture(); renderOptMenu(); if (P.aspect === 'crop') CropBars.chosen(); }));
   $$('[data-zoom]', m).forEach((b) => b.addEventListener('click', () => { P.zoom = Number(b.dataset.zoom); applyPicture(); renderOptMenu(); }));
   const lk = $('[data-lock]', m); if (lk) lk.onclick = () => { m.hidden = true; setLock(true); };
   const amb = $('[data-amb]', m); if (amb) amb.onclick = () => { $('#pAmb').click(); renderOptMenu(); };

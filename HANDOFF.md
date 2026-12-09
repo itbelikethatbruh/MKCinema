@@ -750,3 +750,14 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: web-src check; minify + csp-hash; es-check 0; stub grep 0; smoke-web app + minified OK; journey-check /tmp/web --devices=tv 66 pass 0 problems; Chromium 83 headless with TV app UA: Account email/password and key box open on OK and take typing, no toast; Enter in the open box still runs Sign in / Connect. Live 3.26.3 on the same rig shows the toasts.
 - Risk/rollback: document-level keydown capture listeners added later still see the press; listeners on the box and its ancestors no longer see the opening OK (intended). No switch.
 - New UI text: none
+
+### 2026-12-09 01:55 · Player / phones · films boxed with black bars on all four sides, each film sized differently
+- Status: fixed, not verified on device
+- Symptom: Android phone sideways: many films sat in a box with bars left, right, top and bottom; others filled the width.
+- Root cause: the player always started on Fit and reset to Fit after every film. A 16:9 file with a wide film and black bars baked into the picture, fitted on a 20:9 phone, leaves bars at the sides plus the baked bars above and below. The report screenshot matches this exactly (2389/2992 px = 16:9 at full height, 2.35:1 picture inside).
+- Fix: `PicFit` (application-views-detail-player-studio.js): phones (touch, not TV, screen >= 1.9:1) start every film on Fill; on phones Fill covers only when the film is narrower than the screen and at least 1.6:1 (wider films and 4:3 keep their shape). The Aspect ratio pick or a pinch is remembered per device (`mkc:picFit`). Native mpv picture (mk-2941) follows the same rule; picture re-applied on the video's `resize`.
+- Files: src/app/js/application-views-detail-player-studio.js, src/app/js/mk-2941-fs-fire-stick-fixes.js, app/index.html
+- Commit: see PR
+- Verified by: web-src check; minify + csp-hash; es-check 0; stub grep 0; smoke-web minified desktop + phone OK; Playwright 998x448 phone on source and minified: 16:9 with baked bars and 16:9 fill the width, 2.39 and 4:3 unchanged; 1280x800 tablet unchanged (Fit); pick Fit is kept for the next film; rollback works.
+- Risk/rollback: `localStorage['mkc:fillOff']='1'` restores Fit start, cover Fill and no memory. 16:9 films lose about 10% at top and bottom on 20:9 phones (pick Fit to keep it, remembered).
+- New UI text: none

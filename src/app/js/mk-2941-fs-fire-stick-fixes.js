@@ -22,11 +22,12 @@
       if (!this.active) return;
       const a = P.aspect || 'fit'; let crop = 1;
       if (a === 'crop') { try { crop = CropBars.scale() || 1; } catch (e) { crop = 1; } }
-      if (a === 'fill') { this.cmd('aspect', '-1').catch(() => {}); this.cmd('fill', '1').catch(() => {}); }
+      // 3.26.5: on phones Fill covers only where it cuts nothing at the sides (PicFit.cover); otherwise the film's shape
+      if (a === 'fill' && (typeof PicFit === 'undefined' || PicFit.cover(Number(this.st.w) || 0, Number(this.st.h) || 0))) { this.cmd('aspect', '-1').catch(() => {}); this.cmd('fill', '1').catch(() => {}); }
       else {
         this.cmd('fill', '0').catch(() => {});
         const st = $('#stage').getBoundingClientRect();
-        this.cmd('aspect', a === 'fit' || a === 'crop' ? '-1' : a === 'stretch' ? (st.width / Math.max(1, st.height)).toFixed(3) : a).catch(() => {});
+        this.cmd('aspect', a === 'fit' || a === 'crop' || a === 'fill' ? '-1' : a === 'stretch' ? (st.width / Math.max(1, st.height)).toFixed(3) : a).catch(() => {});
       }
       this.cmd('zoom', ((P.zoom || 1) * crop).toFixed(4)).catch(() => {});
       if (typeof PxPicture !== 'undefined') { const p = PxPicture.get(); this.cmd('eq', JSON.stringify({ brightness: p.b - 100, contrast: p.c - 100, saturation: p.s - 100 })).catch(() => {}); }
