@@ -67,10 +67,13 @@
   }
   /* the Back-check signature (about 15 selector queries every 400 ms) is reused while a film plays with the controls hidden */
   if (F.bg && typeof Health === 'object' && Health && typeof Health.sig === 'function') {
-    const sg = Health.sig; let last = null, at = 0;
+    /* 3.26.7 back count: only a signature taken while the controls were already hidden is reused. Back that hid the controls
+       (TV) used to get the "controls shown" signature from just before, so it was counted as err:back_noop:player. */
+    const sg = Health.sig; let last = null, at = 0, lastIdle = false;
     Health.sig = function () {
-      try { const h = document.getElementById('hud'); if (last && open() && !video.paused && h && h.classList.contains('idle') && Date.now() - at < 5000) return last; } catch (e) { /* fresh */ }
-      last = sg.apply(this, arguments); at = Date.now(); return last;
+      let idle = false;
+      try { const h = document.getElementById('hud'); idle = !!(h && h.classList.contains('idle')); if (last && lastIdle && idle && open() && !video.paused && Date.now() - at < 5000) return last; } catch (e) { /* fresh */ }
+      last = sg.apply(this, arguments); at = Date.now(); lastIdle = idle; return last;
     };
   }
 

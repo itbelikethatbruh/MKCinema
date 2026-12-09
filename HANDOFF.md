@@ -805,3 +805,14 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: err-fixes.cjs: focusin on window with the picker open = no error (live: "parameter 1 is not of type 'Node'").
 - Risk/rollback: none needed.
 - New UI text: none
+
+### 2026-12-09 05:30 · TV player · Back counted as "did nothing" when it hid the controls
+- Status: fixed, verified in browser
+- Symptom: err:back_noop:player ~7/day in 6 TV groups since 3.21.
+- Root cause: play-fast caches Health.sig() while a film plays with the controls hidden. Back that hid the controls got the cached signature from before Back (controls shown), so before == after and Back was counted as a no-op.
+- Fix: the cached signature is reused only when it was taken with the controls already hidden.
+- Files: src/app/js/mk-321-play-fast-play-fast-mk.js, app/index.html
+- Commit: see PR
+- Verified by: TV rig, 12 player Back cases: live 1 false count, fixed 0; Chromium 69 minified 0 exceptions.
+- Risk/rollback: counting only.
+- New UI text: none
