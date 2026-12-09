@@ -11,6 +11,59 @@ public class FilterTest {
     static void is(boolean want, boolean got, String what) {
         if (want != got) { bad++; System.out.println("FAIL " + what + ": wanted " + want); } else System.out.println("ok   " + what);
     }
+    /* 1.20.0 FilterUpdate: the saved list, the daily ask to the site (a local server here), and what is refused */
+    static byte[] served; static String etag = "\"v2\""; static int asks;
+    static void update(String listPath) throws Exception {
+        byte[] real = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(listPath));
+        String text = new String(real, StandardCharsets.UTF_8), v = FilterUpdate.versionOf(new ByteArrayInputStream(real));
+        is(true, !v.isEmpty(), "versionOf reads the list's version (" + v + ")");
+        is(true, FilterUpdate.cmp("2026.1205.1502.31", "2026.1209.1.1") < 0 && FilterUpdate.cmp("2026.1209.1.1", "2026.1205.1502.31") > 0
+            && FilterUpdate.cmp("2026.1205", "2026.1205") == 0 && FilterUpdate.cmp("", "1") < 0, "cmp orders versions by number");
+        // a newer list from the site: same list plus one domain, version a day later
+        String newer = text.replace("# version " + v, "# version 2099.1.1.1") + "\nnew-ad-network.example\n";
+        com.sun.net.httpserver.HttpServer hs = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        hs.createContext("/filter/blocklist.txt", (x) -> {
+            asks++;
+            if (etag.equals(x.getRequestHeaders().getFirst("If-None-Match"))) { x.sendResponseHeaders(304, -1); x.close(); return; }
+            x.getResponseHeaders().add("ETag", etag); x.sendResponseHeaders(200, served.length); x.getResponseBody().write(served); x.close();
+        });
+        hs.start();
+        FilterUpdate.url = "http://127.0.0.1:" + hs.getAddress().getPort() + "/filter/blocklist.txt";
+        java.io.File dir = java.nio.file.Files.createTempDirectory("mkcf").toFile();
+        FilterUpdate.Source asset = () -> new ByteArrayInputStream(real);
+        served = newer.getBytes(StandardCharsets.UTF_8);
+        FilterUpdate.run(dir, asset);
+        is(true, Filter.blocked("x.new-ad-network.example"), "first start: the newer list from the site is used");
+        is(true, "2099.1.1.1".equals(FilterUpdate.version), "version says which list is in use (" + FilterUpdate.version + ")");
+        is(true, new java.io.File(dir, "blocklist.txt").isFile(), "the newer list is saved");
+        is(false, Filter.blocked("googleads.g.doubleclick.net"), "kept domains stay open with the site's list");
+        int before = asks;
+        FilterUpdate.run(dir, asset);
+        is(true, asks == before, "second start the same day: the site is not asked again");
+        is(true, Filter.blocked("x.new-ad-network.example"), "second start: the saved list is used, not the app's older one");
+        new java.io.File(dir, "checked").setLastModified(System.currentTimeMillis() - 2 * FilterUpdate.DAY);
+        before = asks; FilterUpdate.run(dir, asset);
+        is(true, asks == before + 1 && Filter.blocked("x.new-ad-network.example"), "a day later: asked once, nothing new (304), saved list kept");
+        // bad answers are refused and the list in use stays
+        String[][] bad = { { "html", "<!doctype html><html>MKCinema</html>" }, { "short", "# MKCinema blocklist\n# version 2100.1.1.1\npopads.net\n" },
+            { "older", text.replace("# version " + v, "# version 2000.1.1.1") } };
+        for (String[] b : bad) {
+            served = b[1].getBytes(StandardCharsets.UTF_8); etag = "\"" + b[0] + "\"";
+            new java.io.File(dir, "checked").setLastModified(System.currentTimeMillis() - 2 * FilterUpdate.DAY);
+            FilterUpdate.run(dir, asset);
+            is(true, Filter.blocked("x.new-ad-network.example") && Filter.size() > FilterUpdate.MIN && "2099.1.1.1".equals(FilterUpdate.version), "refused (" + b[0] + "), the list in use stays");
+        }
+        // an app update with a newer list than the saved one: the app's own is used
+        byte[] newest = text.replace("# version " + v, "# version 2200.1.1.1").getBytes(StandardCharsets.UTF_8);
+        FilterUpdate.run(dir, () -> new ByteArrayInputStream(newest));
+        is(true, !Filter.blocked("x.new-ad-network.example") && "2200.1.1.1".equals(FilterUpdate.version), "a newer app list wins over an older saved one");
+        // offline: nothing breaks, the app's list is used
+        hs.stop(0);
+        java.io.File dir2 = java.nio.file.Files.createTempDirectory("mkcf").toFile();
+        FilterUpdate.run(dir2, asset);
+        is(true, Filter.size() > FilterUpdate.MIN && v.equals(FilterUpdate.version) && !new java.io.File(dir2, "checked").isFile(), "offline: the app's own list, asked again next start");
+    }
+
     public static void main(String[] a) throws Exception {
         String list = "# note\n\n  popads.net  \n0.0.0.0 tracker.example\n*.wild.example\n.dot.example # trailing note\n"
             + "doubleclick.net\nads.youtube.com\ncdn.kick.com\nexample\nhttp://bad.example/path\n";
@@ -61,6 +114,7 @@ public class FilterTest {
             is(true, Filter.blocked("www.google-analytics.com"), "blocked: www.google-analytics.com");
             is(true, Filter.blocked("c.popads.net"), "blocked: c.popads.net");
         }
+        if (a.length > 0) update(a[0]);
         System.out.println(bad == 0 ? "PASS" : bad + " FAILED");
         System.exit(bad == 0 ? 0 : 1);
     }

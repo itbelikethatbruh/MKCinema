@@ -14,5 +14,12 @@ downloads, recordings and TV servers, and the companion server.
 licensed GPL-3.0 like MKCinema. To refresh it: `python3 tools/blocklist/update.py` (also writes the copies in
 `windows/filter/`, which the Windows app embeds; CI checks the two match).
 
+Keeping it fresh: the Android and Windows apps ask MKCinema's site for `/filter/blocklist.txt` (this file, published
+with each web release) at most once a day and use it when it is a real MKCinema list, holds 50,000+ domains and is not
+older than the one they have (`FilterUpdate.java`, `windows/filter/update.go`). `keep.txt` still wins. Mac and Linux
+compile the list into WebKit rules when they are packaged, so theirs changes with an app update.
+
+People turn it off and on in Settings › Data › Privacy › Block ads and pop-ups (the apps only), which also shows a count.
+
 Turning it off for testing: `localStorage['mkc:guardOff'] = '1'` in the app's page (Android, Windows, Mac and Linux
 apps), `MKC_NO_FILTER=1` for the companion server.
