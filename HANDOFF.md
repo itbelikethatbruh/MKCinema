@@ -761,3 +761,47 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: web-src check; minify + csp-hash; es-check 0; stub grep 0; smoke-web minified desktop + phone OK; Playwright 998x448 phone on source and minified: 16:9 with baked bars and 16:9 fill the width, 2.39 and 4:3 unchanged; 1280x800 tablet unchanged (Fit); pick Fit is kept for the next film; rollback works.
 - Risk/rollback: `localStorage['mkc:fillOff']='1'` restores Fit start, cover Fill and no memory. 16:9 films lose about 10% at top and bottom on 20:9 phones (pick Fit to keep it, remembered).
 - New UI text: none
+
+### 2026-12-09 03:30 · Health counters · errors while the page loads were never counted
+- Status: fixed, verified in browser
+- Symptom: 12-08 one desktop page run sent ~100 err:js keys (ReferenceError: Store, S, engine, Channels, APP_VERSION... in every later block and every lz/ file) with no key for the error that started it. The first failure was invisible.
+- Root cause: Health's `error` / `unhandledrejection` listeners were added in `Health.init()`, which runs on window `load`. Any error while the page was still loading (the kind that leaves the core undefined = a dead page) was never counted; only the follow-on errors after `load` were.
+- Fix: listeners moved to `Health.errs()`, called right after `Health` is defined (configuration-effects-presets.js); `init()` calls it too (no-op). Errors before `load` also add `err:js:boot` / `err:promise:boot`.
+- Files: src/app/js/configuration-effects-presets.js, app/index.html
+- Commit: see PR
+- Verified by: patches/3.26.6-err-fixes/test/err-fixes.cjs on the minified live build: a script failing during load is counted (err:js + err:js:boot + err:js:f:ReferenceError); clean start counts 0. Live 3.26.5: counted nothing.
+- Risk/rollback: err:js can read a little higher after ship (errors before `load` now count). Compare without err:js:boot.
+- New UI text: none
+
+### 2026-12-09 03:30 · Health counters · err:meta_empty counted titles nobody opened
+- Status: fixed, verified in browser
+- Symptom: err:meta_empty 44 -> 67/day (11 -> 27 groups) on 12-08 with no change in title pages.
+- Root cause: counted inside `engine.fetchMeta`, which ~40 background callers use (phone/tablet new-episode panel, banner, trailers, alerts). Tablets got the phone layout on 12-08, so more background asks, more counts.
+- Fix: fetchMeta counts `note:meta_thin`; `openDetail` counts `err:meta_empty` once per title only when the opened page (card data + answer) has no name, synopsis or picture.
+- Files: src/app/js/core-utilities-storage-audio-stremio.js, src/app/js/application-views-detail-player-studio.js, app/index.html
+- Commit: see PR
+- Verified by: err-fixes.cjs: background ask = note only; thin page opened twice = 1 err; page from a card with synopsis + poster = 0.
+- Risk/rollback: `localStorage['mkc:metaSeenOff']='1'` (old counting).
+- New UI text: none
+
+### 2026-12-09 03:30 · Links · layout, ambient, mirror and party-guest links failed when they started the app
+- Status: fixed, verified in browser (layout/studio links; mirror and party guest by code reading)
+- Symptom: err:promise:f:ReferenceError:handle:nd:LayStudio (Android phone, 3.26.5).
+- Root cause: `Deep.handle()` runs at boot, before the lz/ blocks load in live builds. LayStudio and AmbStudio threw; Mirror and PartyGuest were skipped by `typeof` checks (mirror link did nothing, party link skipped the guest join).
+- Fix: Deep.handle waits for `MkLz.need()` for #lssend=, #ambsend=, #layout=, #studio, #mirror=, #party= when the lazy files are not in yet. No change in unsplit (repo) builds.
+- Files: src/app/js/devices-people-zero-dependency-qr.js, app/index.html
+- Commit: see PR
+- Verified by: err-fixes.cjs: #studio and #layout= on a cold start open Layout Studio with 0 errors (live 3.26.5: ReferenceError, studio not opened).
+- Risk/rollback: `localStorage['mkc:lzLinkOff']='1'`.
+- New UI text: none
+
+### 2026-12-09 03:30 · First-run language picker · TypeError when the window gets focus back
+- Status: fixed, verified in browser
+- Symptom: err:js:f:TypeError:P:x at the picker block (Mac Safari 3.26.5).
+- Root cause: the picker's capture `focusin` guard called `el.contains(e.target)` with the window as target.
+- Fix: guard returns when the target is not a Node.
+- Files: src/app/js/mk-295-lang-pick-js-const-flag-bd.js, app/index.html
+- Commit: see PR
+- Verified by: err-fixes.cjs: focusin on window with the picker open = no error (live: "parameter 1 is not of type 'Node'").
+- Risk/rollback: none needed.
+- New UI text: none

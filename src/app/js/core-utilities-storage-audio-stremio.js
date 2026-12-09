@@ -931,7 +931,9 @@ class StremioEngine {
         if (tt) { const m = await this.fetchMeta(type, tt, true); if (m && !StremioEngine.thinMeta(m)) return part && part.id === id && /^tt\d+$/.test(String(id)) ? StremioEngine.fillMeta(part, m) : { ...StremioEngine.fillMeta(m, part || {}), id: m.id || tt, _fromId: id }; }
       } catch (e) { /* the page keeps what it has */ }
       // 3.25.7 stall once: one empty title counts once per visit, not once per screen that asks for it
-      if (!part || StremioEngine.thinMeta(part)) { try { const mk = `meta_empty:${type}:${id}`; if (!Health.once.has(mk)) { Health.once.add(mk); Health.add('err:meta_empty', 5); } } catch (e) { /* counts off */ } }
+      // 3.26.6 meta seen: most asks are background ones (Home banner, new-episode panel, trailers) for titles nobody opened:
+      // those are note:meta_thin. err:meta_empty is counted by openDetail only when the opened page itself has nothing to show.
+      if (!part || StremioEngine.thinMeta(part)) { try { const mk = `meta_thin:${type}:${id}`; if (!Health.once.has(mk)) { Health.once.add(mk); Health.add(StremioEngine.metaSeenOff() ? 'err:meta_empty' : 'note:meta_thin', 5); } } catch (e) { /* counts off */ } }
     }
     if (part) return part;
     // an addon that answered "not mine" counts; throw only when every addon failed
@@ -939,6 +941,7 @@ class StremioEngine {
     return null;
   }
   static metaFillOff() { try { return localStorage.getItem('mkc:metaFillOff') === '1'; } catch (e) { return false; } }
+  static metaSeenOff() { try { return localStorage.getItem('mkc:metaSeenOff') === '1'; } catch (e) { return false; } }
   /* a film or show page with nothing to show: no name, no synopsis, or no picture at all */
   static thinMeta(m) {
     if (!m || (m.type !== 'movie' && m.type !== 'series')) return false;
