@@ -22,10 +22,10 @@ public class UpdateFiles extends ContentProvider {
        screen or service: the page, the players, downloads, recordings and TV servers all use the same list (Filter). */
     @Override public boolean onCreate() {
         final android.content.res.AssetManager am = getContext().getAssets();
-        Thread t = new Thread(() -> {
-            try { int n = Filter.load(am.open("blocklist.txt")); android.util.Log.i("MKCFilter", n + " blocked domains, read in " + Filter.loadMs + " ms"); }
-            catch (Exception e) { android.util.Log.w("MKCFilter", "no list: " + e); }
-        }, "mkc-filter");
+        final File dir = new File(getContext().getFilesDir(), "filter");
+        // 1.20.0: a newer list saved from MKCinema's site is used instead of the app's own, and the site is asked for
+        // a newer one at most once a day (FilterUpdate)
+        Thread t = new Thread(() -> FilterUpdate.run(dir, () -> am.open("blocklist.txt")), "mkc-filter");
         t.setPriority(Thread.MIN_PRIORITY + 1); // off the main thread: start-up and the first screen don't wait for it
         t.start();
         return true;

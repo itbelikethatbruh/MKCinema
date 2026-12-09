@@ -50,7 +50,11 @@ final class Filter {
 
     /** Reads the list (comments with #, blank lines, "0.0.0.0 host" and "*.host" lines are all fine). Works on the
         bytes directly, so no String is made per line. */
-    static int load(InputStream in) throws IOException {
+    static int load(InputStream in) throws IOException { return loadChecked(in, 0); }
+
+    /** 1.20.0: the same, but the list in use is kept when the new one holds fewer than min domains (a list from the
+        site that came through cut short or empty); returns how many the new one held */
+    static int loadChecked(InputStream in, int min) throws IOException {
         long t0 = System.nanoTime();
         long[] h = new long[1 << 16];
         int n = 0;
@@ -74,6 +78,7 @@ final class Filter {
         java.util.Arrays.sort(a);
         int m = 0;
         for (int i = 0; i < a.length; i++) if (m == 0 || a[i] != a[m - 1]) a[m++] = a[i];
+        if (m < min) return m;
         blocked = m == a.length ? a : java.util.Arrays.copyOf(a, m);
         loadMs = (System.nanoTime() - t0) / 1000000;
         return m;

@@ -805,3 +805,13 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: err-fixes.cjs: focusin on window with the picker open = no error (live: "parameter 1 is not of type 'Node'").
 - Risk/rollback: none needed.
 - New UI text: none
+
+### 2026-12-09 20:30 · Request filter (all apps) · blocked-domain list only changed with an app update
+- Status: fixed (Android, Windows), verified with tests; Mac/Linux still update with the app
+- Symptom: the apps' list was HaGeZi 2026-12-05; on 12-09 HaGeZi had 3,304 domains the apps didn't block (and 11,887 retired). The filter was also invisible: no setting, no count; turning it off was a hidden localStorage flag that the Windows app could not turn back on without a restart.
+- Fix: Android `FilterUpdate.java` and Windows `filter/update.go` ask https://mkcinema.pages.dev/filter/blocklist.txt at most once a day (If-None-Match), use it only if it starts with the MKCinema header, holds 50,000+ domains and is not older than the list in use; keep.txt still wins. Web block `mk-327-ad-block`: Settings › Data › Privacy › Block ads and pop-ups (apps only, on by default) with a count added up across app starts; `MKDesktop.filter` {stats, set} in Windows/Mac/Linux. List refreshed to 2026.1209.
+- Files: android/src/com/mkcinema/app/{FilterUpdate,Filter,UpdateFiles,MainActivity}.java, windows/{filter/update.go,filter/filter.go,guard.go,desktop.go,main.go}, mac/main.js, linux/mkcinema.c, src/app/js/mk-327-ad-block-block-ads-pop.js, src/app/js/settings-local-files-boot.js, app/index.html, blocklist/blocklist.txt, windows/filter/blocklist.txt, tools/android/{FilterTest.java,filter-test.sh}
+- Commit: see PR
+- Verified by: filter-test.sh (site list used, saved, not asked twice a day, 304 kept, HTML/short/older lists refused, newer app list wins, offline ok); go test ./filter/ (same cases, -race); web rig with fake Android/Windows/Mac bridges (switch, live on/off, count across restarts) on the repo build and on release build b2978 minified: es-check 0, smoke ok.
+- Risk/rollback: switch off = `localStorage['mkc:guardOff']='1'` (as before); hide the row `mkc:adRowOff='1'`. The release must publish blocklist/blocklist.txt as /filter/blocklist.txt or the apps simply keep their own list.
+- New UI text: "Block ads and pop-ups"; "Stops ads, trackers, pop-ups and redirects from known ad sites. The official YouTube, Twitch and Kick players are left as they are."; "Stopped on this device: {0} ads and trackers, {1} pop-ups" (translated: patches/3.27-ad-block/i18n.py)

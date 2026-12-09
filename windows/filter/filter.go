@@ -26,7 +26,7 @@ var keepText []byte
 
 var (
 	once   sync.Once
-	hashes []uint64
+	hashes atomic.Pointer[[]uint64] // the list in use; Refresh swaps in a newer one
 	keep   map[string]bool
 	// LoadTime is how long the list took to read (after Load).
 	LoadTime time.Duration
@@ -44,10 +44,20 @@ func Load() int {
 				keep[d] = true
 			}
 		}
-		hashes = parse(listText)
+		h := parse(listText)
+		hashes.Store(&h)
+		setVersion(versionOf(listText))
 		LoadTime = time.Since(t0)
 	})
-	return len(hashes)
+	return Size()
+}
+
+// Size is how many domains the list in use holds.
+func Size() int {
+	if h := hashes.Load(); h != nil {
+		return len(*h)
+	}
+	return 0
 }
 
 func parse(b []byte) []uint64 {
@@ -143,8 +153,9 @@ func Blocked(host string) bool {
 		}
 		if !listed {
 			x := hash(d)
-			i := sort.Search(len(hashes), func(i int) bool { return hashes[i] >= x })
-			listed = i < len(hashes) && hashes[i] == x
+			hs := *hashes.Load()
+			i := sort.Search(len(hs), func(i int) bool { return hs[i] >= x })
+			listed = i < len(hs) && hs[i] == x
 		}
 		at += next + 1
 	}
