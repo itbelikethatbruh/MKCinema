@@ -1388,6 +1388,13 @@ const PhoneList = {
 const Deep = {
   async handle() {
     const h = location.hash.replace(/^#/, '');
+    /* 3.26.6 lazy links: in live builds Layout Studio, Ambient Studio, screen mirroring and party guests load after Home
+       (lz/). A link opened while the app starts used to hit them before they existed: layout/ambient links failed with an
+       error, mirror links did nothing and party links skipped the guest join. Such a link now waits for them. Off: mkc:lzLinkOff=1 */
+    if (/^(lssend=|ambsend=|layout=|studio$|mirror=|party=)/.test(h) && window.MkLz && !MkLz.done && typeof MkLz.need === 'function') {
+      let off = false; try { off = localStorage.getItem('mkc:lzLinkOff') === '1'; } catch (e) { off = false; }
+      if (!off) { MkLz.need(() => { if (location.hash.replace(/^#/, '') === h) Deep.handle(); }); return; }
+    }
     // a link can come from anyone: each one says what it will do and waits for a tap
     if (h.startsWith('play?')) { history.replaceState(null, '', location.pathname); const q = new URLSearchParams(h.slice(5)); if (await this.askPlay(q)) await this.play(q); }
     else if (h.startsWith('remote=')) { const c = h.slice(7).toUpperCase(); if (RM_CODE.test(c)) { location.replace(Remote.link(c)); return; } history.replaceState(null, '', location.pathname); }

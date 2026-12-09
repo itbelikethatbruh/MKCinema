@@ -681,6 +681,8 @@ async function openDetail(seed, { videoId } = {}) {
   try { meta = (await mp) || seed; } catch (e) { toast(`Showing basic details only (${e.message})`, 'err'); }
   if (token !== D.token) return;
   meta = remember({ ...seed, ...meta }); D.meta = meta;
+  /* 3.26.6 meta seen: the opened page has no name, no synopsis or no picture even with the card's own data (off: mkc:metaSeenOff=1) */
+  try { if (!StremioEngine.metaSeenOff() && StremioEngine.thinMeta(meta)) { const mk = `meta_empty:${meta.type}:${seed.id}`; if (!Health.once.has(mk)) { Health.once.add(mk); Health.add('err:meta_empty', 5); } } } catch (e) { /* counts off */ }
   /* 3.25.3 meta-fill: the title was found under its IMDb id; a watchlist entry saved under the old id moves to it, so it opens complete next time */
   if (meta._fromId && meta.id !== seed.id) { try { const w = S.watchlist.findIndex((x) => x.id === seed.id); if (w >= 0 && !inWatchlist(meta.id)) { S.watchlist[w] = { ...S.watchlist[w], id: meta.id, type: meta.type, name: meta.name, poster: metaPoster(meta), background: metaBg(meta), releaseInfo: yearOf(meta) }; Store.set('watchlist', S.watchlist); } } catch (e) { /* the list keeps the old entry */ } }
   if (meta.type === 'series' && meta.videos && meta.videos.length) {
