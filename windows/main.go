@@ -91,6 +91,7 @@ func main() {
 	go filter.Load() // the request filter's list, read while the window starts (guard.go)
 	dataDir = pickDataDir()
 	logFile := startLog()
+	go func() { log.Printf("request filter: %s", filter.Refresh(filepath.Join(dataDir, "filter"))) }() // 1.8: a fresher list (filter/update.go)
 	defer func() {
 		if r := recover(); r != nil {
 			log.Printf("panic: %v\n%s", r, debug.Stack())

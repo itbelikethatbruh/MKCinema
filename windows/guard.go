@@ -12,6 +12,7 @@ package main
 // localStorage 'mkc:guardOff' = '1' turns all of it off (rollback).
 
 import (
+	"encoding/json"
 	"log"
 	"net/url"
 	"strings"
@@ -42,10 +43,20 @@ var guard = struct {
 }{asked: map[string]time.Time{}, waiting: map[string]time.Time{}, held: map[string]string{}}
 
 // mkOut is bound for the page: ("n", address) = the page is about to go there; ("off", "1"); ("legacy", "1").
+// 1.8: ("off", "0") turns the filter and the guard back on (Settings › Block ads and pop-ups, MKDesktop.filter.set);
+// ("stats", "") = {"list","blocked","stopped","off","version"} since the app started (MKDesktop.filter.stats).
 func mkOut(kind, arg string) (string, error) {
 	switch kind {
+	case "stats":
+		b, _ := json.Marshal(map[string]any{"list": filter.Size(), "blocked": filter.Hits.Load(), "stopped": guard.stopped.Load(),
+			"off": guard.off.Load(), "version": filter.Version()})
+		return string(b), nil
 	case "off":
-		guard.off.Store(true)
+		on := arg == "0"
+		if guard.off.Load() == on {
+			log.Printf("request filter and guard %s (Settings)", map[bool]string{true: "on", false: "off"}[on])
+		}
+		guard.off.Store(!on)
 	case "legacy":
 		guard.legacy.Store(true)
 	case "n":

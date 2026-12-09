@@ -347,6 +347,9 @@ const bridgeJs = "(function(){if(location.protocol!=='https:'||" + JSON.stringif
   + "if(nav)window.navigation.addEventListener('navigate',function(e){ask(e.destination&&e.destination.url);});"
   + "var off=false;try{off=localStorage.getItem('mkc:guardOff')==='1';}catch(x){}"
   + "call('guard',{how:(nav?'nav':'legacy')+(off?':off':'')}).catch(function(){});"
+  // 1.4.3: Settings › Block ads and pop-ups turns the filter and the guard off and on (the page also keeps
+  // localStorage 'mkc:guardOff' for the next start). WebKit's content rules don't report what they block: no counts.
+  + "d.filter={stats:function(){return Promise.resolve({list:-1,blocked:-1,stopped:-1})},set:function(on){return call('guard',{how:(nav?'nav':'legacy')+(on?'':':off')})}};"
   + (SELFTEST ? "var get=function(u){return fetch(u,{mode:'no-cors',cache:'no-store'}).then(function(x){return x.type==='opaque'?'loaded':String(x.status)},function(){return 'blocked'})};"
     + (LINKTEST ? "var lt=function(then){logp('links');window.open('https://example.com/?mkc=open','_blank','noopener');setTimeout(function(){var a=document.createElement('a');a.href='https://example.org/?mkc=link';a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();setTimeout(then,4000)},1500)};" : '')
     + "var logp=function(x){call('note',{text:x}).catch(function(){})};"

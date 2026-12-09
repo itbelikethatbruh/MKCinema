@@ -4,6 +4,6 @@
 set -e
 cd "$(dirname "$0")/../.."
 OUT=$(mktemp -d)
-javac -d "$OUT" android/src/com/mkcinema/app/Filter.java tools/android/FilterTest.java
+javac -d "$OUT" android/src/com/mkcinema/app/Filter.java android/src/com/mkcinema/app/FilterUpdate.java tools/android/FilterTest.java
 java -cp "$OUT" com.mkcinema.app.FilterTest blocklist/blocklist.txt blocklist/keep.txt
 rm -rf "$OUT"

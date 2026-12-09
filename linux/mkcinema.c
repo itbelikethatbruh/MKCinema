@@ -265,7 +265,10 @@ static gboolean page_asked(const char *uri) {
   "var nav=!!(window.navigation&&window.navigation.addEventListener);" \
   "if(nav)window.navigation.addEventListener('navigate',function(e){ask(e.destination&&e.destination.url);});" \
   "var off=false;try{off=localStorage.getItem('mkc:guardOff')==='1';}catch(x){}" \
-  "h.postMessage(K+':guard:'+(nav?'nav':'legacy')+(off?':off':'')).catch(function(){});"
+  "h.postMessage(K+':guard:'+(nav?'nav':'legacy')+(off?':off':'')).catch(function(){});" \
+  /* Settings › Block ads and pop-ups turns the filter and the guard off and on; WebKit's content filters don't \
+     report what they block, so there are no counts */ \
+  "d.filter={stats:function(){return Promise.resolve({list:-1,blocked:-1,stopped:-1})},set:function(on){return h.postMessage(K+':guard:'+(nav?'nav':'legacy')+(on?'':':off')).catch(function(){})}};"
 
 static void guard_set(const char *how) {
   gboolean off = g_str_has_suffix(how, ":off"), legacy = g_str_has_prefix(how, "legacy");

@@ -169,5 +169,6 @@ d.dl={start:function(o){return window.mkDL('start',JSON.stringify(o))},list:func
 remove:function(id){return window.mkDL('remove',String(id))},url:function(id){return window.mkDL('url',String(id))},open:function(id){return window.mkDL('open',String(id))},folder:function(){return window.mkDL('folder','')}};
 d.dns={get:function(){return window.mkDNS('get','').then(JSON.parse)},set:function(c){return window.mkDNS('set',JSON.stringify(c)).then(JSON.parse)},test:function(c){return window.mkDNS('test',c?JSON.stringify(c):'').then(JSON.parse)},restart:function(){return window.mkDNS('restart','')}};
 d.player={cmd:function(c,a){return window.mkPlayer(String(c),a==null?'':typeof a==='string'?a:JSON.stringify(a))},_ev:null};
+d.filter={stats:function(){return window.mkOut('stats','').then(JSON.parse)},set:function(on){return window.mkOut('off',on?'0':'1')}};
 window.MKDesktop=d;` + guardJS + `})();`
 }

@@ -1115,10 +1115,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void out(String k, String kind, String url) { if (ok(k)) pageAsks(kind, url); }
         /** 1.19.6: the page's guard is in place (nav: it reports its own moves), or turned off (localStorage 'mkc:guardOff') */
         @JavascriptInterface public void guard(String k, boolean nav, boolean off) { if (ok(k)) { navApi = nav; guardOff = off; } }
-        /** 1.19.6: {"list":domains,"blocked":requests,"stopped":windows and moves} since the app started */
+        /** 1.19.6: {"list":domains,"blocked":requests,"stopped":windows and moves} since the app started; 1.20.0: + "version" of the list in use */
         @JavascriptInterface public String filterStats(String k) {
             if (!ok(k)) return "{}";
-            return "{\"list\":" + Filter.size() + ",\"blocked\":" + Filter.hits.get() + ",\"stopped\":" + stopped.get() + ",\"off\":" + guardOff + ",\"loadMs\":" + Filter.loadMs + "}";
+            return "{\"list\":" + Filter.size() + ",\"blocked\":" + Filter.hits.get() + ",\"stopped\":" + stopped.get() + ",\"off\":" + guardOff + ",\"loadMs\":" + Filter.loadMs + ",\"version\":" + JSONObject.quote(FilterUpdate.version) + "}";
         }
         @JavascriptInterface public String apDiag(String k) { return ok(k) ? AirPlayService.diag() : "[]"; }
         @JavascriptInterface public String apState(String k) {
