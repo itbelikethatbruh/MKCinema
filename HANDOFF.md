@@ -890,3 +890,25 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Risk/rollback: build without the step. A future block that looks up its own `<style>` by something other than its id
   (e.g. position) would break; name sheets by id.
 - New UI text: none
+
+### 2026-12-10 07:40 · module 1 playback / health counts · volume restore at start threw "Rescue is not defined"
+- Status: fixed+verified (browser; exact production error reproduced 3/3 on live 3.27.1, 0/3 after)
+- Symptom: every start with a saved volume counted a page script error (Pulse "Page script error", all 30 err:js on 12-09: `err:js:f:ReferenceError:HTMLVideoElement.:nd:Rescue`); the mute icon and the saved volume step were skipped. Device: all (most on Android TV).
+- Root cause: player volumechange listener read `Rescue.userMuted`; the page is parsed in several script blocks and `const Rescue` lives in a later one, so the volume restore's event ran first.
+- Fix: the listener checks `typeof Rescue === 'object'` first.
+- Files: src/app/js/configuration-effects-presets.js, app/index.html
+- Commit: see PR
+- Verified by: patches/3.28.1-health-truth/test/health-truth.cjs (CPU 1x/4x/6x) live 3/3 errors, fixed 0/3; Chromium 69 old-webview 0 exceptions; es-check 0; smoke-web desktop+phone ok.
+- Risk/rollback: none (guard only).
+- New UI text: none
+
+### 2026-12-10 07:40 · health counts · counters that stacked or could not say why (meta_empty, live_list, lazy_load, boot version)
+- Status: fixed+verified (browser test)
+- Symptom: one iPad with an unreachable playlist = 18 err:live_list in a day; one failed split-start load = up to 5 err:lazy_load + err:lazy_heal; boot errors carried version "-"; err:meta_empty could not tell a network failure from missing data.
+- Root cause: counts per retry/per file; Health.errs runs before APP_VERSION exists.
+- Fix: err:live_list once per playlist per run + kind (note:live_list_again), err:lazy_load once per run + :cur/:net (note:lazy_load_more, note:lazy_heal), err:js:v waits for load, err:meta_empty:<net|none|name|desc|pic>.
+- Files: src/app/js/application-views-detail-player-studio.js, mk-321-harden-harden-reliability-silent.js, mk-3214-lazy-stale-silent-after-new.js, mkc-28-big-screen-release.js, app/index.html
+- Commit: see PR
+- Verified by: health-truth.cjs 6/6 on the patched minified build (live 5 FAIL).
+- Risk/rollback: counting only.
+- New UI text: none

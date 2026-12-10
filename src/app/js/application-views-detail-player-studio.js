@@ -678,11 +678,12 @@ async function openDetail(seed, { videoId } = {}) {
     if (!got) renderDetail(true);
   }
   let meta = seed;
-  try { meta = (await mp) || seed; } catch (e) { toast(`Showing basic details only (${e.message})`, 'err'); }
+  let metaWhy = 'none'; /* 3.28.1 health truth */
+  try { const m0 = await mp; if (m0) metaWhy = ''; meta = m0 || seed; } catch (e) { metaWhy = 'net'; toast(`Showing basic details only (${e.message})`, 'err'); }
   if (token !== D.token) return;
   meta = remember({ ...seed, ...meta }); D.meta = meta;
   /* 3.26.6 meta seen: the opened page has no name, no synopsis or no picture even with the card's own data (off: mkc:metaSeenOff=1) */
-  try { if (!StremioEngine.metaSeenOff() && StremioEngine.thinMeta(meta)) { const mk = `meta_empty:${meta.type}:${seed.id}`; if (!Health.once.has(mk)) { Health.once.add(mk); Health.add('err:meta_empty', 5); } } } catch (e) { /* counts off */ }
+  try { if (!StremioEngine.metaSeenOff() && StremioEngine.thinMeta(meta)) { const mk = `meta_empty:${meta.type}:${seed.id}`; if (!Health.once.has(mk)) { Health.once.add(mk); Health.add('err:meta_empty', 5); Health.add(`err:meta_empty:${metaWhy || (!meta.name ? 'name' : !meta.description ? 'desc' : 'pic')}`, 5); } } } catch (e) { /* counts off */ }
   /* 3.25.3 meta-fill: the title was found under its IMDb id; a watchlist entry saved under the old id moves to it, so it opens complete next time */
   if (meta._fromId && meta.id !== seed.id) { try { const w = S.watchlist.findIndex((x) => x.id === seed.id); if (w >= 0 && !inWatchlist(meta.id)) { S.watchlist[w] = { ...S.watchlist[w], id: meta.id, type: meta.type, name: meta.name, poster: metaPoster(meta), background: metaBg(meta), releaseInfo: yearOf(meta) }; Store.set('watchlist', S.watchlist); } } catch (e) { /* the list keeps the old entry */ } }
   if (meta.type === 'series' && meta.videos && meta.videos.length) {
@@ -1600,7 +1601,7 @@ video.addEventListener('ended', () => {
   // 2.98: a live channel never ends by itself, so an end is a dropped connection
   if (typeof Failover !== 'undefined' && Failover.liveOn()) { const s = P.stream; if (!Failover.liveKeep(s, 'ended')) playbackFailed(s, 'The channel stopped and did not come back'); return; }
   saveProgress(true); if (CFG.autoNext && P.ctx && P.ctx.video && nextVideo(P.ctx.meta, P.ctx.video)) playNext(true); });
-video.addEventListener('volumechange', () => { if (P.ducking || Rescue.userMuted != null) return; $('#pMute').innerHTML = `<i data-lucide="${video.muted || video.volume === 0 ? 'volume-x' : 'volume-2'}"></i>`; $('#pVol').value = video.muted ? 0 : video.volume; icons(); Store.set('volume', video.volume); });
+video.addEventListener('volumechange', () => { /* 3.28.1 health truth: the volume is restored while the page still loads, before the script that defines Rescue has run */ if (P.ducking || (typeof Rescue === 'object' && Rescue && Rescue.userMuted != null)) return; $('#pMute').innerHTML = `<i data-lucide="${video.muted || video.volume === 0 ? 'volume-x' : 'volume-2'}"></i>`; $('#pVol').value = video.muted ? 0 : video.volume; icons(); Store.set('volume', video.volume); });
 video.volume = CFG.rememberVolume ? Store.get('volume', 1) : 1;
 const togglePlay = () => { if (video.srcObject || video.currentSrc) (video.paused ? video.play().catch(() => {}) : video.pause()); };
 const step = (d) => (d < 0 && Number(CFG.seekBack)) || Number(CFG.seekStep) || 10; /* 3.13 back step */
