@@ -471,7 +471,9 @@ const Channels = {
     const want = S.tvFilter, moved = () => S.tvFilter !== want || S.view !== 'tv';   // another source was picked meanwhile: its own answer draws
     let d; try { d = await this.load(l); } catch (e) {
       if (moved()) return;
-      try { Health.add(`err:live_list:${String(e && e.message || e).toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 28)}`, 10); } catch (x) { /* counts off */ }
+      try { /* 3.28.1 health truth: one count per playlist per run; the kind says why */ const em = String(e && e.message || e), lk = `live_list:${id}`;
+        if (Health.once.has(lk)) Health.add('note:live_list_again', 20); else { Health.once.add(lk); Health.add('err:live_list', 10);
+          Health.add(`err:live_list:${/allow web apps|CORS/i.test(em) ? 'web_blocked' : /older http/i.test(em) ? 'mixed' : /did not answer/i.test(em) ? 'no_answer' : /HTTP\s*\d/.test(em) ? 'http_' + (em.match(/HTTP\s*(\d+)/) || [0, ''])[1] : /No channels/i.test(em) ? 'empty' : 'other'}`, 10); } } catch (x) { /* counts off */ }
       epg.innerHTML = `<div class="empty-state"><i data-lucide="alert-triangle"></i><h3>${esc(l.name)} could not be read</h3><p>${esc(e.message)}</p><div class="actions"><button class="btn btn-ghost" type="button" data-nav id="chRetry"><i data-lucide="refresh-cw"></i>Try again</button><button class="btn btn-ghost" type="button" data-nav id="chEdit"><i data-lucide="pencil"></i>Edit playlist</button></div></div>`;
       icons(); $('#chRetry').onclick = () => { this.data.delete(id); this.renderGuide(); }; $('#chEdit').onclick = () => this.openAdd(l); return;
     }

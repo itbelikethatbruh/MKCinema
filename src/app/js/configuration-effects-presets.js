@@ -260,7 +260,7 @@ const Health = {
       if (!jsOld && !e.error && !e.lineno && /^(Uncaught\s+)?Script error\.?$/i.test(String(e.message || '').trim())) { this.add('note:js_xo', 5); this.add(`note:js_xo:${jsWhere()}:${jsLibs()}`, 5); return; }
       this.add('err:js', 5); if (document.readyState !== 'complete') this.add('err:js:boot', 5);
       this.add(`err:js:${t}@${fl}:${e.lineno || 0}:${e.colno || 0}`, 5);
-      if (!jsOld) { this.add(`err:js:v:${jsVer()}:${t}@${fl}:${e.lineno || 0}:${e.colno || 0}`, 5); this.add(`err:js:f:${t}:${jsFn(e.error)}:${jsWhat(e.error || { message: e.message })}`, 5); }
+      if (!jsOld) { /* 3.28.1 health truth: a boot error waits for the version name instead of '-' */ const vk = `${t}@${fl}:${e.lineno || 0}:${e.colno || 0}`; if (jsVer() === '-' && document.readyState !== 'complete') addEventListener('load', () => this.add(`err:js:v:${jsVer()}:${vk}`, 5), { once: true }); else this.add(`err:js:v:${jsVer()}:${vk}`, 5); this.add(`err:js:f:${t}:${jsFn(e.error)}:${jsWhat(e.error || { message: e.message })}`, 5); }
       /* 3.5.9 tv steady: where a muted error happens (open panel, YouTube loaded, the message's first words; no links or numbers) */
       if (fl === 'page' && !e.lineno) { const w = jsWhere();
         const msg = String(e.message || '').replace(/^Uncaught\s+/, '').replace(/https?:\S+/g, '').replace(/[^A-Za-z ]/g, '').trim().split(/\s+/).slice(0, 4).join('_').slice(0, 32);

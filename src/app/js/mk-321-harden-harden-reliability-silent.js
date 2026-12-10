@@ -108,7 +108,7 @@
     if (navigator.onLine === false) { addEventListener('online', function on1() { removeEventListener('online', on1); heal(); }); return; }
     var tried = ok(function () { return sessionStorage.getItem('mkc:lzHeal') === '1'; }, true);
     var quiet = ok(function () { return D.visibilityState === 'visible' && $q('#player').hidden && S.view === 'home' && performance.now() < 120000; }, false);
-    ok(function () { Health.add('err:lazy_heal', 1); });
+    ok(function () { Health.add('note:lazy_heal', 1); }); /* 3.28.1: the repair step, not a second problem */
     if (!tried && quiet) { ok(function () { sessionStorage.setItem('mkc:lzHeal', '1'); }); reload(); return; }
     if (!H.lzSaid) { H.lzSaid = 1; ok(function () { toast(L('Part of MKCinema didn’t load. Reload the app to get it back.'), 'err', 8000, 'lz-heal'); }); }
     if (ok(function () { return S.view === 'tv'; }, false)) tvNote();

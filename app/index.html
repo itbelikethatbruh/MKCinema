@@ -3400,7 +3400,7 @@ const Health = {
       if (!jsOld && !e.error && !e.lineno && /^(Uncaught\s+)?Script error\.?$/i.test(String(e.message || '').trim())) { this.add('note:js_xo', 5); this.add(`note:js_xo:${jsWhere()}:${jsLibs()}`, 5); return; }
       this.add('err:js', 5); if (document.readyState !== 'complete') this.add('err:js:boot', 5);
       this.add(`err:js:${t}@${fl}:${e.lineno || 0}:${e.colno || 0}`, 5);
-      if (!jsOld) { this.add(`err:js:v:${jsVer()}:${t}@${fl}:${e.lineno || 0}:${e.colno || 0}`, 5); this.add(`err:js:f:${t}:${jsFn(e.error)}:${jsWhat(e.error || { message: e.message })}`, 5); }
+      if (!jsOld) { /* 3.28.1 health truth: a boot error waits for the version name instead of '-' */ const vk = `${t}@${fl}:${e.lineno || 0}:${e.colno || 0}`; if (jsVer() === '-' && document.readyState !== 'complete') addEventListener('load', () => this.add(`err:js:v:${jsVer()}:${vk}`, 5), { once: true }); else this.add(`err:js:v:${jsVer()}:${vk}`, 5); this.add(`err:js:f:${t}:${jsFn(e.error)}:${jsWhat(e.error || { message: e.message })}`, 5); }
       /* 3.5.9 tv steady: where a muted error happens (open panel, YouTube loaded, the message's first words; no links or numbers) */
       if (fl === 'page' && !e.lineno) { const w = jsWhere();
         const msg = String(e.message || '').replace(/^Uncaught\s+/, '').replace(/https?:\S+/g, '').replace(/[^A-Za-z ]/g, '').trim().split(/\s+/).slice(0, 4).join('_').slice(0, 32);
@@ -5681,11 +5681,12 @@ async function openDetail(seed, { videoId } = {}) {
     if (!got) renderDetail(true);
   }
   let meta = seed;
-  try { meta = (await mp) || seed; } catch (e) { toast(`Showing basic details only (${e.message})`, 'err'); }
+  let metaWhy = 'none'; /* 3.28.1 health truth */
+  try { const m0 = await mp; if (m0) metaWhy = ''; meta = m0 || seed; } catch (e) { metaWhy = 'net'; toast(`Showing basic details only (${e.message})`, 'err'); }
   if (token !== D.token) return;
   meta = remember({ ...seed, ...meta }); D.meta = meta;
   /* 3.26.6 meta seen: the opened page has no name, no synopsis or no picture even with the card's own data (off: mkc:metaSeenOff=1) */
-  try { if (!StremioEngine.metaSeenOff() && StremioEngine.thinMeta(meta)) { const mk = `meta_empty:${meta.type}:${seed.id}`; if (!Health.once.has(mk)) { Health.once.add(mk); Health.add('err:meta_empty', 5); } } } catch (e) { /* counts off */ }
+  try { if (!StremioEngine.metaSeenOff() && StremioEngine.thinMeta(meta)) { const mk = `meta_empty:${meta.type}:${seed.id}`; if (!Health.once.has(mk)) { Health.once.add(mk); Health.add('err:meta_empty', 5); Health.add(`err:meta_empty:${metaWhy || (!meta.name ? 'name' : !meta.description ? 'desc' : 'pic')}`, 5); } } } catch (e) { /* counts off */ }
   /* 3.25.3 meta-fill: the title was found under its IMDb id; a watchlist entry saved under the old id moves to it, so it opens complete next time */
   if (meta._fromId && meta.id !== seed.id) { try { const w = S.watchlist.findIndex((x) => x.id === seed.id); if (w >= 0 && !inWatchlist(meta.id)) { S.watchlist[w] = { ...S.watchlist[w], id: meta.id, type: meta.type, name: meta.name, poster: metaPoster(meta), background: metaBg(meta), releaseInfo: yearOf(meta) }; Store.set('watchlist', S.watchlist); } } catch (e) { /* the list keeps the old entry */ } }
   if (meta.type === 'series' && meta.videos && meta.videos.length) {
@@ -6603,7 +6604,7 @@ video.addEventListener('ended', () => {
   // 2.98: a live channel never ends by itself, so an end is a dropped connection
   if (typeof Failover !== 'undefined' && Failover.liveOn()) { const s = P.stream; if (!Failover.liveKeep(s, 'ended')) playbackFailed(s, 'The channel stopped and did not come back'); return; }
   saveProgress(true); if (CFG.autoNext && P.ctx && P.ctx.video && nextVideo(P.ctx.meta, P.ctx.video)) playNext(true); });
-video.addEventListener('volumechange', () => { if (P.ducking || Rescue.userMuted != null) return; $('#pMute').innerHTML = `<i data-lucide="${video.muted || video.volume === 0 ? 'volume-x' : 'volume-2'}"></i>`; $('#pVol').value = video.muted ? 0 : video.volume; icons(); Store.set('volume', video.volume); });
+video.addEventListener('volumechange', () => { /* 3.28.1 health truth: the volume is restored while the page still loads, before the script that defines Rescue has run */ if (P.ducking || (typeof Rescue === 'object' && Rescue && Rescue.userMuted != null)) return; $('#pMute').innerHTML = `<i data-lucide="${video.muted || video.volume === 0 ? 'volume-x' : 'volume-2'}"></i>`; $('#pVol').value = video.muted ? 0 : video.volume; icons(); Store.set('volume', video.volume); });
 video.volume = CFG.rememberVolume ? Store.get('volume', 1) : 1;
 const togglePlay = () => { if (video.srcObject || video.currentSrc) (video.paused ? video.play().catch(() => {}) : video.pause()); };
 const step = (d) => (d < 0 && Number(CFG.seekBack)) || Number(CFG.seekStep) || 10; /* 3.13 back step */
@@ -16685,7 +16686,9 @@ const Channels = {
     const want = S.tvFilter, moved = () => S.tvFilter !== want || S.view !== 'tv';   // another source was picked meanwhile: its own answer draws
     let d; try { d = await this.load(l); } catch (e) {
       if (moved()) return;
-      try { Health.add(`err:live_list:${String(e && e.message || e).toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 28)}`, 10); } catch (x) { /* counts off */ }
+      try { /* 3.28.1 health truth: one count per playlist per run; the kind says why */ const em = String(e && e.message || e), lk = `live_list:${id}`;
+        if (Health.once.has(lk)) Health.add('note:live_list_again', 20); else { Health.once.add(lk); Health.add('err:live_list', 10);
+          Health.add(`err:live_list:${/allow web apps|CORS/i.test(em) ? 'web_blocked' : /older http/i.test(em) ? 'mixed' : /did not answer/i.test(em) ? 'no_answer' : /HTTP\s*\d/.test(em) ? 'http_' + (em.match(/HTTP\s*(\d+)/) || [0, ''])[1] : /No channels/i.test(em) ? 'empty' : 'other'}`, 10); } } catch (x) { /* counts off */ }
       epg.innerHTML = `<div class="empty-state"><i data-lucide="alert-triangle"></i><h3>${esc(l.name)} could not be read</h3><p>${esc(e.message)}</p><div class="actions"><button class="btn btn-ghost" type="button" data-nav id="chRetry"><i data-lucide="refresh-cw"></i>Try again</button><button class="btn btn-ghost" type="button" data-nav id="chEdit"><i data-lucide="pencil"></i>Edit playlist</button></div></div>`;
       icons(); $('#chRetry').onclick = () => { this.data.delete(id); this.renderGuide(); }; $('#chEdit').onclick = () => this.openAdd(l); return;
     }
@@ -86207,7 +86210,7 @@ html.mk-cfx #setBody .sup-t{flex:1 1 300px;min-width:0}
     if (navigator.onLine === false) { addEventListener('online', function on1() { removeEventListener('online', on1); heal(); }); return; }
     var tried = ok(function () { return sessionStorage.getItem('mkc:lzHeal') === '1'; }, true);
     var quiet = ok(function () { return D.visibilityState === 'visible' && $q('#player').hidden && S.view === 'home' && performance.now() < 120000; }, false);
-    ok(function () { Health.add('err:lazy_heal', 1); });
+    ok(function () { Health.add('note:lazy_heal', 1); }); /* 3.28.1: the repair step, not a second problem */
     if (!tried && quiet) { ok(function () { sessionStorage.setItem('mkc:lzHeal', '1'); }); reload(); return; }
     if (!H.lzSaid) { H.lzSaid = 1; ok(function () { toast(L('Part of MKCinema didn’t load. Reload the app to get it back.'), 'err', 8000, 'lz-heal'); }); }
     if (ok(function () { return S.view === 'tv'; }, false)) tvNote();
@@ -86517,7 +86520,9 @@ html.mk-cfx #setBody .sup-t{flex:1 1 300px;min-width:0}
 (function () {
   try { if (localStorage.getItem('mkc:lzStaleOff') === '1') return; } catch (e) { /* storage blocked: stay on */ }
   if (typeof Health !== 'object' || !Health || typeof Health.add !== 'function' || Health.__lzStale) return;
-  var add = Health.add, busy = false, done = false;
+  var add = Health.add, busy = false, done = false, counted = false, kind = 'cur';
+  /* 3.28.1 health truth: one failed load of the split-start files is one problem per page run, not one per file */
+  function once(me) { if (counted) { add.call(me, 'note:lazy_load_more', 20); return; } counted = true; add.call(me, 'err:lazy_load', 5); add.call(me, 'err:lazy_load:' + kind, 5); }
   Health.__lzStale = true;
   function feat(k) { try { if (typeof Usage === 'object' && Usage && Usage.feat) Usage.feat(k); } catch (e) { /* counts off */ } }
   function cur() { try { return typeof APP_VERSION !== 'undefined' ? String(APP_VERSION) : ''; } catch (e) { return ''; } }
@@ -86533,12 +86538,12 @@ html.mk-cfx #setBody .sup-t{flex:1 1 300px;min-width:0}
   Health.add = function (k) {
     if (k !== 'err:lazy_load') return add.apply(this, arguments);
     var me = this, args = arguments;
-    if (done) return add.apply(me, args);       // already known: the current version misses a file
+    if (done) return once(me);                  // already known: the current version misses a file
     if (busy) return;                           // one check per page run covers every missing file
     busy = true;
     fetch('version.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
       var web = j && typeof j.web === 'string' ? j.web : '', mine = cur();
-      if (!web || !mine || web === mine) { done = true; busy = false; add.apply(me, args); return; }
+      if (!web || !mine || web === mine) { done = true; busy = false; once(me); return; }
       feat('note:lazy_stale');
       var tried = ''; try { tried = sessionStorage.getItem('mkc:lzReload') || ''; } catch (e) { /* ignore */ }
       if (tried === web || !safe()) { feat('note:lazy_stale:wait'); return; } // next start gets the new version
@@ -86548,7 +86553,7 @@ html.mk-cfx #setBody .sup-t{flex:1 1 300px;min-width:0}
       var go = function () { try { location.reload(); } catch (e) { /* ignore */ } };
       var ask = typeof Updater === 'object' && Updater && typeof Updater.swFetch === 'function' ? Updater.swFetch(6000) : Promise.resolve();
       ask.then(function () { setTimeout(go, 300); }, go);
-    }).catch(function () { done = true; busy = false; add.apply(me, args); });
+    }).catch(function () { done = true; busy = false; kind = 'net'; once(me); });
   };
 })();
 </script>

@@ -6,7 +6,9 @@
 (function () {
   try { if (localStorage.getItem('mkc:lzStaleOff') === '1') return; } catch (e) { /* storage blocked: stay on */ }
   if (typeof Health !== 'object' || !Health || typeof Health.add !== 'function' || Health.__lzStale) return;
-  var add = Health.add, busy = false, done = false;
+  var add = Health.add, busy = false, done = false, counted = false, kind = 'cur';
+  /* 3.28.1 health truth: one failed load of the split-start files is one problem per page run, not one per file */
+  function once(me) { if (counted) { add.call(me, 'note:lazy_load_more', 20); return; } counted = true; add.call(me, 'err:lazy_load', 5); add.call(me, 'err:lazy_load:' + kind, 5); }
   Health.__lzStale = true;
   function feat(k) { try { if (typeof Usage === 'object' && Usage && Usage.feat) Usage.feat(k); } catch (e) { /* counts off */ } }
   function cur() { try { return typeof APP_VERSION !== 'undefined' ? String(APP_VERSION) : ''; } catch (e) { return ''; } }
@@ -22,12 +24,12 @@
   Health.add = function (k) {
     if (k !== 'err:lazy_load') return add.apply(this, arguments);
     var me = this, args = arguments;
-    if (done) return add.apply(me, args);       // already known: the current version misses a file
+    if (done) return once(me);                  // already known: the current version misses a file
     if (busy) return;                           // one check per page run covers every missing file
     busy = true;
     fetch('version.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
       var web = j && typeof j.web === 'string' ? j.web : '', mine = cur();
-      if (!web || !mine || web === mine) { done = true; busy = false; add.apply(me, args); return; }
+      if (!web || !mine || web === mine) { done = true; busy = false; once(me); return; }
       feat('note:lazy_stale');
       var tried = ''; try { tried = sessionStorage.getItem('mkc:lzReload') || ''; } catch (e) { /* ignore */ }
       if (tried === web || !safe()) { feat('note:lazy_stale:wait'); return; } // next start gets the new version
@@ -37,6 +39,6 @@
       var go = function () { try { location.reload(); } catch (e) { /* ignore */ } };
       var ask = typeof Updater === 'object' && Updater && typeof Updater.swFetch === 'function' ? Updater.swFetch(6000) : Promise.resolve();
       ask.then(function () { setTimeout(go, 300); }, go);
-    }).catch(function () { done = true; busy = false; add.apply(me, args); });
+    }).catch(function () { done = true; busy = false; kind = 'net'; once(me); });
   };
 })();
