@@ -835,4 +835,25 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Commit: see PR
 - Verified by: tvm.cjs 4 interleaved pairs: CPU work during a 30-press Home walk 14.6 -> 11.5 s, script -28%, page changes -49%, press median 140 -> 124 ms. Minified copy: es-check 0, smoke ok, journeys TV 66/0, phone 53/0. Slowest presses (p95) not clearly better.
 - Risk/rollback: `localStorage['mkc:tvSpeedOff']='1'` (the write guards need none).
+
+### 2026-12-09 05:30 · TV player · Back counted as "did nothing" when it hid the controls
+- Status: fixed, verified in browser
+- Symptom: err:back_noop:player ~7/day in 6 TV groups since 3.21.
+- Root cause: play-fast caches Health.sig() while a film plays with the controls hidden. Back that hid the controls got the cached signature from before Back (controls shown), so before == after and Back was counted as a no-op.
+- Fix: the cached signature is reused only when it was taken with the controls already hidden.
+- Files: src/app/js/mk-321-play-fast-play-fast-mk.js, app/index.html
+- Commit: see PR
+- Verified by: TV rig, 12 player Back cases: live 1 false count, fixed 0; Chromium 69 minified 0 exceptions.
+- Risk/rollback: counting only.
+- New UI text: none
+
+### 2026-12-09 06:30 · TV app updates · nothing happens after Android's install permission screen
+- Status: fixed, verified in browser
+- Symptom: TV apps put on with Downloader stay on old versions (app 1.15.3 ~45% of TV starts); upd_tv_noperm 570/90 groups.
+- Root cause: without install permission, Update opens Android's permission screen, but the page showed a "Downloading" bar for a download that never started, and nothing resumed after the person came back. TVs with no such screen got only a toast.
+- Fix: Updater.permGo/permBack: no fake progress; on return the download goes on (app 1.17.4+) or the bar comes back focused with the Downloader steps; no screen -> Downloader steps at once.
+- Files: src/app/js/mkc-28-big-screen-release.js, app/index.html
+- Commit: see PR
+- Verified by: test/perm.cjs in patches/3.26.8-tv-update-perm (live 4 of 5 cases fail, fixed 5/5); Chromium 69 minified 0 exceptions.
+- Risk/rollback: localStorage mkc:updPermOff=1.
 - New UI text: none
