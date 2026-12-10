@@ -836,3 +836,25 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: tvm.cjs 4 interleaved pairs: CPU work during a 30-press Home walk 14.6 -> 11.5 s, script -28%, page changes -49%, press median 140 -> 124 ms. Minified copy: es-check 0, smoke ok, journeys TV 66/0, phone 53/0. Slowest presses (p95) not clearly better.
 - Risk/rollback: `localStorage['mkc:tvSpeedOff']='1'` (the write guards need none).
 - New UI text: none
+
+### 2026-12-10 07:40 · speed/TV · every style recalculation walked ~280 separate inline style sheets
+- Status: fixed (release build step), verified in emulated TV and phone rigs
+- Symptom: TV remote presses and start-up spend a large share of time recalculating styles. The page ships ~276 separate
+  inline `<style>` blocks; the browser keeps one rule set per sheet and walks every one for every element on every recalc.
+  Same rules merged into one sheet: a full recalc on the TV Home goes 18-25 -> 11-13 ms (1x CPU, same page, in-page A/B).
+- Fix: `tools/style-merge.mjs <deploy dir>`, a release step after lazy-split and before csp-hash. It merges runs of
+  sibling inline sheets whose text no code can name (id not referenced in any script or lz/ file, no other attributes,
+  non-empty, balanced, no @import/@charset/@namespace/@layer); a kept sheet (lz/ CSS placeholders, sheets code touches)
+  or a stylesheet link ends a run, so every rule keeps its order against every other sheet. `media` becomes `@media`.
+  On release 3.27.1: 276 blocks -> 58 (20 runs).
+- Files: tools/style-merge.mjs
+- Commit: see PR
+- Verified by: in-page check (load, snapshot computed style of every element + ::before/::after, apply the exact merge
+  plan, snapshot again): 0 differences on TV in 5 looks (noir, matinee, anime, oled, premiere) and on phone (noir),
+  ~11,000-13,500 entries each. Separate-load checks d2980 vs merged: domall 0 diffs TV + phone; csdiff TV 0, phone 4
+  (less than two loads of the same build: 64). smoke-web ok; journey-check TV 66/0, phone 53/0 (one earlier phone run had 1 timing problem on Play, not seen again). Emulated TV (960x540, 6x CPU) cold start to Home 7.72 ->
+  6.70 s (n=5, style to Home 1,339 -> 980 ms); phone (4x) 8.37 -> 7.86 s (n=4); 30-press TV Home walk: style 1.91 ->
+  1.64 s, press median 128 -> 104 ms, p95 unchanged (n=4 pairs).
+- Risk/rollback: build without the step. A future block that looks up its own `<style>` by something other than its id
+  (e.g. position) would break; name sheets by id.
+- New UI text: none
