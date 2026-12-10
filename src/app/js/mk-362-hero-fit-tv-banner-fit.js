@@ -27,7 +27,7 @@
     if (busy) return;
     busy = true;
     try {
-      STEPS.forEach((c) => hero.classList.remove(c));
+      STEPS.forEach((c) => { if (hero.classList.contains(c)) hero.classList.remove(c); }); // an absent class removed still counts as a change
       if (!html.classList.contains('pv-home') || html.classList.contains('pv-rows')) return;
       const body = hero.querySelector('.hero-body');
       if (!body || !body.offsetHeight) return;

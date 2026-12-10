@@ -59,10 +59,10 @@ const Premiere = {
   strip(cur) {
     let s = document.getElementById('pvStrip');
     if (!s) { s = document.createElement('div'); s.id = 'pvStrip'; s.setAttribute('aria-hidden', 'true'); document.body.appendChild(s); }
-    const rows = this.rows(), n = rows.length, at = rows.indexOf(cur); if (at < 0) { s.innerHTML = ''; return; }
+    const rows = this.rows(), n = rows.length, at = rows.indexOf(cur); if (at < 0) { s.innerHTML = ''; s._h = ''; return; }
     const from = Math.max(0, Math.min(at - 5, n - 12)), to = Math.min(n, from + 12);
     let h = ''; for (let i = from; i < to; i++) h += `<i${i === at ? ' class="cur"' : ''}></i>`;
-    s.innerHTML = h;
+    if (s._h !== h) { s._h = h; s.innerHTML = h; } // same row, same marks: nothing to redraw
     if (CFG.pvRowNums) {
       rows.forEach((r) => { const o = r.querySelector('.pv-of'); if (o) o.remove(); });
       const t = cur.querySelector('.row-title'); if (t) { const o = document.createElement('span'); o.className = 'pv-of'; o.textContent = `Row ${at + 1} of ${n}`; t.appendChild(o); }
@@ -163,7 +163,9 @@ const Premiere = {
     }
     if (!view || !view.contains(el)) return;
     this.poke();
-    de.classList.add('pv-rows');
+    // classes on the page root are only touched when they change: every touch (even one that changes nothing) woke the
+    // page-wide watchers on each remote press and made them measure every row again
+    if (!de.classList.contains('pv-rows')) de.classList.add('pv-rows');
     // the part to line up: a row's title and its posters, or the innermost block around the highlight
     const h = document.getElementById('homeRows'), rail = el.closest('.rail');
     let block = rail || el.closest('#homeRows section, #homeRows .row') || el;
@@ -175,11 +177,11 @@ const Premiere = {
     const r = { top, height: bottom - top }, avail = innerHeight - this.TOP;
     if (r.height > avail + 8) {
       // a block taller than the space under the header (a big promo): the header steps aside and the item is centred
-      de.classList.add('pv-tall');
+      if (!de.classList.contains('pv-tall')) de.classList.add('pv-tall');
       const e = el.getBoundingClientRect(); scrollTo({ top: Math.max(0, scrollY + e.top - (innerHeight - e.height) / 2), behavior: 'auto' });
       this.away(el, 0);
     } else {
-      de.classList.remove('pv-tall');
+      if (de.classList.contains('pv-tall')) de.classList.remove('pv-tall');
       scrollTo({ top: Math.max(0, scrollY + r.top - this.TOP), behavior: 'auto' });
       this.away(el, this.TOP);
     }

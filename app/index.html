@@ -7423,6 +7423,8 @@ if (typeof IS_TV !== 'undefined' && IS_TV) setInterval(() => {
     Nav.settle();
   } catch (e) { /* never break the app */ }
 }, 500);
+/* 3.27 TV speed + row Down fix. Rollback: localStorage mkc:tvSpeedOff=1 */
+const TV_SPEED_OFF = (function () { try { return localStorage.getItem('mkc:tvSpeedOff') === '1'; } catch (e) { return false; } })();
 const Nav = {
   root() {
     for (const id of ['castLayer', 'partyLayer']) if (!$(`#${id}`).hidden) return $(`#${id}`);
@@ -7438,9 +7440,19 @@ const Nav = {
   cvOn: !(function(){try{return localStorage.getItem("mkc:fastScreensOff")==="1"||localStorage.getItem("mkc:navCvOff")==="1"}catch(e){return false}})(),
   items(root) {
     const out = [], rects = this.rects; rects.clear();
-    const railR = new Map(), vh = innerHeight;
+    const railR = new Map(), vh = innerHeight, secR = new Map(), hr = !TV_SPEED_OFF && root.id === 'app' && !!document.getElementById('homeRows');
     for (const el of root.querySelectorAll('[data-nav], button, a[href], input, select, textarea, [tabindex="0"]')) {
       if (el.disabled || el.tabIndex < 0 || el.style.visibility === 'hidden') continue;
+      // 3.27 TV speed: a Home row far off screen (or, going up or down, wholly on the other side) is left out as a whole:
+      // the buttons in its title line were measured one by one, which laid out rows the browser was skipping
+      if (hr) {
+        const sec = el.closest('#homeRows > section');
+        if (sec) {
+          let ok = secR.get(sec);
+          if (ok === undefined) { const q = sec.getBoundingClientRect(), vh2 = Nav.vHint; ok = !(q.height > 0) || (q.bottom > -vh * 1.5 && q.top < vh * 2.5 && !(vh2 && (vh2.dir === 'down' ? q.bottom <= vh2.top + 4 : q.top >= vh2.bottom - 4))); secR.set(sec, ok); }
+          if (!ok) continue;
+        }
+      }
       const pr = el.parentElement;
       if (pr && pr.classList.contains('rail')) {
         let rr = railR.get(pr);
@@ -7451,7 +7463,11 @@ const Nav = {
         if (rr === undefined) {
           let skip = false;
           if (Nav.cvOn && pr.checkVisibility && !pr.checkVisibility({ contentVisibilityAuto: true })) { const sec = pr.closest('section'); if (sec) { const q = sec.getBoundingClientRect(); skip = q.bottom <= 0 || q.top >= vh; } }
-          if (skip) rr = false; else { const b = pr.getBoundingClientRect(); rr = b.bottom > -vh * 1.5 && b.top < vh * 2.5; }
+          if (skip) rr = false; else {
+            const b = pr.getBoundingClientRect(); rr = b.bottom > -vh * 1.5 && b.top < vh * 2.5;
+            // 3.27 TV speed: Up or Down from a row never lands in a row on the other side, so its posters are not measured
+            const vh2 = Nav.vHint; if (rr && vh2 && (vh2.dir === 'down' ? b.bottom <= vh2.top + 4 : b.top >= vh2.bottom - 4)) rr = false;
+          }
           railR.set(pr, rr);
         }
         if (!rr) continue;
@@ -7470,7 +7486,7 @@ const Nav = {
     do { el = dir === 'right' ? el.nextElementSibling : el.previousElementSibling; } while (el && !el.matches('[data-nav]'));
     return el && !el.closest('[hidden]') ? el : null;
   },
-  mem: new WeakMap(), auto: null, settleT: 0,
+  mem: new WeakMap(), auto: null, settleT: 0, vHint: null,
   // 3.21 fast screens: focus first, then the class (guarded), so focus() does not force a style pass. Off: mkc:navOrderOff=1
   orderOn: !(function(){try{return localStorage.getItem("mkc:fastScreensOff")==="1"||localStorage.getItem("mkc:navOrderOff")==="1"}catch(e){return false}})(),
   focus(el, fast) {
@@ -7558,7 +7574,10 @@ const Nav = {
     const root = this.root();
     const cur = root.contains(document.activeElement) && document.activeElement !== document.body ? document.activeElement : null;
     if (cur && (dir === 'left' || dir === 'right')) { const n = this.step(cur, dir); if (n) { this.focus(n, fast); return; } }
-    const list = this.items(root); if (!list.length) return;
+    // Up/Down from a poster: rows wholly on the other side are left out of the measuring (see items)
+    const vHint = !TV_SPEED_OFF && cur && (dir === 'up' || dir === 'down') && cur.parentElement && cur.parentElement.classList.contains('rail') && !cur.closest('[data-nav-lane]') && !cur.getAttribute(dir === 'down' ? 'data-nav-down' : 'data-nav-up');
+    if (vHint) { const q = cur.parentElement.getBoundingClientRect(); Nav.vHint = { dir, top: q.top, bottom: q.bottom }; }
+    let list; try { list = this.items(root); } finally { Nav.vHint = null; } if (!list.length) return;
     if (!cur) { if (IS_TV || this.kb) this.restore(fast); else this.focus(list[0]); return; }
     // 2.67.1 tv-playback: a lane (a film's cast and crew names) is one stop going up or down; Left and Right walk its names
     const lane = cur.closest('[data-nav-lane]'), vert = dir === 'up' || dir === 'down';
@@ -7569,11 +7588,16 @@ const Nav = {
     let best = null, bestScore = Infinity;
     /* 3.5.8: TV Left/Right: something in the same line wins over anything above or below; on Home nothing else counts */
     const inLine = (IS_TV || this.kb) && !vert && !lane && (root.id === 'app' || root.id === 'detail'); let off = null, offScore = Infinity;
+    // Up/Down from a row into another row lines items up by their starting edge, not their middle: from the first wide
+    // tile of a row the first poster below is picked, not the second one that happens to sit under the tile's middle
+    const cRail = !TV_SPEED_OFF && vert && !lane && cur.parentElement && cur.parentElement.classList.contains('rail') ? cur.parentElement : null;
+    const rtl = !!cRail && getComputedStyle(cRail).direction === 'rtl';
     for (const el of list) {
       if (el === cur || el.contains(cur) || cur.contains(el)) continue;
       if (lane && vert && lane.contains(el)) continue;
       const b = this.rects.get(el) || el.getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2;
-      const dx = bx - ax, dy = by - ay;
+      const er = cRail && el.parentElement, edge = !!er && er !== cRail && er.classList.contains('rail');
+      const dx = edge ? (rtl ? b.right - a.right : b.left - a.left) : bx - ax, dy = by - ay;
       let main, cross, overlap;
       if (dir === 'left' || dir === 'right') { main = dir === 'right' ? dx : -dx; cross = Math.abs(dy); overlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0; }
       else { main = dir === 'down' ? dy : -dy; cross = Math.abs(dx); overlap = Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0; }
@@ -14621,10 +14645,20 @@ ExitAsk.init();
     text: (el.textContent || '').trim().slice(0, 40),
   });
   const ctxOf = (root) => `${(root && root.id) || ''}|${root && root.id === 'detail' && typeof D === 'object' && D && D.meta ? D.meta.id : ''}`;
-  let last = null, q = 0, fiT = 0;
+  let last = null, q = 0, fiT = 0, fiS = 0;
   document.addEventListener('focusin', (e) => {
     const el = e.target; if (!el || el === document.body || !el.matches) return;
-    try { const root = Nav.root(); if (!root || root.id === 'hud' || !root.contains(el)) { last = null; return; } let idx = -1, i = 0; for (const e of root.querySelectorAll('[data-nav], button, a[href], input, select, textarea, [tabindex="0"]')) { if (e === el) { idx = i; break; } if (!(e.disabled || e.tabIndex < 0 || e.style.visibility === 'hidden')) i++; } last = { el, root, ctx: ctxOf(root), sig: sigOf(el), idx }; } catch (err) { last = null; }
+    try {
+      const root = Nav.root(); if (!root || root.id === 'hud' || !root.contains(el)) { last = null; return; }
+      const place = () => { let idx = -1, i = 0; for (const e of root.querySelectorAll('[data-nav], button, a[href], input, select, textarea, [tabindex="0"]')) { if (e === el) { idx = i; break; } if (!(e.disabled || e.tabIndex < 0 || e.style.visibility === 'hidden')) i++; } return idx; };
+      // 3.27 TV speed: the button's place among all of the panel's buttons is counted after the frame is drawn, and only
+      // for where the highlight rests (counting every button on Home took part of each remote press on slow TVs).
+      // A redraw before then still finds the same button by its id, data and text. Rollback: mkc:tvSpeedOff=1
+      if (typeof TV_SPEED_OFF !== 'undefined' && TV_SPEED_OFF) { last = { el, root, ctx: ctxOf(root), sig: sigOf(el), idx: place() }; return; }
+      const sec = el.closest('section[id], section[data-arr-k]'), x = last = { el, root, ctx: ctxOf(root), sig: sigOf(el), idx: -1, sec: sec ? (sec.id ? '#' + sec.id : 'k' + sec.dataset.arrK) : '' };
+      cancelAnimationFrame(fiT); clearTimeout(fiS);
+      fiT = requestAnimationFrame(() => { fiS = setTimeout(() => { if (last === x && el.isConnected) { try { x.idx = place(); } catch (err) { /* keep -1 */ } } }, 0); });
+    } catch (err) { last = null; }
   }, true);
   const restore = () => {
     const a = document.activeElement; if (a && a !== document.body) return;
@@ -14635,7 +14669,9 @@ ExitAsk.init();
     const list = Nav.items(root).filter((el) => getComputedStyle(el).visibility !== 'hidden'); if (!list.length) return;
     /* 3.5.5: each button's place in the same count focusin made; of several matches the nearest to the old place wins */
     const at = new Map(); { let i = 0; for (const e of root.querySelectorAll('[data-nav], button, a[href], input, select, textarea, [tabindex="0"]')) { if (e.disabled || e.tabIndex < 0 || e.style.visibility === 'hidden') continue; at.set(e, i); i++; } }
-    const near = (arr) => { if (arr.length < 2 || x.idx < 0) return arr[0]; let best = arr[0], d = 1e9; for (const el of arr) { const q = Math.abs((at.has(el) ? at.get(el) : 1e6) - x.idx); if (q < d) { d = q; best = el; } } return best; };
+    const secOf = (e) => { const q = e.closest('section[id], section[data-arr-k]'); return q ? (q.id ? '#' + q.id : 'k' + q.dataset.arrK) : ''; };
+    // place not counted yet (the redraw came within the same frame): the same title in the same row wins
+    const near = (arr) => { if (arr.length > 1 && x.idx < 0 && x.sec) { const m = arr.find((e) => secOf(e) === x.sec); if (m) return m; } if (arr.length < 2 || x.idx < 0) return arr[0]; let best = arr[0], d = 1e9; for (const el of arr) { const q = Math.abs((at.has(el) ? at.get(el) : 1e6) - x.idx); if (q < d) { d = q; best = el; } } return best; };
     const s = x.sig, find = (f) => near(list.filter(f));
     const pick = (s.id && find((el) => el.id === s.id))
       || (s.data && find((el) => { const o = sigOf(el); return o.tag === s.tag && o.data === s.data; }))
@@ -19006,14 +19042,24 @@ const TvHome = {
           const d = r.top - top + r.height / 2 - (sp + (h - sp) / 2);
           if (Math.abs(d) > 6) (lay || window).scrollBy({ top: d, behavior: quick || window.MK_INSTANT ? 'auto' : 'smooth' });
         };
-        let r;
-        try { r = focus(el, quick); } finally { delete el.scrollIntoView; }
-        if (rail.scrollWidth > rail.clientWidth + 2) {
+        // the row is measured before the highlight moves (3.27 TV speed): measured after it, the new highlight's
+        // styles had to be worked out a second time inside the same key press, which cost slow TVs a frame on every press
+        // (not with "Highlighted poster turns wide", where moving on narrows the last poster and shifts this one)
+        // Rollback: localStorage mkc:tvSpeedOff=1
+        const measure = () => {
+          if (!(rail.scrollWidth > rail.clientWidth + 2)) return -1;
           // measured from layout offsets, not on-screen boxes: the selected poster is scaled up, and measuring its
           // scaled box made every press land a few pixels short and slide back (a visible shudder)
           const first = rail.firstElementChild, ml = (x) => parseFloat(getComputedStyle(x).marginLeft) || 0;
           // a Top 10 rank number sits in the card's left margin, so it stays in view
-          const left = Math.max(0, Math.min(rail.scrollWidth - rail.clientWidth, ml(first) + el.offsetLeft - first.offsetLeft - ml(el)));
+          return Math.max(0, Math.min(rail.scrollWidth - rail.clientWidth, ml(first) + el.offsetLeft - first.offsetLeft - ml(el)));
+        };
+        const pre = !TV_SPEED_OFF && !(window.FocusWide && FocusWide.on && FocusWide.on());
+        let left = pre ? measure() : -1;
+        let r;
+        try { r = focus(el, quick); } finally { delete el.scrollIntoView; }
+        if (!pre) left = measure();
+        if (left >= 0) {
           if (Math.abs(left - (rail._tw && rail._tw.raf ? rail._tw.to : rail.scrollLeft)) > 1) {
             // 2.94.2: old sticks jump straight there (every glide frame is a full redraw on them)
             if (window.MK_INSTANT) { if (rail._tw && rail._tw.raf) { cancelAnimationFrame(rail._tw.raf); rail._tw.raf = 0; } rail.scrollLeft = left; }
@@ -50503,7 +50549,9 @@ const HeroText = {
   /* 2.75.7 hero fit */
   fit(p, tries) {
     const full = (p.dataset.mkFull !== undefined && p.dataset.mkShown === p.textContent) ? p.dataset.mkFull : p.textContent;
-    p.dataset.mkFull = full; p.textContent = full; p.dataset.mkShown = full;
+    // only what changed is written: while the text is not laid out yet this runs again every frame (up to 30), and each
+    // write woke every page-wide watcher and forced a new layout on TVs
+    if (p.dataset.mkFull !== full) p.dataset.mkFull = full; if (p.textContent !== full) p.textContent = full; if (p.dataset.mkShown !== full) p.dataset.mkShown = full;
     if (!full) return;
     if (!p.clientHeight) { if ((tries || 0) < 30) requestAnimationFrame(() => this.fit(p, (tries || 0) + 1)); return; }
     const over = () => p.scrollHeight > p.clientHeight + 1;
@@ -57745,8 +57793,8 @@ html.ezb-bar.mk-pm:not(.tv) #tabs .mk-pm-btn.mk-pm-show{display:flex}
       const on = live();
       de.classList.toggle('mk-pm', on);
       const all = [...tabsEl.querySelectorAll('.tab')];
-      all.forEach(t => t.classList.remove('mk-pm-out'));
-      btn.classList.remove('mk-pm-show');
+      all.forEach(t => { if (t.classList.contains('mk-pm-out')) t.classList.remove('mk-pm-out'); }); // an absent class removed still counts as a change
+      if (btn.classList.contains('mk-pm-show')) btn.classList.remove('mk-pm-show');
       if (!on) { close(); return; }
       if (fits()) { close(); return; }
       btn.classList.add('mk-pm-show');
@@ -71511,10 +71559,10 @@ const Premiere = {
   strip(cur) {
     let s = document.getElementById('pvStrip');
     if (!s) { s = document.createElement('div'); s.id = 'pvStrip'; s.setAttribute('aria-hidden', 'true'); document.body.appendChild(s); }
-    const rows = this.rows(), n = rows.length, at = rows.indexOf(cur); if (at < 0) { s.innerHTML = ''; return; }
+    const rows = this.rows(), n = rows.length, at = rows.indexOf(cur); if (at < 0) { s.innerHTML = ''; s._h = ''; return; }
     const from = Math.max(0, Math.min(at - 5, n - 12)), to = Math.min(n, from + 12);
     let h = ''; for (let i = from; i < to; i++) h += `<i${i === at ? ' class="cur"' : ''}></i>`;
-    s.innerHTML = h;
+    if (s._h !== h) { s._h = h; s.innerHTML = h; } // same row, same marks: nothing to redraw
     if (CFG.pvRowNums) {
       rows.forEach((r) => { const o = r.querySelector('.pv-of'); if (o) o.remove(); });
       const t = cur.querySelector('.row-title'); if (t) { const o = document.createElement('span'); o.className = 'pv-of'; o.textContent = `Row ${at + 1} of ${n}`; t.appendChild(o); }
@@ -71615,7 +71663,9 @@ const Premiere = {
     }
     if (!view || !view.contains(el)) return;
     this.poke();
-    de.classList.add('pv-rows');
+    // classes on the page root are only touched when they change: every touch (even one that changes nothing) woke the
+    // page-wide watchers on each remote press and made them measure every row again
+    if (!de.classList.contains('pv-rows')) de.classList.add('pv-rows');
     // the part to line up: a row's title and its posters, or the innermost block around the highlight
     const h = document.getElementById('homeRows'), rail = el.closest('.rail');
     let block = rail || el.closest('#homeRows section, #homeRows .row') || el;
@@ -71627,11 +71677,11 @@ const Premiere = {
     const r = { top, height: bottom - top }, avail = innerHeight - this.TOP;
     if (r.height > avail + 8) {
       // a block taller than the space under the header (a big promo): the header steps aside and the item is centred
-      de.classList.add('pv-tall');
+      if (!de.classList.contains('pv-tall')) de.classList.add('pv-tall');
       const e = el.getBoundingClientRect(); scrollTo({ top: Math.max(0, scrollY + e.top - (innerHeight - e.height) / 2), behavior: 'auto' });
       this.away(el, 0);
     } else {
-      de.classList.remove('pv-tall');
+      if (de.classList.contains('pv-tall')) de.classList.remove('pv-tall');
       scrollTo({ top: Math.max(0, scrollY + r.top - this.TOP), behavior: 'auto' });
       this.away(el, this.TOP);
     }
@@ -74996,7 +75046,7 @@ html.tv.pv.pv-home:not(.pv-rows) #hero.mk-hf5 .hero-desc-slot{display:none!impor
     if (busy) return;
     busy = true;
     try {
-      STEPS.forEach((c) => hero.classList.remove(c));
+      STEPS.forEach((c) => { if (hero.classList.contains(c)) hero.classList.remove(c); }); // an absent class removed still counts as a change
       if (!html.classList.contains('pv-home') || html.classList.contains('pv-rows')) return;
       const body = hero.querySelector('.hero-body');
       if (!body || !body.offsetHeight) return;
