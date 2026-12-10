@@ -857,3 +857,14 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: test/perm.cjs in patches/3.26.8-tv-update-perm (live 4 of 5 cases fail, fixed 5/5); Chromium 69 minified 0 exceptions.
 - Risk/rollback: localStorage mkc:updPermOff=1.
 - New UI text: none
+
+### 2026-12-08 05:40 · tools/android/update-dl-test.sh · own-download CI test fails on every Android PR
+- Status: fixed, verified by CI on this PR
+- Symptom: `own-download` (android-update-test.yml) RESULT: FAIL (progress seen: none) on PR 556 (twice) and PR 561; end.png shows the first-run "Choose your language" screen.
+- Root cause: the test installs a fresh app, which now opens on the live web app's first-run language screen; the update download waits until first-run is done, and the test never taps past it.
+- Fix: a tap "<text>" helper (uiautomator bounds); the wait loop taps Continue on "Choose your language" and Skip / Not now on the other first-run questions (e.g. "Add creators to your Home?"), never while an update shows; 60 rounds instead of 36.
+- Files: tools/android/update-dl-test.sh, HANDOFF.md
+- Commit: see PR
+- Verified by: bash -n; the tap helper's parser against a sample dump; the own-download job on this PR.
+- Risk/rollback: test-only.
+- New UI text: none
