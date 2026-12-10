@@ -8,6 +8,9 @@
    Add each release at the top of RELEASES when its version goes out. */
 /* 2.67.1 tv-playback */
 const RELEASES = [
+  { v: '3.27.0', date: '2026-12-09', items: [
+    ['new', 'Block ads and pop-ups', 'MKCinema already stops ads, trackers and pop-ups from known ad sites in the apps. Now you can see how many, and turn it off in Settings › Data if a site needs it.'],
+  ] },
   { v: '3.26.2', date: '2026-12-08', items: [
     ['better', 'Android apps update themselves again', 'On Android phones, tablets and TVs, new versions of the app download by themselves again, so you stay on the newest one.'],
   ] },
