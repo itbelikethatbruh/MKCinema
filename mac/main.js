@@ -172,7 +172,7 @@ function allowLocalHelpers(p) {
       const all = $.WKPreferences[list];
       for (let i = 0; i < all.count; i++) {
         const f = all.objectAtIndex(i);
-        if (f.key.js === K) { on(f); logLine('local helpers: reachable from the page'); return; }
+        if (String(f.valueForKey('key').js) === K) { on(f); logLine('local helpers: reachable from the page'); return; }
       }
     }
     logLine('local helpers: no switch on this macOS');

@@ -15,6 +15,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: JXA feature probe
+        run: osascript -l JavaScript rig/feat.js || true
       - name: Tools
         run: brew install ffmpeg cloudflared go >/dev/null 2>&1 || brew install ffmpeg cloudflared; ffmpeg -hide_banner -encoders | grep -E 'eac3|libx264'
       - name: WebKit knobs
