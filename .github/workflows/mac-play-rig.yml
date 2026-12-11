@@ -46,7 +46,14 @@ jobs:
           dump(WKPreferences.self); dump(WKWebViewConfiguration.self); dump(WKWebsiteDataStore.self)
           SW
           swiftc -o /tmp/k /tmp/k.swift && /tmp/k || true
-      - name: Run the play test in the app
+      - name: Serve this branch's web app (patched engine) through a second tunnel
+        run: |
+          nohup python3 -m http.server 8098 --bind 127.0.0.1 --directory app > /tmp/app.log 2>&1 &
+          nohup cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8098 > /tmp/cf2.log 2>&1 &
+          for i in $(seq 60); do A=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cf2.log | head -1); [ -n "$A" ] && break; sleep 1; done
+          for i in $(seq 30); do curl -sf -o /dev/null "$A/engine/mkv-engine.js" && break; sleep 2; done
+          echo "A=$A" >> $GITHUB_ENV; echo "app tunnel $A"
+      - name: Run the play test in the app (live page)
         run: |
           LOG="$HOME/Library/Logs/MKCinema/launch.log"; C="$HOME/Library/Caches/MKCinema"; mkdir -p "$C"; rm -f "$LOG"
           touch "$C/selftest"; sed "s#__BASE__#$U#" rig/play.js > "$C/selftest-play.js"
@@ -54,9 +61,18 @@ jobs:
           for i in $(seq 400); do grep -q 'selftest: quitting' "$LOG" 2>/dev/null && break; sleep 1; done
           screencapture -x "$RUNNER_TEMP/screen.png" || true
           echo "---- launch.log"; cat "$LOG" || true
-          echo "---- server log"; tail -n 120 /tmp/srv.log
+          echo "---- server log"; tail -n 60 /tmp/srv.log
+      - name: Run the play test in the app (this branch's page)
+        run: |
+          LOG="$HOME/Library/Logs/MKCinema/launch.log"; C="$HOME/Library/Caches/MKCinema"; rm -f "$LOG"
+          echo "$A/" > "$C/selftest-home"
+          open /Applications/MKCinema.app
+          for i in $(seq 400); do grep -q 'selftest: quitting' "$LOG" 2>/dev/null && break; sleep 1; done
+          screencapture -x "$RUNNER_TEMP/screen2.png" || true
+          echo "---- launch.log"; cat "$LOG" || true
+          echo "---- server log"; tail -n 60 /tmp/srv.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: play-rig-${{ matrix.os }}
-          path: ${{ runner.temp }}/screen.png
+          path: ${{ runner.temp }}/screen*.png

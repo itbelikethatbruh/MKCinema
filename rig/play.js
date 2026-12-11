@@ -20,6 +20,17 @@
       var w = new Worker(URL.createObjectURL(new Blob([wsrc], { type: 'text/javascript' })));
       var res = await new Promise(function (ok) { w.onmessage = function (e) { ok(e.data); }; w.onerror = function (e) { ok('worker error ' + e.message); }; w.postMessage(b + '/r?u=' + encodeURIComponent(BASE + '/n/eac3.mkv')); setTimeout(function () { ok('timeout'); }, 8000); });
       note('worker(blob) fetch via pass: ' + res);
+      if (MKDesktop.pass.page) {
+        var pb = await MKDesktop.pass.page(); note('pass page base ' + String(pb).replace(/[0-9a-f]{32}/, 'TOKEN'));
+        var pu = pb + '/r?u=' + encodeURIComponent(BASE + '/n/eac3.mkv');
+        await probe('scheme page range', pu, { headers: { Range: 'bytes=0-99' } });
+        try { var big = await fetch(pu, { headers: { Range: 'bytes=0-' } }); var bl = await big.arrayBuffer(); note('scheme page whole file: ' + big.status + ' ' + bl.byteLength + ' bytes, content-range ' + big.headers.get('content-range')); } catch (e) { note('scheme whole FAIL ' + e); }
+        var w2 = new Worker(URL.createObjectURL(new Blob([wsrc], { type: 'text/javascript' })));
+        var r2 = await new Promise(function (ok) { w2.onmessage = function (e) { ok(e.data); }; w2.onerror = function (e) { ok('worker error ' + e.message); }; w2.postMessage(pu); setTimeout(function () { ok('timeout'); }, 8000); });
+        note('worker(blob) fetch via scheme: ' + r2);
+        var ws3 = 'onmessage=async function(e){try{var r=await fetch(e.data,{headers:{Range:"bytes=0-99"}});postMessage("ok "+r.status+" "+r.headers.get("content-range"))}catch(x){postMessage("FAIL "+x)}}';
+        try { var w3 = new Worker('engine/mkv-engine.worker.js?rigprobe=1'); w3.terminate(); } catch (e) {}
+      }
     } catch (e) { note('pass FAIL ' + e); }
   }
   async function probe(label, u, opt) {
@@ -64,6 +75,7 @@
     try { localStorage.removeItem('mkc.engHosts'); } catch (e) {}
     try { await env(); } catch (e) { note('env fail ' + e); }
     try { await loop(); } catch (e) { note('loop fail ' + e); }
+    note('page at ' + location.host + ' engine src ' + ((document.querySelector('script[src*="mkv-engine.js"]') || {}).src || '?'));
     var cases = [['eac3-cors', '/c/eac3.mkv', 'Show.S04E01.1080p.WEB-DL.DDP2.0.H.264-RIG.mkv'], ['eac3-nocors', '/n/eac3.mkv', 'Show.S04E01.1080p.WEB-DL.DDP2.0.H.264-RIG.mkv'], ['aac-cors', '/c/aac.mkv', 'Show.S04E01.720p.WEB.H264-RIG.mkv'], ['eac3-redirect', '/r/eac3.mkv', 'Show.S04E01.1080p.WEB-DL.DDP2.0.H.264-RIG2.mkv'], ['mp4-cors', '/c/aac.mp4', 'Show.S04E01.720p.WEB.H264-RIG.mp4']];
     for (var j = 0; j < cases.length; j++) { try { await one(cases[j][0], cases[j][1], cases[j][2]); } catch (e) { note('case fail ' + e); } }
     note('playtest: done'); quit();

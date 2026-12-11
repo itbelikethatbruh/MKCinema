@@ -5,8 +5,9 @@ ObjC.import('WebKit');
 
 // The app opens HOME (its saved sign-in and settings live on that origin). Both of the web app's hosts count as
 // MKCinema wherever a page is checked: app.mkcinema.app is the public home, mkcinema.pages.dev serves the apps.
-const HOME = 'https://mkcinema.pages.dev/';
-const HOST = 'mkcinema.pages.dev';
+const RIGHOME = (function () { try { const t = $.NSString.stringWithContentsOfFileEncodingError($.NSHomeDirectory().js + '/Library/Caches/MKCinema/selftest-home', $.NSUTF8StringEncoding, null); return t.isNil() ? '' : t.js.trim(); } catch (e) { return ''; } })(); // RIG ONLY
+const HOME = RIGHOME || 'https://mkcinema.pages.dev/';
+const HOST = RIGHOME ? RIGHOME.replace(/^https:\/\//, '').replace(/\/.*$/, '') : 'mkcinema.pages.dev';
 const HOSTS = [HOST, 'app.mkcinema.app'];
 const isAppHost = (h) => HOSTS.indexOf(String(h || '').toLowerCase()) >= 0;
 // The version is the bundle's own (Info.plist), so it can never fall behind the package: 1.4.1 shipped saying 1.4.0
@@ -151,6 +152,87 @@ function passStart() {
   [pas, pasIn, pasBase] = spawnHelper(['-pass']);
   return pasBase;
 }
+
+// ---- Pass scheme (mkcpass:) ----
+// WebKit refuses every request from MKCinema's https page to http://127.0.0.1 (mixed content: fetch, XHR and workers
+// fail at once on macOS 15 and 26), so the page could never reach the pass server and every file on a host without
+// CORS failed with "This file won't play here". The page reads it through this scheme instead:
+// mkcpass://pass/TOKEN/r?u=URL is sent by the app to http://127.0.0.1:PORT/TOKEN/r?u=URL (same token, same rules:
+// public hosts only, MKCinema's own pages only) and the answer is streamed back as it arrives, never buffered whole.
+const PASS_SCHEME = 'mkcpass';
+const passTasks = {}; // NSURLSession task id -> { st: WebKit's scheme task, dt, sent, stopped }
+let passSession = null;
+function passHttpBase() { const b = passStart(); return b.slice(0, b.lastIndexOf('/')); } // http://127.0.0.1:PORT
+function passHeaders(res, extra) {
+  const h = $.NSMutableDictionary.dictionaryWithDictionary(res && !res.isNil() && res.allHeaderFields ? res.allHeaderFields : $.NSDictionary.dictionary);
+  Object.keys(extra || {}).forEach((k) => h.setObjectForKey($(extra[k]), $(k)));
+  return h;
+}
+function passAnswer(e, res) {
+  if (e.sent || e.stopped) return;
+  e.sent = true;
+  const code = res && !res.isNil() && res.statusCode ? res.statusCode : 502;
+  e.st.didReceiveResponse($.NSHTTPURLResponse.alloc.initWithURLStatusCodeHTTPVersionHeaderFields(e.st.request.URL, code, 'HTTP/1.1', passHeaders(res)));
+}
+function passFail(st, code, text) {
+  try {
+    st.didReceiveResponse($.NSHTTPURLResponse.alloc.initWithURLStatusCodeHTTPVersionHeaderFields(st.request.URL, code, 'HTTP/1.1', $({ 'Content-Type': 'text/plain' })));
+    st.didReceiveData($(text).dataUsingEncoding($.NSUTF8StringEncoding));
+    st.didFinish;
+  } catch (e) { /* WebKit already stopped it */ }
+}
+function passTaskStart(st) {
+  const req = st.request, u = req.URL;
+  // only mkcpass://pass/<token>/...: the token is checked again by the pass server
+  if (u.isNil() || u.host.isNil() || u.host.js !== 'pass') { passFail(st, 400, 'bad address'); return; }
+  let base;
+  try { base = passHttpBase(); } catch (e) { passFail(st, 503, 'the pass server did not start'); return; }
+  const c = $.NSURLComponents.componentsWithURLResolvingAgainstBaseURL(u, false);
+  const fu = c.isNil() ? $() : $.NSURL.URLWithString(base + c.percentEncodedPath.js + (c.percentEncodedQuery.isNil() ? '' : '?' + c.percentEncodedQuery.js));
+  if (fu.isNil()) { passFail(st, 400, 'bad address'); return; }
+  const fwd = $.NSMutableURLRequest.requestWithURL(fu);
+  fwd.HTTPMethod = req.HTTPMethod;
+  const hd = req.allHTTPHeaderFields;
+  if (!hd.isNil()) ['Range', 'If-Range', 'Access-Control-Request-Method', 'Access-Control-Request-Headers'].forEach((k) => { const v = hd.objectForKey(k); if (!v.isNil()) fwd.setValueForHTTPHeaderField(v, k); });
+  // the page's origin: the pass server answers only MKCinema's own pages
+  const pg = web.URL;
+  fwd.setValueForHTTPHeaderField($('https://' + (pg.isNil() || pg.host.isNil() || !isAppHost(pg.host.js) ? HOST : pg.host.js)), 'Origin');
+  if (!passSession) passSession = $.NSURLSession.sessionWithConfigurationDelegateDelegateQueue($.NSURLSessionConfiguration.ephemeralSessionConfiguration, passLoader, $.NSOperationQueue.mainQueue);
+  const dt = passSession.dataTaskWithRequest(fwd);
+  passTasks[dt.taskIdentifier] = { st, dt, sent: false, stopped: false };
+  dt.resume;
+}
+function passTaskStop(st) {
+  Object.keys(passTasks).forEach((k) => { const e = passTasks[k]; if (e.st.isEqual(st)) { e.stopped = true; delete passTasks[k]; try { e.dt.cancel; } catch (x) { /* done */ } } });
+}
+ObjC.registerSubclass({
+  name: 'MKCinemaPassLoader',
+  methods: {
+    'webView:startURLSchemeTask:': { types: ['void', ['id', 'id']], implementation: function (w, st) { try { passTaskStart(st); } catch (e) { logLine('pass scheme: ' + e); passFail(st, 500, 'error'); } } },
+    'webView:stopURLSchemeTask:': { types: ['void', ['id', 'id']], implementation: function (w, st) { try { passTaskStop(st); } catch (e) { /* gone */ } } },
+    'URLSession:dataTask:didReceiveData:': {
+      types: ['void', ['id', 'id', 'id']],
+      implementation: function (s, dt, data) {
+        const e = passTasks[dt.taskIdentifier]; if (!e || e.stopped) return;
+        try { passAnswer(e, dt.response); e.st.didReceiveData(data); } catch (x) { e.stopped = true; try { dt.cancel; } catch (y) { /* done */ } }
+      }
+    },
+    'URLSession:task:didCompleteWithError:': {
+      types: ['void', ['id', 'id', 'id']],
+      implementation: function (s, t, err) {
+        const e = passTasks[t.taskIdentifier]; delete passTasks[t.taskIdentifier];
+        if (!e || e.stopped) return;
+        try {
+          if (err && !err.isNil() && !e.sent) { passFail(e.st, 502, 'the host did not answer'); return; }
+          if (err && !err.isNil()) { e.st.didFailWithError(err); return; }
+          passAnswer(e, t.response);
+          e.st.didFinish;
+        } catch (x) { /* WebKit already stopped it */ }
+      }
+    }
+  }
+});
+const passLoader = $.MKCinemaPassLoader.alloc.init;
 
 // ---- Your files (window.MKDesktop.lan, 1.4.0) ----
 // The same mkp2p program with -lan: reads the person's own films, music and books from folders on this Mac and its
@@ -333,7 +415,7 @@ const bridgeJs = "(function(){if(location.protocol!=='https:'||" + JSON.stringif
   + "var d={platform:'mac',version:'" + VERSION + "'};"
   + "d.savePlaylist=function(name,text){return call('save-m3u',{name:name,text:text})};"
   + (dnsCan ? "d.dns={get:function(){return call('dns-get').then(JSON.parse)},set:function(c){return call('dns-set',{json:JSON.stringify(c)}).then(JSON.parse)},test:function(c){return call('dns-test',{json:c?JSON.stringify(c):''}).then(JSON.parse)},restart:function(){return call('dns-restart')}};" : '')
-  + (hasEngine ? "d.p2p={start:function(){return call('p2p-start')},stop:function(){return call('p2p-stop')}};d.pass={start:function(){return call('pass-start')}};d.lan={start:function(){return call('lan-start')},volumes:function(){return call('lan-vols').then(JSON.parse)}};d.setPresence=function(a){return call('presence',{json:a?JSON.stringify(a):''})};" : '')
+  + (hasEngine ? "d.p2p={start:function(){return call('p2p-start')},stop:function(){return call('p2p-stop')}};d.pass={start:function(){return call('pass-start')},page:function(){return call('pass-start').then(function(b){return '" + PASS_SCHEME + "://pass/'+String(b).split('/').pop()})}};d.lan={start:function(){return call('lan-start')},volumes:function(){return call('lan-vols').then(JSON.parse)}};d.setPresence=function(a){return call('presence',{json:a?JSON.stringify(a):''})};" : '')
   + "window.MKDesktop=d;"
   // the guard (see "Pop-ups and moves away from MKCinema" below): the page tells the app what it opens, a moment before
   + "var ask=function(u){try{u=new URL(String(u==null?'':u),location.href).href;call('out',{url:u}).catch(function(){});}catch(x){}};"
@@ -664,6 +746,8 @@ config.mediaTypesRequiringUserActionForPlayback = 0;
 config.applicationNameForUserAgent = 'Version/17.0 Safari/605.1.15 MKCinemaMac/' + VERSION;
 config.userContentController.addUserScript($.WKUserScript.alloc.initWithSourceInjectionTimeForMainFrameOnly(bridgeJs, 0, true)); // at document start
 config.userContentController.addScriptMessageHandlerName(delegate, 'mkd');
+// before the web view is made: the page reads the pass server through mkcpass: (see "Pass scheme")
+if (hasEngine) config.setURLSchemeHandlerForURLScheme(passLoader, PASS_SCHEME);
 if (PLAYTEST) { const src = $.NSString.stringWithContentsOfFileEncodingError($.NSHomeDirectory().js + '/Library/Caches/MKCinema/selftest-play.js', $.NSUTF8StringEncoding, null); config.userContentController.addUserScript($.WKUserScript.alloc.initWithSourceInjectionTimeForMainFrameOnly(src, 1, true)); logLine('playtest: script added'); }
 const prefs = config.preferences;
 if (prefs.respondsToSelector('setElementFullscreenEnabled:')) prefs.setElementFullscreenEnabled(true);
