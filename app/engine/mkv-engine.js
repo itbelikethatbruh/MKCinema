@@ -26,7 +26,7 @@
      after the resolver). The worker file carries the same cache key as this file, so the pair always matches. */
   const PF = (() => { const g = (k) => { try { return localStorage.getItem(k) === '1'; } catch (e) { return false; } }; const off = g('mkc:playFastOff'); return { off, head: !off && !g('mkc:pfHeadOff'), yld: !off && !g('mkc:pfYieldOff'), direct: !off && !g('mkc:pfDirectOff') }; })();
   const PF_MSG = PF.off ? null : { head: PF.head, yld: PF.yld, direct: PF.direct };
-  const WORKER_URL = 'engine/mkv-engine.worker.js?v=3256';
+  const WORKER_URL = 'engine/mkv-engine.worker.js?v=3282';
   const PS2_OFF = (() => { try { return localStorage.getItem('mkc:ps2Off') === '1' || localStorage.getItem('mkc:playStartOff') === '1'; } catch (e) { return false; } })(); // mk-3121-ps2
   const RESCUE = new Set(['ac3', 'eac3', 'dts', 'truehd', 'mlp', 'flac', 'opus', 'vorbis', 'mp3', 'mp2', 'aac', 'alac', 'pcm_s16le', 'pcm_s24le', 'pcm_s32le', 'pcm_f32le', 'pcm_s16be', 'pcm_s24be']);
   const AHEAD = TOUCH_UI ? 30 : 60, BEHIND = 15;
@@ -51,7 +51,9 @@
     mark(u, v) { const k = this.key(u); if (!k) return; const m = this.load(); m[k] = { v, t: Date.now() }; try { localStorage.setItem(this.K, JSON.stringify(m)); } catch (e) { /* private mode */ } },
     blocked(u) { if (Pass.on()) return false; const e = this.load()[this.key(u)]; return !!(e && e.v === 'blocked' && Date.now() - e.t < 7 * 864e5); },
   };
-  /* Windows app: a host that doesn't let pages read its files is read through the app's own pass server on 127.0.0.1
+  // how a read the host refused (no CORS) looks in each browser
+  const BLOCKED = /Failed to fetch|NetworkError|Load failed|network/i;
+  /* Windows and Mac apps: a host that doesn't let pages read its files is read through the app's own pass server on 127.0.0.1
      (windows/pass), which makes the same Range request and adds the header the browser wants. No MKCinema server. */
   const Pass = {
     p: null,
@@ -60,7 +62,23 @@
       if (!this.p) this.p = Promise.resolve().then(() => MKDesktop.pass.start()).then((b) => (/^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{32}$/.test(String(b)) ? String(b) : null)).catch(() => null).then((b) => { if (!b) this.p = null; return b; });
       return this.p;
     },
-    async wrap(u) { const b = this.on() ? await this.base() : null; return b ? `${b}/r?u=${encodeURIComponent(u)}` : null; },
+    async wrap(u) {
+      // Mac app: its web engine refuses http://127.0.0.1 from this page, so the app makes the reads and the page passes
+      // them to the worker (relay below); the worker reads mkcbridge:<address>
+      if (this.on() && typeof MKDesktop.pass.read === 'function') return `mkcbridge:${u}`;
+      const b = this.on() ? await this.base() : null; return b ? `${b}/r?u=${encodeURIComponent(u)}` : null;
+    },
+  };
+  /* every engine worker: its reads of a mkcbridge: address are made by the Mac app (MKDesktop.pass.read) and the answer
+     goes back to the worker as base64 (decoded there, off this thread) */
+  const relay = (w) => {
+    w.addEventListener('message', (e) => {
+      const m = e.data; if (!m || m.op !== 'bread') return;
+      let p; try { p = MKDesktop.pass.read(m.url, m.range); } catch (x) { p = Promise.reject(x); }
+      Promise.resolve(p).then((v) => { try { w.postMessage({ op: 'bdata', id: m.id, s: v && v.s, cr: (v && v.cr) || '', b: (v && v.b) || '' }); } catch (x) { /* worker gone */ } },
+        (x) => { try { w.postMessage({ op: 'bdata', id: m.id, err: (x && x.message) || 'Load failed' }); } catch (y) { /* worker gone */ } });
+    });
+    return w;
   };
   /* software HEVC decoding: computers only (no phones or tablets), on by default, needs WebGL 2.
      A computer that can't keep up is remembered for 14 days, and HEVC sources count as unplayable there meanwhile. */
@@ -161,7 +179,7 @@
       let w;
       const bh = stream.behaviorHints || {};
       const open = (url) => {
-        try { w = new Worker(new URL(WORKER_URL, location.href)); } catch (e) { return Promise.resolve(null); }
+        try { w = relay(new Worker(new URL(WORKER_URL, location.href))); } catch (e) { return Promise.resolve(null); }
         return new Promise((res) => {
           const t = setTimeout(() => res({ fail: 'the host took too long to answer' }), 7000);
           w.onmessage = (e) => { const m = e.data || {}; if (m.op === 'info') { clearTimeout(t); res(m.info); } if (m.op === 'fail') { clearTimeout(t); res({ fail: m.reason, container: m.container }); } };
@@ -170,7 +188,7 @@
           w.postMessage({ op: 'open', url, headers: hd, blob: bl, lazy: !PS2_OFF && !(startAt > 0.5), fast: PF_MSG, pre: !bl && E.pre(w, url, hd) });
         });
       };
-      const isBlocked = (f) => /Failed to fetch|NetworkError|Load failed|network/i.test(f || '');
+      const isBlocked = (f) => BLOCKED.test(f || '');
       /* mk-3121-ps2: a copy the sourcing check (or the audio menu) just read is taken over as it is: no second read */
       let info = null;
       const held = !PS2_OFF && E.adopt(stream);
@@ -184,7 +202,7 @@
       if (info.fail && isBlocked(info.fail) && Pass.on() && tok === this.tok && P.stream === stream) {
         const via = await Pass.wrap(stream.url);
         if (via) {
-          w.terminate(); log('info', 'engine: the host refuses web pages, reading it through the Windows app');
+          w.terminate(); log('info', `engine: the host refuses web pages, reading it through the ${(window.MKDesktop && MKDesktop.platform) === 'mac' ? 'Mac' : 'Windows'} app`);
           const again = await open(via); if (again) info = again;
         }
       }
@@ -637,7 +655,7 @@
     if (!PS2_OFF && E.opening && E.opening.s === s) return E.opening.p.then((i) => (i && !i.fail ? i : null)); // mk-3121-ps2
     if (!s._peekP) {
       s._peekP = new Promise((res) => {
-        let w; try { w = new Worker(new URL(WORKER_URL, location.href)); } catch (e) { res(null); return; }
+        let w; try { w = relay(new Worker(new URL(WORKER_URL, location.href))); } catch (e) { res(null); return; }
         const done = (v) => {
           clearTimeout(t); if (v) { E.peeked.set(s, v); s._hdr = 1; if (v.final && PF.direct && !s._fin) s._fin = v.final; }
           if (E.peekW.get(s) === w) E.peekW.delete(s); if (s._unparked && w.__preAbort) { try { w.__preAbort(); } catch (e) { /* done */ } } // mk-321-play-fast
@@ -648,8 +666,30 @@
         };
         const t = setTimeout(() => done(null), 9000);
         s._peekT0 = Date.now(); s._hdr = 0; s._unparked = false; if (!PF.off) E.peekW.set(s, w);
-        w.onmessage = (ev) => { const m = ev.data || {}; if (m.op === 'hdr') { s._hdr = 1; return; } if (m.op === 'info') done(m.info); if (m.op === 'fail') { s._peekWhy = String(m.reason || ''); done(null); } }; // mk-3121-ps2: why it failed
-        w.onerror = () => done(null);
+        const listen = () => {
+          w.onmessage = (ev) => {
+            const m = ev.data || {}; if (m.op === 'hdr') { s._hdr = 1; return; } if (m.op === 'info') done(m.info);
+            if (m.op === 'fail') {
+              s._peekWhy = String(m.reason || ''); // mk-3121-ps2: why it failed
+              /* a host that refuses the page: the Windows and Mac apps read it through their pass server, the same way
+                 start() does, so the sourcing check doesn't count a copy the app can play as broken */
+              if (!s._peekPass && Pass.on() && BLOCKED.test(s._peekWhy)) {
+                s._peekPass = true;
+                Pass.wrap(s.url).then((via) => {
+                  if (!via || E.peeked.has(s)) { done(null); return; }
+                  const old = w; try { w = relay(new Worker(new URL(WORKER_URL, location.href))); } catch (e) { done(null); return; }
+                  if (E.peekW.get(s) === old) E.peekW.set(s, w);
+                  try { old.terminate(); } catch (e) { /* gone */ }
+                  listen(); w.postMessage({ op: 'open', url: via, headers: {}, lazy: !PS2_OFF, fast: PF_MSG, pre: E.pre(w, via, {}) });
+                }, () => done(null));
+                return;
+              }
+              done(null);
+            }
+          };
+          w.onerror = () => done(null);
+        };
+        listen();
         w.postMessage({ op: 'open', url: s.url, headers: {}, lazy: !PS2_OFF, fast: PF_MSG, pre: E.pre(w, s.url, {}) });
       });
     }

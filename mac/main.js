@@ -151,6 +151,61 @@ function passStart() {
   return pasBase;
 }
 
+// ---- Pass reads for the page (window.MKDesktop.pass.read, 1.4.3) ----
+// WebKit refuses every request from MKCinema's https page to http://127.0.0.1 (fetch, XHR and workers fail at once on
+// macOS 15 and 26; WebKit's insecure-content switch and custom URL schemes don't change that), so the page can't use the
+// pass server itself, and every MKV on a host that sends no CORS header ended on "This file won't play here". The app
+// makes the read instead: the page asks for one byte range of a file (at most READ_MAX bytes), the app reads it through
+// the pass server (same rules: public hosts only) and answers with the bytes. Nothing is stored.
+const READ_MAX = 4 * 1024 * 1024;
+const reads = {}; // NSURLSession task id -> { wv, id, data, max }
+let readSession = null;
+function readDone(e, err, val) {
+  reply(e.wv, 'window.__mkdDone&&window.__mkdDone(' + JSON.stringify(e.id) + ',' + JSON.stringify(err || '') + ',' + JSON.stringify(val == null ? null : val) + ')');
+}
+function passRead(wv, id, u, range) {
+  const m = /^bytes=(\d+)-(\d*)$/.exec(String(range || ''));
+  if (!m || !/^https?:\/\//i.test(String(u || ''))) throw new Error('bad read');
+  const a = Number(m[1]), b = m[2] ? Math.min(Number(m[2]), a + READ_MAX - 1) : a + READ_MAX - 1;
+  if (b < a) throw new Error('bad read');
+  const req = $.NSMutableURLRequest.requestWithURL($.NSURL.URLWithString(passStart() + '/r?u=' + encodeURIComponent(u)));
+  req.setValueForHTTPHeaderField($('bytes=' + a + '-' + b), 'Range');
+  req.timeoutInterval = 20;
+  if (!readSession) readSession = $.NSURLSession.sessionWithConfigurationDelegateDelegateQueue($.NSURLSessionConfiguration.ephemeralSessionConfiguration, readLoader, $.NSOperationQueue.mainQueue);
+  const dt = readSession.dataTaskWithRequest(req);
+  reads[dt.taskIdentifier] = { wv, id, data: $.NSMutableData.data, max: b - a + 1 };
+  dt.resume;
+}
+ObjC.registerSubclass({
+  name: 'MKCinemaReadLoader',
+  methods: {
+    'URLSession:dataTask:didReceiveData:': {
+      types: ['void', ['id', 'id', 'id']],
+      implementation: function (s, dt, data) {
+        const e = reads[dt.taskIdentifier]; if (!e) return;
+        e.data.appendData(data);
+        // a host that ignores the range sends the whole film: stop, never hold it in memory
+        if (e.data.length > e.max) { e.big = true; dt.cancel; }
+      }
+    },
+    'URLSession:task:didCompleteWithError:': {
+      types: ['void', ['id', 'id', 'id']],
+      implementation: function (s, t, err) {
+        const e = reads[t.taskIdentifier]; delete reads[t.taskIdentifier];
+        if (!e) return;
+        try {
+          const res = t.response, code = res.isNil() ? 0 : Number(res.statusCode);
+          if (e.big || code === 200) { readDone(e, '', { s: 200 }); return; } // no byte ranges on this host
+          if (err && !err.isNil()) { readDone(e, 'Load failed', null); return; }
+          const cr = res.valueForHTTPHeaderField('Content-Range');
+          readDone(e, '', { s: code, cr: cr.isNil() ? '' : cr.js, b: code === 206 ? e.data.base64EncodedStringWithOptions(0).js : '' });
+        } catch (x) { readDone(e, 'Load failed', null); }
+      }
+    }
+  }
+});
+const readLoader = $.MKCinemaReadLoader.alloc.init;
+
 // ---- Your files (window.MKDesktop.lan, 1.4.0) ----
 // The same mkp2p program with -lan: reads the person's own films, music and books from folders on this Mac and its
 // drives, from network shares (SMB, NFS) and from WebDAV folders, and serves them to MKCinema's own player on
@@ -332,7 +387,7 @@ const bridgeJs = "(function(){if(location.protocol!=='https:'||" + JSON.stringif
   + "var d={platform:'mac',version:'" + VERSION + "'};"
   + "d.savePlaylist=function(name,text){return call('save-m3u',{name:name,text:text})};"
   + (dnsCan ? "d.dns={get:function(){return call('dns-get').then(JSON.parse)},set:function(c){return call('dns-set',{json:JSON.stringify(c)}).then(JSON.parse)},test:function(c){return call('dns-test',{json:c?JSON.stringify(c):''}).then(JSON.parse)},restart:function(){return call('dns-restart')}};" : '')
-  + (hasEngine ? "d.p2p={start:function(){return call('p2p-start')},stop:function(){return call('p2p-stop')}};d.pass={start:function(){return call('pass-start')}};d.lan={start:function(){return call('lan-start')},volumes:function(){return call('lan-vols').then(JSON.parse)}};d.setPresence=function(a){return call('presence',{json:a?JSON.stringify(a):''})};" : '')
+  + (hasEngine ? "d.p2p={start:function(){return call('p2p-start')},stop:function(){return call('p2p-stop')}};d.pass={start:function(){return call('pass-start')},read:function(u,r){return call('pass-read',{u:u,r:r})}};d.lan={start:function(){return call('lan-start')},volumes:function(){return call('lan-vols').then(JSON.parse)}};d.setPresence=function(a){return call('presence',{json:a?JSON.stringify(a):''})};" : '')
   + "window.MKDesktop=d;"
   // the guard (see "Pop-ups and moves away from MKCinema" below): the page tells the app what it opens, a moment before
   + "var ask=function(u){try{u=new URL(String(u==null?'':u),location.href).href;call('out',{url:u}).catch(function(){});}catch(x){}};"
@@ -526,6 +581,7 @@ function bridge(msg) {
     } else if (cmd === 'p2p-start') val = engineStart();
     else if (cmd === 'p2p-stop') engineStop();
     else if (cmd === 'pass-start') val = passStart();
+    else if (cmd === 'pass-read') { const arg = (k) => { const v = body.objectForKey(k); return v.isNil() ? '' : v.js; }; passRead(msg.webView, id, arg('u'), arg('r')); return; } // answered when the read is done
     else if (cmd === 'lan-start') val = lanStart();
     else if (cmd === 'lan-vols') val = JSON.stringify(lanVolumes());
     else if (cmd === 'dns-get') val = JSON.stringify(dnsState());
