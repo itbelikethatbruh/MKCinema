@@ -19,7 +19,7 @@ const VERSION = (function () {
     const v = d.isNil() ? null : d.objectForKey('CFBundleShortVersionString');
     if (v && !v.isNil() && /^\d+(\.\d+)*$/.test(v.js)) return v.js;
   } catch (e) { /* the fallback below */ }
-  return '1.4.2';
+  return '1.4.3';
 })();
 // Each launch writes its steps to ~/Library/Logs/MKCinema/launch.log, so a start that fails leaves something readable.
 const LOG = $.NSHomeDirectory().js + '/Library/Logs/MKCinema/launch.log';
