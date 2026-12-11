@@ -1,5 +1,4 @@
 (function () {
-  if (location.hostname.indexOf('mkcinema') < 0) return;
   var BASE = '__BASE__';
   var n = 900000;
   function note(t) { try { window.webkit.messageHandlers.mkd.postMessage({ id: String(++n), cmd: 'note', text: String(t).slice(0, 3000) }); } catch (e) {} }
@@ -81,10 +80,14 @@
     await sleep(6000);
     try { localStorage.removeItem('mkc.engHosts'); } catch (e) {}
     try { await env(); } catch (e) { note('env fail ' + e); }
-    try { await loop(); } catch (e) { note('loop fail ' + e); }
+    try { var t0 = Date.now(), rr = await MKDesktop.pass.read(BASE + '/n/eac3.mkv', 'bytes=0-1048575'); note('pass.read ' + rr.s + ' ' + rr.cr + ' b64len ' + (rr.b || '').length + ' in ' + (Date.now() - t0) + 'ms'); } catch (e) { note('pass.read FAIL ' + e); }
+    try { var t1 = Date.now(), r4 = await MKDesktop.pass.read(BASE + '/n/eac3.mkv', 'bytes=0-'); note('pass.read open-ended ' + r4.s + ' ' + r4.cr + ' b64len ' + (r4.b || '').length + ' in ' + (Date.now() - t1) + 'ms'); } catch (e) { note('pass.read2 FAIL ' + e); }
     note('page at ' + location.host + ' engine src ' + ((document.querySelector('script[src*="mkv-engine.js"]') || {}).src || '?'));
     var cases = [['eac3-cors', '/c/eac3.mkv', 'Show.S04E01.1080p.WEB-DL.DDP2.0.H.264-RIG.mkv'], ['eac3-nocors', '/n/eac3.mkv', 'Show.S04E01.1080p.WEB-DL.DDP2.0.H.264-RIG.mkv'], ['aac-cors', '/c/aac.mkv', 'Show.S04E01.720p.WEB.H264-RIG.mkv'], ['eac3-redirect', '/r/eac3.mkv', 'Show.S04E01.1080p.WEB-DL.DDP2.0.H.264-RIG2.mkv'], ['mp4-cors', '/c/aac.mp4', 'Show.S04E01.720p.WEB.H264-RIG.mp4']];
     for (var j = 0; j < cases.length; j++) { try { await one(cases[j][0], cases[j][1], cases[j][2]); } catch (e) { note('case fail ' + e); } }
+    try { var hk = new URL(BASE).host, mm = {}; mm[hk] = { v: 'blocked', t: Date.now() }; localStorage.setItem('mkc.engHosts', JSON.stringify(mm)); } catch (e) {}
+    try { await one('aac-nocors-remembered-blocked', '/n/aac.mkv', 'Show.S04E02.720p.WEB.H264-RIG.mkv'); } catch (e) { note('case fail ' + e); }
+    try { var v = document.getElementById('video'); note('final engHosts ' + localStorage.getItem('mkc.engHosts')); } catch (e) {}
     note('playtest: done'); quit();
   }
   if (document.readyState === 'complete') run(); else addEventListener('load', run, { once: true });

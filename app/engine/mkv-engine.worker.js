@@ -59,7 +59,46 @@ function* children(u, p, end) {
    are answered from the Blob (206 + Content-Range, as a server would), everything else goes to the network */
 const LocalFiles = new Map();
 const netFetch = self.fetch.bind(self);
+/* Mac app: a host that refuses web pages is read by the app (its web engine won't let the page reach the app's pass
+   server). Reads of mkcbridge:<address> ask the page for one piece at a time (the page asks the app) and are answered
+   like a server would (206 + Content-Range), one piece ahead so the film never waits for a round trip. */
+const Bridge = {
+  n: 0, wait: new Map(), CH: 2 * 1024 * 1024,
+  ask(url, a, b) { return new Promise((res, rej) => { const id = ++this.n; this.wait.set(id, { res, rej }); self.postMessage({ op: 'bread', id, url, range: `bytes=${a}-${b}` }); }); },
+  got(m) { const w = this.wait.get(m.id); if (!w) return; this.wait.delete(m.id); if (m.err) w.rej(new TypeError(m.err)); else w.res(m); },
+  dec(b64) { const s = atob(b64 || ''), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; },
+  async fetch(u, o) {
+    const url = u.slice(10), sig = o && o.signal, h = (o && o.headers) || {};
+    const m = String(h.Range || h.range || '').match(/bytes=(\d+)-(\d*)/), a = m ? Number(m[1]) : 0, want = m && m[2] ? Number(m[2]) : Infinity;
+    const stop = () => { if (sig && sig.aborted) throw new DOMException('The operation was aborted.', 'AbortError'); };
+    const first = await this.ask(url, a, Math.min(want, a + this.CH - 1)); stop();
+    if (first.s !== 206) return new Response(null, { status: first.s === 200 ? 200 : first.s || 502 });
+    const cm = String(first.cr || '').match(/\/(\d+)\s*$/), total = cm ? Number(cm[1]) : 0;
+    const end = Math.min(want, total ? total - 1 : Infinity);
+    let pos = a, next = null, chunk = this.dec(first.b);
+    const more = (p) => (p <= end ? this.ask(url, p, Math.min(end, p + this.CH - 1)) : null);
+    const body = new ReadableStream({
+      pull: async (c) => {
+        if (sig && sig.aborted) { c.error(new DOMException('The operation was aborted.', 'AbortError')); return; }
+        let x = chunk; chunk = null;
+        if (!x) {
+          if (!next) { c.close(); return; }
+          const r = await next; if (r.s !== 206) { c.error(new TypeError(`the host answered ${r.s}`)); return; }
+          x = this.dec(r.b);
+        }
+        pos += x.length; next = x.length ? more(pos) : null;
+        if (next) next.catch(() => { /* reported on the next pull */ });
+        if (x.length) c.enqueue(x);
+        if (!next) c.close();
+      },
+      cancel: () => { next = null; },
+    });
+    const z = isFinite(end) ? end : a + chunk.length - 1;
+    return new Response(body, { status: 206, headers: { 'content-range': `bytes ${a}-${z}/${total || '*'}`, 'accept-ranges': 'bytes' } });
+  },
+};
 self.fetch = function (u, o) {
+  if (/^mkcbridge:/.test(String(u))) return Bridge.fetch(String(u), o);
   const b = LocalFiles.get(String(u));
   if (!b) return netFetch(u, o);
   const h = (o && o.headers) || {}, m = String(h.Range || h.range || '').match(/bytes=(\d+)-(\d*)/), size = b.size;
@@ -1423,6 +1462,7 @@ async function start(t, gen) {
 self.onmessage = async (e) => {
   const m = e.data || {};
   try {
+    if (m.op === 'bdata') { Bridge.got(m); return; } // Mac app reads (Bridge)
     if (m.op === 'pre') { if (Pre.res) { const f = Pre.res; Pre.res = null; f(m); } else Pre.early = m; return; } // mk-321-play-fast
     if (m.op === 'open') {
       { const f = m.fast && typeof m.fast === 'object' ? m.fast : null; PF.on = !!f; PF.head = !!(f && f.head); PF.yld = !!(f && f.yld); PF.direct = !!(f && f.direct); }
