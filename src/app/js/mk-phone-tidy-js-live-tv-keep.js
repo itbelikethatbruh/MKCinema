@@ -9,7 +9,7 @@
     var guess=function(){var w=innerWidth;if(innerHeight>innerWidth&&w<700)return document.documentElement.classList.contains('mk-ph')?Math.round(410+Math.max(0,w-412)*0.5)/* 3.25.3 phone live card */:Math.round(w*0.72+250);/* 3.25.2 live card */ try{if(localStorage.getItem('mkc:lhGuessOff')==='1')return 0}catch(e){}return w<=1000?443:317};
     H.show=function(){
       var v=this.host(),el=document.getElementById('lhHub'),sec=v&&document.getElementById('view-'+v);
-      if(v&&el&&el.parentElement===sec&&el.dataset.lhv===v&&!this.kids()){
+      if(v&&el&&el.parentElement===sec&&el.dataset.lhv===v&&!this.kids()&&!(window.LiveArrange&&!LiveArrange.top())){
         if(el.querySelector('.lh-feat:not(.lh-wait)')&&this.games.length&&Date.now()-this.at<this.TTL)return Promise.resolve();
         if(el.querySelector('.lh-wait')&&this.busy)return Promise.resolve();
       }

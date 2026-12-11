@@ -955,4 +955,14 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Commit: this PR
 - Verified by: phone rig (swipe, then reload; seeded mkc:pillDown=1): before = pill off screen after reload, after = pill stays, stuck state recovers; journey-check 166/0.
 - Risk/rollback: none known; the bottom-bar (non mk-ph) swipe is unchanged.
+
+### 2026-12-11 04:00 · i18n · "Arrange Home" mistranslated as a house in several languages (open)
+- Status: open (not fixed)
+- Symptom: the Arrange Home title/button reads as "arrange the house" or "book a house": ja 家の手配, zh 安排家庭, ru Устроить дом, nl Thuis regelen, el Τακτοποιήστε το σπίτι.
+- Root cause: machine translation read "Home" as a house, not the Home page.
+- Fix: none yet; needs a hand-fixed string per language in app/i18n/*.json (found while adding Arrange Live TV, whose own title was hand-fixed).
+- Files: app/i18n/*.json
+- Commit: -
+- Verified by: reading the i18n files.
+- Risk/rollback: -
 - New UI text: none

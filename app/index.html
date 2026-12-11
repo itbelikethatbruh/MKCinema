@@ -13392,6 +13392,7 @@ SECTIONS.push({ id: 'media', icon: 'radio-tower', label: 'Music and Live TV', in
   const own = [
     { key: 'mdLists', label: 'Your playlists', help: 'Update them and choose which ones show on this seat.', type: 'button', text: 'Open', icon: 'list-video', run: away(() => { if (typeof ListsMgr !== 'undefined') ListsMgr.open(); }) },
     { key: 'mdAdd', label: 'Add a playlist', help: 'M3U, Xtream or XMLTV from a TV service you subscribe to.', type: 'button', text: 'Add', icon: 'plus', run: away(() => { go('tv'); if (typeof Channels !== 'undefined') Channels.openAdd(); }) },
+    ...(window.LiveArrange && !LiveArrange.off() ? [{ key: 'mdArrange', label: 'Arrange Live TV', help: 'Move, hide or rename channel groups and Live streams rows, and hide the next big game.', type: 'button', text: 'Arrange Live TV', icon: 'layout-list', run: away(() => { if (S.view !== 'tv') go('tv'); LiveArrange.open(); }) }] : []), /* 3.29 */
     { key: 'mdScores', label: 'Scores and tables', help: 'Live games, standings and fixtures for the sports you follow.', type: 'button', text: 'Open', icon: 'trophy', run: away(() => { if (typeof SportsPlus !== 'undefined') SportsPlus.open(); }) },
     { key: 'mdMusic', label: 'Where full songs come from', help: 'Your music server, files on this device, live radio or a music addon.', type: 'button', text: 'Open', icon: 'music', run: away(() => { go('music'); if (typeof Music !== 'undefined') Music.goTab('sources'); }) },
   ];
@@ -16664,12 +16665,13 @@ const Channels = {
   chips() {
     const box = $('#tvSources'); if (!box || $('#chAddChip')) return;
     const mine = (this.lists().length > 1 ? [this.listOf('all')] : []).concat(this.lists()).map((l) => `<button class="chip ${S.tvFilter === `iptv:${l.id}` ? 'on' : ''}" type="button" data-nav data-iptv="${esc(l.id)}"><i data-lucide="${l.kind === 'all' ? 'layers' : 'list-video'}"></i>${esc(l.name)}</button>`).join('');
-    box.insertAdjacentHTML('beforeend', `${mine}<button class="chip" type="button" data-nav id="chAddChip"><i data-lucide="plus"></i>Add playlist</button><button class="chip" type="button" data-nav id="chSplitChip"><i data-lucide="layout-grid"></i>Split Screen</button><button class="chip" type="button" data-nav id="chWallChip"><i data-lucide="grid"></i>Preview wall</button>${window.MkRec ? '<button class="chip" type="button" data-nav id="chRecChip"><span class="rec-dot"></span>Recordings</button>' : ''}`);
+    box.insertAdjacentHTML('beforeend', `${mine}<button class="chip" type="button" data-nav id="chAddChip"><i data-lucide="plus"></i>Add playlist</button><button class="chip" type="button" data-nav id="chSplitChip"><i data-lucide="layout-grid"></i>Split Screen</button><button class="chip" type="button" data-nav id="chWallChip"><i data-lucide="grid"></i>Preview wall</button>${window.MkRec ? '<button class="chip" type="button" data-nav id="chRecChip"><span class="rec-dot"></span>Recordings</button>' : ''}${window.LiveArrange && !LiveArrange.off() ? '<button class="chip" type="button" data-nav id="chArrChip"><i data-lucide="layout-list"></i>Arrange Live TV</button>' : ''}`);
     $$('[data-iptv]', box).forEach((b) => b.addEventListener('click', () => { S.tvFilter = `iptv:${b.dataset.iptv}`; this.st = { group: '', q: '', page: 1 }; renderTV(); }));
     $('#chAddChip').onclick = () => this.openAdd();
     $('#chSplitChip').onclick = () => Split.open();
     $('#chWallChip').onclick = () => { Split.open(); if (Split.openWall) Split.openWall(); };
     const rc = $('#chRecChip'); if (rc) rc.onclick = () => MkRec.openList();
+    const ac = $('#chArrChip'); if (ac) ac.onclick = () => LiveArrange.open(); /* 3.29 Arrange Live TV */
     icons();
   },
   addonChips() {
@@ -16693,7 +16695,7 @@ const Channels = {
       icons(); $('#chRetry').onclick = () => { this.data.delete(id); this.renderGuide(); }; $('#chEdit').onclick = () => this.openAdd(l); return;
     }
     if (moved()) return;
-    const favs = this.favs(), groups = [...new Set(d.channels.map((c) => c.group))].sort((a, b) => a.localeCompare(b));
+    const favs = this.favs(), groups = (window.LiveArrange && LiveArrange.groups(d.channels)) || [...new Set(d.channels.map((c) => c.group))].sort((a, b) => a.localeCompare(b)), gn = (li, g) => (window.LiveArrange ? LiveArrange.gname(li, g) : g); /* 3.29 Arrange Live TV */
     const q = normTitle(this.st.q);
     let list = this.pick ? (this._view = this.pick(d, l, favs, q)) : d.channels.filter((c) => (this.st.group === '★' ? favs.has(this.key(c)) : !this.st.group || c.group === this.st.group) && (!q || normTitle(c.name).includes(q)));
     const total = list.length, per = IS_TV ? 40 : 80; list = list.slice(0, per * this.st.page);
@@ -16711,11 +16713,11 @@ const Channels = {
     const rows = list.map((c, i) => {
       if (i < skip) return '';
       const k = this.key(c), progs = (d.epg.get(k) || []).filter((p) => p.end > t0 && p.start < t1);
-      const blocks = (progs.length ? progs : [{ title: c.group ? `Live · ${c.group}` : 'Live', start: t0, end: t1, none: true }]).map((p) => {
+      const blocks = (progs.length ? progs : [{ title: c.group ? `Live · ${gn(c.list, c.group)}` : 'Live', start: t0, end: t1, none: true }]).map((p) => {
         const left = Math.max(0, x(p.start)), w = Math.min(x(p.end), span * PX) - left, on = p.start <= now && now < p.end;
         return `<button class="epg-prog ${on ? 'now' : ''}" type="button" data-nav data-ci="${i}"${window.MkRec && !p.none && p.start > now + 60e3 ? ` data-fp="${fut.push({ c, p }) - 1}"` : ''} style="left:${left}px;width:${Math.max(30, w - 4)}px" title="${esc([p.sub, p.desc || p.title].filter(Boolean).join(' · '))}"><b>${esc(p.title)}</b><small>${p.none ? esc(c.name) : `${hm(p.start)}–${hm(p.end)}${p.sub ? ` · ${esc(p.sub)}` : ''}`}</small></button>`;
       }).join('');
-      return `<div class="epg-row"><div class="epg-ch ch-cell"><button class="ch-tune" type="button" data-nav data-ci="${i}">${c.logo ? `<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-gone>` : `<span class="ch-mono">${esc((c.name || '?').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3).toUpperCase())}</span>`}<span><b>${esc(c.name)}</b><small>${c.no ? `<em class="ch-no">${c.no}</em>` : ''}${esc(c.group)}</small></span></button>${window.MkRec ? `<button class="ch-fav ch-rec" type="button" data-nav data-rec="${i}" title="Record ${esc(c.name)}" aria-label="Record ${esc(c.name)}"><span class="rec-dot"></span></button>` : ''}<button class="ch-fav ${favs.has(k) ? 'on' : ''}" type="button" data-nav data-fav="${i}" aria-label="${favs.has(k) ? 'Remove from' : 'Add to'} favourites"><i data-lucide="star"></i></button><button class="ch-fav ch-more" type="button" data-nav data-more="${i}" aria-label="More for ${esc(c.name)}"><i data-lucide="ellipsis-vertical"></i></button></div><div class="epg-track">${blocks}</div></div>`;
+      return `<div class="epg-row"><div class="epg-ch ch-cell"><button class="ch-tune" type="button" data-nav data-ci="${i}">${c.logo ? `<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-gone>` : `<span class="ch-mono">${esc((c.name || '?').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3).toUpperCase())}</span>`}<span><b>${esc(c.name)}</b><small>${c.no ? `<em class="ch-no">${c.no}</em>` : ''}${esc(gn(c.list, c.group))}</small></span></button>${window.MkRec ? `<button class="ch-fav ch-rec" type="button" data-nav data-rec="${i}" title="Record ${esc(c.name)}" aria-label="Record ${esc(c.name)}"><span class="rec-dot"></span></button>` : ''}<button class="ch-fav ${favs.has(k) ? 'on' : ''}" type="button" data-nav data-fav="${i}" aria-label="${favs.has(k) ? 'Remove from' : 'Add to'} favourites"><i data-lucide="star"></i></button><button class="ch-fav ch-more" type="button" data-nav data-more="${i}" aria-label="More for ${esc(c.name)}"><i data-lucide="ellipsis-vertical"></i></button></div><div class="epg-track">${blocks}</div></div>`;
     }).join('');
     const res = `${list.length ? `<div class="epg-scroll"><div class="epg-grid" data-t0="${t0}" data-k="${esc(want)}" style="min-width:${220 + span * PX + 8}px"><div class="epg-times">${times}</div>${rows}<div class="epg-now" style="left:${220 + x(now)}px"></div></div></div>` : `<div class="empty" style="margin:16px">${this.st.group === '★' ? 'Star a channel to keep it here.' : 'No channels match.'}</div>`}
       ${total > list.length ? `<div class="actions" style="justify-content:center;margin:14px 0"><button class="btn btn-ghost" type="button" data-nav id="chMore">Show more · ${total - list.length} left</button></div>` : ''}`;
@@ -16728,7 +16730,7 @@ const Channels = {
     } else if (qOnly) qOnly.innerHTML = res;
     else epg.innerHTML = `<div class="ch-bar">
         <div class="ch-search"><i data-lucide="search"></i><input class="inp" id="chQ" type="search" placeholder="Find a channel in ${esc(l.name)}" value="${esc(this.st.q)}" autocomplete="off"></div>
-        <select class="sel" id="chGroup" aria-label="Group"><option value="">All groups · ${d.channels.length}</option><option value="★" ${this.st.group === '★' ? 'selected' : ''}>★ Favourites · ${d.channels.filter((c) => favs.has(this.key(c))).length}</option>${groups.map((g) => `<option value="${esc(g)}" ${this.st.group === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>
+        <select class="sel" id="chGroup" aria-label="Group"><option value="">All groups · ${d.channels.length}</option><option value="★" ${this.st.group === '★' ? 'selected' : ''}>★ Favourites · ${d.channels.filter((c) => favs.has(this.key(c))).length}</option>${groups.map((g) => `<option value="${esc(g)}" ${this.st.group === g ? 'selected' : ''}${gn(l.id, g) !== g ? ' translate="no"' : ''}>${esc(gn(l.id, g))}</option>`).join('')}</select>
         <button class="btn btn-ghost btn-sm" type="button" data-nav id="chRefresh" title="Read the playlist again"><i data-lucide="refresh-cw"></i>Refresh</button>
         ${l.kind === 'all' ? '' : '<button class="btn btn-ghost btn-sm" type="button" data-nav id="chEdit"><i data-lucide="pencil"></i>Edit</button>'}
       </div>
@@ -45328,7 +45330,7 @@ const PeakUp = {
     if (g === '★') out = d.channels.filter((c) => favs.has(this.key(c)));
     else if (g === '⟲') { const at = new Map(this.recentKeys().map((k, i) => [k, i])); out = d.channels.filter((c) => at.has(this.key(c))).sort((a, b) => at.get(this.key(a)) - at.get(this.key(b))); }
     else if (g === '⊘') out = d.channels.filter(gone);
-    else out = d.channels.filter((c) => (!g || c.group === g) && !gone(c));
+    else { out = d.channels.filter((c) => (!g || c.group === g) && !gone(c)); if (!g && window.LiveArrange) out = LiveArrange.sort(out); } /* 3.29 Arrange Live TV */
     if (q) out = out.filter((c) => look(c.name).includes(q) || String(c.no) === q);
     return out;
   };
@@ -45763,13 +45765,14 @@ const PeakUp = {
     ap(d);
     const x = d && d.channels; if (!x || !Array.isArray(x.lists)) return;
     const now = C.get();
-    ['hidden', 'hiddenGroups', 'recent'].forEach((k) => { now[k] = Array.isArray(x[k]) ? x[k] : (before[k] || []); });
+    ['hidden', 'hiddenGroups', 'recent', 'gOrder', 'gNames'].forEach((k) => { now[k] = Array.isArray(x[k]) ? x[k] : (before[k] || []); });
+    now.lvArr = x.lvArr && typeof x.lvArr === 'object' && !Array.isArray(x.lvArr) ? x.lvArr : (before.lvArr || {}); /* 3.29 Arrange Live TV */
     C.save(now);
   };
   // a removed playlist takes its hidden channels and groups with it
   const save0 = C.save.bind(C);
   C.save = function (d) {
-    if (d && Array.isArray(d.lists)) { const ids = new Set(d.lists.map((l) => `${l.id}|`)); const keep = (k) => [...ids].some((p) => String(k).startsWith(p)); ['hidden', 'hiddenGroups', 'recent'].forEach((k) => { if (Array.isArray(d[k])) d[k] = d[k].filter(keep); }); }
+    if (d && Array.isArray(d.lists)) { const ids = new Set(d.lists.map((l) => `${l.id}|`)); const keep = (k) => [...ids].some((p) => String(k).startsWith(p)); ['hidden', 'hiddenGroups', 'recent', 'gOrder', 'gNames'].forEach((k) => { if (Array.isArray(d[k])) d[k] = d[k].filter(keep); }); }
     return save0(d);
   };
 
@@ -45777,6 +45780,235 @@ const PeakUp = {
   setTimeout(hookNative, 1500);
   COMMANDS.push({ label: 'Live TV: go back to the last channel', icon: 'history', run: () => goLast() });
 })();
+</script>
+<style id="mk-329-live-arrange-css">/* 3.29 Arrange Live TV: the Arrange Home panel's look (arr-*), plus small section headings and the playlist switch */
+.la-modal .la-h{margin:18px 2px 8px;color:var(--champ,var(--kd9d4c7,#d9d4c7));font-family:var(--f-body);font-size:calc(11px * var(--ts,1));font-weight:600;letter-spacing:.2em;text-transform:uppercase}
+.la-modal .la-h:first-of-type{margin-top:12px}
+.la-modal .la-pl{display:inline-flex;width:auto;margin:0 0 8px;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.la-modal .la-one .arr-n{visibility:hidden}
+.la-modal .la-pl::-webkit-scrollbar{display:none}
+.la-modal .arr-foot{margin-top:16px}
+html.kids-seat #chArrChip{display:none}
+#view-tv .stx-row[hidden]{display:none!important}</style>
+<script id="mk-329-live-arrange">
+'use strict';
+/* =====================================================================
+   3.29 Arrange Live TV: the Live TV page is arranged the way Arrange Home arranges Home.
+   - Channel groups of each playlist: move up or down, hide, give your own name. The guide and its group menu follow
+     the order; hidden groups use the existing hidden-groups list (so the channel menu's "Hide group" and the Hidden
+     view stay the same thing). Channel up/down zapping follows the guide.
+   - Live streams rows (Twitch and Kick, when on): move, hide, rename.
+   - The next big game on top of the page (countdown and Up next): show or hide.
+   Saved in the playlists' own data (Channels.get(): gOrder, gNames, lvArr), so it travels with the playlists to the
+   person's other devices like hidden groups do. Nothing leaves the device otherwise.
+   The functions that draw the page call LiveArrange where they are defined; nothing here wraps them.
+   Rollback: localStorage['mkc:liveArrOff']='1' (no button, no reordering, no renames; hidden groups stay hidden).
+   ===================================================================== */
+const LiveArrange = {
+  off() { try { return localStorage.getItem('mkc:liveArrOff') === '1'; } catch (e) { return false; } },
+  /* ---- saved choices, read once per change of the stored playlists data ---- */
+  _raw: null, _c: null,
+  cur() {
+    let raw = null; try { raw = localStorage.getItem(Store.key('channels')); } catch (e) { /* blocked */ }
+    if (this._c && raw === this._raw) return this._c;
+    const d = Channels.get(), a = d.lvArr && typeof d.lvArr === 'object' && !Array.isArray(d.lvArr) ? d.lvArr : {};
+    const st = a.st && typeof a.st === 'object' ? a.st : {};
+    const names = new Map((Array.isArray(d.gNames) ? d.gNames : []).filter((x) => Array.isArray(x) && x.length === 2 && x[1]).map((x) => [String(x[0]), String(x[1])]));
+    const order = (Array.isArray(d.gOrder) ? d.gOrder : []).map(String);
+    this._raw = raw;
+    this._c = { order, rank: new Map(order.map((k, i) => [k, i])), names, top: a.top !== false,
+      st: { order: Array.isArray(st.order) ? st.order.map(String) : [], hide: Array.isArray(st.hide) ? st.hide.map(String) : [], names: st.names && typeof st.names === 'object' && !Array.isArray(st.names) ? st.names : {} } };
+    return this._c;
+  },
+  save(fn) { const d = Channels.get(); fn(d); Channels.save(d); this._c = null; },
+  /* ---- channel groups ---- */
+  gname(listId, g) {
+    if (this.off() || !g) return g;
+    const n = this.cur().names; if (!n.size) return g;
+    if (listId && listId !== 'all') return n.get(Channels.gkey(listId, g)) || g;
+    for (const [k, v] of n) if (k.slice(k.indexOf('|') + 1) === g) return v;
+    return g;
+  },
+  /* the groups of each playlist in the person's order: a group they placed takes a slot such groups hold now, in their
+     order; every other group stays where its playlist put it (the same rule as Arrange Home) */
+  seq(chs) {
+    const c = this.cur(), lists = [], per = new Map();
+    chs.forEach((ch) => { let s = per.get(ch.list); if (!s) { s = { keys: [], seen: new Set() }; per.set(ch.list, s); lists.push(ch.list); } const k = Channels.gkey(ch.list, ch.group); if (!s.seen.has(k)) { s.seen.add(k); s.keys.push(k); } });
+    const pos = new Map(); let placed = false;
+    lists.forEach((id, li) => {
+      const keys = per.get(id).keys, slots = [], mine = [];
+      keys.forEach((k, i) => { if (c.rank.has(k)) { slots.push(i); mine.push(k); } });
+      if (mine.length) { placed = true; mine.sort((x, y) => c.rank.get(x) - c.rank.get(y)); slots.forEach((s, i) => { keys[s] = mine[i]; }); }
+      keys.forEach((k, i) => pos.set(k, li * 100000 + i));
+    });
+    return placed ? pos : null;
+  },
+  /* channels in the guide (and zapping), grouped in the person's order; untouched when nothing was moved */
+  sort(out) {
+    if (this.off() || !out || out.length < 2 || !this.cur().order.length) return out;
+    const pos = this.seq(out); if (!pos) return out;
+    return out.map((ch, i) => [ch, pos.get(Channels.gkey(ch.list, ch.group)), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0]);
+  },
+  /* the guide's group menu: the person's order, or null for the usual A to Z */
+  groups(chs) {
+    if (this.off() || !this.cur().order.length) return null;
+    const pos = this.seq(chs); if (!pos) return null;
+    const out = [], seen = new Set();
+    [...pos.entries()].sort((a, b) => a[1] - b[1]).forEach(([k]) => { const g = k.slice(k.indexOf('|') + 1); if (!seen.has(g)) { seen.add(g); out.push(g); } });
+    return out;
+  },
+  /* ---- the next big game on top ---- */
+  top() { return this.off() || this.cur().top; },
+  /* ---- Live streams rows ---- */
+  ST: ['recent', 'fol', 'toptw', 'topkk', 'cats'],
+  sk: (k) => (String(k).indexOf('cat:') === 0 ? 'cats' : String(k)),
+  stTitle(k) { return { recent: 'Streamers you watched', fol: 'Following', toptw: 'Top on Twitch', topkk: 'Top on Kick', cats: 'Rows by kind of stream' }[k] || k; },
+  stShown(k) { return this.off() || this.cur().st.hide.indexOf(this.sk(k)) < 0; },
+  /* the streams tab's rows, in the person's order with hidden ones gone (called where the tab draws them) */
+  stPlace(box) {
+    if (this.off() || !box) return;
+    const c = this.cur().st, rank = new Map(c.order.map((k, i) => [k, i]));
+    const kids = [...box.children].filter((el) => el.dataset && el.dataset.stk);
+    kids.forEach((el) => {
+      const k = this.sk(el.dataset.stk); el.hidden = c.hide.indexOf(k) >= 0;
+      const h = el.querySelector('.row-title'), tn = h && [...h.childNodes].find((n) => n.nodeType === 3);
+      if (k !== 'cats' && tn) { if (!el.dataset.laT) el.dataset.laT = tn.textContent.trim(); const want = c.names[k] || el.dataset.laT; if (tn.textContent.trim() !== want) tn.textContent = want; if (c.names[k]) h.setAttribute('translate', 'no'); }
+    });
+    if (!rank.size) return;
+    const slots = [], mine = [];
+    kids.forEach((el, i) => { if (rank.has(this.sk(el.dataset.stk))) { slots.push(i); mine.push(el); } });
+    const sorted = mine.slice().sort((x, y) => rank.get(this.sk(x.dataset.stk)) - rank.get(this.sk(y.dataset.stk)));
+    if (!sorted.some((el, i) => el !== mine[i])) return;
+    const final = kids.slice(); slots.forEach((s, i) => { final[s] = sorted[i]; });
+    const anchor = kids[kids.length - 1].nextSibling;
+    final.forEach((el) => box.insertBefore(el, anchor));
+  },
+  stOn() { try { return !!(window.MkStreamers && MkStreamers.on()); } catch (e) { return false; } },
+  /* ---- the editor ---- */
+  pick: '',
+  async open() {
+    const run = async () => {
+      const el = X8.layer('arrangeLive', { label: 'Arrange Live TV', icon: 'layout-list', eyebrow: 'Arrange Live TV' });
+      el.querySelector('.x8-modal').classList.add('arr-modal', 'la-modal');
+      const f = String(S.tvFilter || ''), ls = Channels.lists();
+      this.pick = f.indexOf('iptv:') === 0 && ls.some((l) => `iptv:${l.id}` === f) ? f.slice(5) : (ls.some((l) => l.id === this.pick) ? this.pick : (ls[0] ? ls[0].id : ''));
+      await this.render(); X8.open('arrangeLive');
+      if (IS_TV) setTimeout(() => { const n = $('#arrangeLive [data-la-act]:not([disabled])'); if (n) Nav.focus(n, true); }, 60);
+    };
+    if (typeof Seats !== 'undefined' && Seats.kids()) Seats.guard(run); else run();
+  },
+  async groupsOf(id) {
+    const l = Channels.lists().find((x) => x.id === id); if (!l) return [];
+    let d = Channels.data.get(id);
+    if (!d) { try { d = await Channels.load(l); } catch (e) { return null; } }
+    const chs = (d && d.channels) || [], hg = Channels.hiddenGroups(), keys = [], seen = new Set();
+    const pos = this.seq(chs);
+    chs.forEach((c) => { const k = Channels.gkey(c.list, c.group); if (!seen.has(k)) { seen.add(k); keys.push(k); } });
+    if (pos) keys.sort((a, b) => pos.get(a) - pos.get(b));
+    return keys.map((k) => ({ k: `g:${k}`, gk: k, t: k.slice(k.indexOf('|') + 1), off: hg.has(k) }));
+  },
+  stItems() {
+    if (!this.stOn()) return [];
+    const c = this.cur().st, rank = new Map(c.order.map((k, i) => [k, i]));
+    const base = this.ST.filter((k) => k !== 'toptw' || CFG.stTwitch === true).filter((k) => k !== 'topkk' || CFG.stKick === true).filter((k) => k !== 'fol' || CFG.stTwitch === true);
+    const slots = [], mine = []; base.forEach((k, i) => { if (rank.has(k)) { slots.push(i); mine.push(k); } });
+    mine.sort((x, y) => rank.get(x) - rank.get(y)); slots.forEach((s, i) => { base[s] = mine[i]; });
+    return base.map((k) => ({ k: `s:${k}`, sk: k, t: this.stTitle(k), off: c.hide.indexOf(k) >= 0 }));
+  },
+  item(it, i, n, acts) {
+    const name = it.name;
+    return `<li class="arr-item${it.off ? ' off' : ''}${n === 1 && !acts.length ? ' la-one' : ''}" data-k="${esc(it.k)}">
+      <span class="arr-n tnum">${i + 1}</span>
+      <div class="arr-t"><b${name || it.raw ? ' translate="no"' : ''}>${esc(name || it.t)}</b>${name ? `<small translate="no">${esc(it.t)}</small>` : it.off ? '<small>Hidden</small>' : it.sub ? `<small>${esc(it.sub)}</small>` : ''}</div>
+      <div class="arr-acts">
+        ${acts.indexOf('move') >= 0 ? `<button class="ibtn" type="button" data-nav data-la-act="up" aria-label="Move up" title="Move up"${i ? '' : ' disabled'}><i data-lucide="chevron-up"></i></button>
+        <button class="ibtn" type="button" data-nav data-la-act="down" aria-label="Move down" title="Move down"${i < n - 1 ? '' : ' disabled'}><i data-lucide="chevron-down"></i></button>` : ''}
+        ${acts.indexOf('name') >= 0 ? '<button class="ibtn" type="button" data-nav data-la-act="name" aria-label="Rename" title="Rename"><i data-lucide="pencil"></i></button>' : ''}
+        <button class="ibtn" type="button" data-nav data-la-act="hide" aria-label="${it.off ? 'Show' : 'Hide'}" title="${it.off ? 'Show' : 'Hide'}" aria-pressed="${!!it.off}"><i data-lucide="${it.off ? 'eye-off' : 'eye'}"></i></button>
+      </div></li>`;
+  },
+  async render(focusKey, focusAct) {
+    const b = X8.body('arrangeLive'); if (!b) return;
+    const c = this.cur(), ls = Channels.lists();
+    const gs = this.pick ? await this.groupsOf(this.pick) : [];
+    if (!X8.body('arrangeLive')) return;
+    (gs || []).forEach((g) => { g.name = c.names.get(g.gk) || ''; g.raw = true; });
+    const ss = this.stItems(); ss.forEach((s) => { s.name = c.st.names[s.sk] || ''; });
+    const kids = typeof SportsHub !== 'undefined' && (() => { try { return SportsHub.kids(); } catch (e) { return false; } })();
+    const top = kids ? [] : [{ k: 'top', t: 'Next big game', sub: 'Countdown and Up next', off: !c.top }];
+    const changed = c.order.length || c.names.size || !c.top || c.st.order.length || c.st.hide.length || Object.keys(c.st.names).length || Channels.hiddenGroups().size;
+    const pl = ls.length > 1 ? `<div class="segc la-pl" role="radiogroup" aria-label="Playlist">${ls.map((l) => `<button type="button" role="radio" data-nav data-la-pl="${esc(l.id)}" class="${l.id === this.pick ? 'on' : ''}" aria-checked="${l.id === this.pick}" translate="no">${esc(l.name)}</button>`).join('')}</div>` : '';
+    b.innerHTML = `<h2 class="x8-h">Arrange Live TV</h2>
+      <p class="arr-sub">Move channel groups and rows up or down, hide the ones you never use, or give one your own name.</p>
+      ${top.length ? `<h3 class="la-h">Top of the page</h3><ol class="arr-list">${top.map((it, i) => this.item(it, i, top.length, [])).join('')}</ol>` : ''}
+      <h3 class="la-h">Channel groups</h3>${pl}
+      ${!ls.length ? '<p class="tour-note">Add a playlist to arrange its channel groups.</p>' : gs === null ? '<p class="tour-note">This playlist could not be read right now. Try again in a moment.</p>' : gs.length ? `<ol class="arr-list">${gs.map((it, i) => this.item(it, i, gs.length, ['move', 'name'])).join('')}</ol>` : '<p class="tour-note">This playlist has no channel groups.</p>'}
+      ${ss.length ? `<h3 class="la-h">Live streams</h3><ol class="arr-list">${ss.map((it, i) => this.item(it, i, ss.length, it.sk === 'cats' ? ['move'] : ['move', 'name'])).join('')}</ol>` : ''}
+      <div class="inrow arr-foot"><button class="btn btn-ghost btn-sm" type="button" data-nav data-la-reset${changed ? '' : ' disabled'}><i data-lucide="rotate-ccw"></i>Reset Live TV</button><button class="btn btn-prime btn-sm" type="button" data-nav data-x8close><i data-lucide="check"></i>Done</button></div>
+      <p class="tour-note">Your order and names follow your playlists to your other devices.</p>`;
+    icons();
+    $$('[data-la-act]', b).forEach((btn) => btn.addEventListener('click', () => this.act(btn.closest('.arr-item').dataset.k, btn.dataset.laAct, gs || [], ss)));
+    $$('[data-la-pl]', b).forEach((btn) => btn.addEventListener('click', () => { if (this.pick === btn.dataset.laPl) return; this.pick = btn.dataset.laPl; this.render().then(() => { const n = $(`#arrangeLive [data-la-pl="${btn.dataset.laPl}"]`); if (n) { if (IS_TV) Nav.focus(n, true); else n.focus({ preventScroll: true }); } }); }));
+    const r = $('[data-la-reset]', b);
+    if (r) r.onclick = () => {
+      this.save((d) => { d.gOrder = []; d.gNames = []; d.lvArr = {}; d.hiddenGroups = []; });
+      this.redraw(); this.render(); toast('Live TV is back to normal', 'ok');
+    };
+    if (focusKey) {
+      const li = [...$$('.arr-item', b)].find((x) => x.dataset.k === focusKey);
+      let f = li && $(`[data-la-act="${focusAct}"]`, li);
+      if (f && f.disabled) f = $('[data-la-act]:not([disabled])', li);
+      if (f) { if (IS_TV) Nav.focus(f, true); else f.focus({ preventScroll: false }); }
+    }
+  },
+  act(k, what, gs, ss) {
+    if (k === 'top') { if (what === 'hide') { this.save((d) => { const a = d.lvArr && typeof d.lvArr === 'object' ? d.lvArr : {}; a.top = a.top === false; d.lvArr = a; }); this.redraw('top'); this.render(k, what); } return; }
+    const g = k.indexOf('g:') === 0, list = g ? gs : ss, i = list.findIndex((x) => x.k === k); if (i < 0) return;
+    if (what === 'up' || what === 'down') {
+      const j = what === 'up' ? i - 1 : i + 1; if (j < 0 || j >= list.length) return;
+      const keys = list.map((x) => (g ? x.gk : x.sk)); [keys[i], keys[j]] = [keys[j], keys[i]];
+      if (g) this.save((d) => { const pre = `${this.pick}|`; d.gOrder = (Array.isArray(d.gOrder) ? d.gOrder : []).filter((x) => String(x).indexOf(pre) !== 0).concat(keys); });
+      else this.save((d) => { const a = d.lvArr && typeof d.lvArr === 'object' ? d.lvArr : {}; a.st = Object.assign({}, a.st, { order: keys }); d.lvArr = a; });
+      this.redraw(g ? 'guide' : 'st'); this.render(k, what); return;
+    }
+    if (what === 'hide') {
+      if (g) { Channels.flip('hiddenGroups', list[i].gk); this._c = null; }
+      else this.save((d) => { const a = d.lvArr && typeof d.lvArr === 'object' ? d.lvArr : {}, st = Object.assign({ hide: [] }, a.st), sk = list[i].sk; st.hide = st.hide.indexOf(sk) >= 0 ? st.hide.filter((x) => x !== sk) : st.hide.concat(sk); a.st = st; d.lvArr = a; });
+      this.redraw(g ? 'guide' : 'st'); this.render(k, what); return;
+    }
+    if (what === 'name') this.rename(k, list[i], g);
+  },
+  rename(k, it, g) {
+    const b = X8.body('arrangeLive'), li = b && [...$$('.arr-item', b)].find((x) => x.dataset.k === k); if (!li) return;
+    const box = $('.arr-t', li);
+    box.innerHTML = `<form class="arr-rn"><input class="inp" maxlength="40" aria-label="Row name" placeholder="${esc(it.t)}" value="${esc(it.name || '')}"><button class="btn btn-prime btn-sm" type="submit" data-nav>Save</button></form>`;
+    const f = $('form', box), inp = $('input', box);
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = inp.value.trim().slice(0, 40), keep = v && v !== it.t;
+      if (g) this.save((d) => { d.gNames = (Array.isArray(d.gNames) ? d.gNames : []).filter((x) => !Array.isArray(x) || x[0] !== it.gk); if (keep) d.gNames.push([it.gk, v]); });
+      else this.save((d) => { const a = d.lvArr && typeof d.lvArr === 'object' ? d.lvArr : {}, st = Object.assign({}, a.st), n = Object.assign({}, st.names); if (keep) n[it.sk] = v; else delete n[it.sk]; st.names = n; a.st = st; d.lvArr = a; });
+      this.redraw(g ? 'guide' : 'st'); this.render(k, 'name');
+    });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.render(k, 'name'); } });
+    if (IS_TV) { if (typeof TvType !== 'undefined') TvType.guard(inp); Nav.focus(inp, true); } else { inp.focus(); inp.select(); }
+  },
+  /* the page behind the panel shows the change at once */
+  redraw(what) {
+    if (S.view !== 'tv') return;
+    try {
+      if ((!what || what === 'top') && window.MKLiveHub) MKLiveHub.show();
+      if ((!what || what === 'guide') && String(S.tvFilter || '').indexOf('iptv:') === 0) Channels.renderGuide();
+      if ((!what || what === 'st') && window.MkStreamers && MkStreamers.Tab.act && $('#stRows')) MkStreamers.Tab.draw();
+    } catch (e) { /* the page redraws on the next visit */ }
+  },
+  init() {
+    if (this.off() || typeof Channels === 'undefined' || typeof X8 === 'undefined') return;
+    if (typeof COMMANDS !== 'undefined') COMMANDS.push({ label: 'Arrange Live TV (move, hide, rename groups and rows)', icon: 'layout-list', run: () => { if (typeof go === 'function' && S.view !== 'tv') go('tv'); this.open(); } });
+  },
+};
+window.LiveArrange = LiveArrange;
+LiveArrange.init();
 </script>
 <!-- mk-livetv:end -->
 <!-- mk-xtream:end -->
@@ -54620,10 +54852,10 @@ html.tv .lh-g.nav-focus,html.tv .lh-sw button.nav-focus{outline:2px solid var(--
       if (!el) { el = document.createElement('div'); el.id = 'lhHub'; el.className = 'lh'; }
       if (el.parentElement !== sec) sec.insertBefore(el, sec.firstChild);
       document.documentElement.classList.add('lh-on');
-      const kids = this.kids();
-      el.innerHTML = `${kids ? '' : '<div class="lh-top" aria-live="polite"><div class="lh-feat lh-wait"></div><div class="lh-list"></div></div>'}${this.switcher(v)}`;
+      const kids = this.kids(), noTop = kids || !!(window.LiveArrange && !LiveArrange.top()); /* 3.29 Arrange Live TV */
+      el.innerHTML = `${noTop ? '' : '<div class="lh-top" aria-live="polite"><div class="lh-feat lh-wait"></div><div class="lh-list"></div></div>'}${this.switcher(v)}`;
       this.bindSw(el); paint();
-      if (kids) return;
+      if (noTop) return;
       const games = await this.load();
       if (!games.length) { const t = q('.lh-top', el); if (t) t.remove(); return; }
       this.draw();
@@ -62465,7 +62697,7 @@ body.mk-phone #view-anime .an-head>.page-sub{display:none!important}
     var guess=function(){var w=innerWidth;if(innerHeight>innerWidth&&w<700)return document.documentElement.classList.contains('mk-ph')?Math.round(410+Math.max(0,w-412)*0.5)/* 3.25.3 phone live card */:Math.round(w*0.72+250);/* 3.25.2 live card */ try{if(localStorage.getItem('mkc:lhGuessOff')==='1')return 0}catch(e){}return w<=1000?443:317};
     H.show=function(){
       var v=this.host(),el=document.getElementById('lhHub'),sec=v&&document.getElementById('view-'+v);
-      if(v&&el&&el.parentElement===sec&&el.dataset.lhv===v&&!this.kids()){
+      if(v&&el&&el.parentElement===sec&&el.dataset.lhv===v&&!this.kids()&&!(window.LiveArrange&&!LiveArrange.top())){
         if(el.querySelector('.lh-feat:not(.lh-wait)')&&this.games.length&&Date.now()-this.at<this.TTL)return Promise.resolve();
         if(el.querySelector('.lh-wait')&&this.busy)return Promise.resolve();
       }
@@ -82069,6 +82301,7 @@ html:not(.tv) .st-card .st-info, html:not(.tv) .st-card .card-inner .layer.l1 { 
       if (Recent.list().some(function (x) { return want.indexOf(x.s) >= 0; })) keys.push('recent');
       if (Follow.list().some(function (x) { return want.indexOf(x.s) >= 0; })) keys.push('fol');
       want.forEach(function (s) { keys.push('top' + s); });
+      if (window.LiveArrange) keys = keys.filter(function (k) { return LiveArrange.stShown(k); }); /* 3.29 Arrange Live TV */
       keys.forEach(function (k) {
         var s = sec(k);
         parts.push(Rows.load(k).then(function (l) {
@@ -82077,6 +82310,7 @@ html:not(.tv) .st-card .st-info, html:not(.tv) .st-card .card-inner .layer.l1 { 
           fill(s, k, l);
         }).catch(function (e) { if (k === 'recent') s.remove(); else Tab.fail(s, e); }));
       });
+      if (window.LiveArrange) LiveArrange.stPlace(el);
       return Promise.all(parts).then(function () {
         if (seq !== Tab.seq) return;
         var top = [].concat.apply([], want.map(function (s) { return got['top' + s] || []; })).sort(function (a, b) { return (b.v || 0) - (a.v || 0); });
@@ -82085,7 +82319,8 @@ html:not(.tv) .st-card .st-info, html:not(.tv) .st-card .card-inner .layer.l1 { 
         // a row for each kind of stream that has three or more live now, like genres for films
         var cats = {}, sum = function (l) { return l.reduce(function (t, i) { return t + (i.v || 0); }, 0); };
         top.forEach(function (i) { var c = String(i.cat || '').trim(); if (c) (cats[c] = cats[c] || []).push(i); });
-        Object.keys(cats).filter(function (c) { return cats[c].length >= 3; }).sort(function (a, b) { return sum(cats[b]) - sum(cats[a]); }).slice(0, 4).forEach(function (c) { fill(sec('cat:' + c), 'cat:' + c, cats[c]); });
+        Object.keys(cats).filter(function (c) { return cats[c].length >= 3; }).sort(function (a, b) { return sum(cats[b]) - sum(cats[a]); }).slice(0, 4).forEach(function (c) { if (!window.LiveArrange || LiveArrange.stShown('cat:' + c)) fill(sec('cat:' + c), 'cat:' + c, cats[c]); });
+        if (window.LiveArrange) LiveArrange.stPlace(el);
       });
     },
     // the featured live stream on top of the tab (phones and computers): like the Home banner

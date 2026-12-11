@@ -1,0 +1,9 @@
+/* 3.29 Arrange Live TV: the Arrange Home panel's look (arr-*), plus small section headings and the playlist switch */
+.la-modal .la-h{margin:18px 2px 8px;color:var(--champ,var(--kd9d4c7,#d9d4c7));font-family:var(--f-body);font-size:calc(11px * var(--ts,1));font-weight:600;letter-spacing:.2em;text-transform:uppercase}
+.la-modal .la-h:first-of-type{margin-top:12px}
+.la-modal .la-pl{display:inline-flex;width:auto;margin:0 0 8px;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.la-modal .la-one .arr-n{visibility:hidden}
+.la-modal .la-pl::-webkit-scrollbar{display:none}
+.la-modal .arr-foot{margin-top:16px}
+html.kids-seat #chArrChip{display:none}
+#view-tv .stx-row[hidden]{display:none!important}
