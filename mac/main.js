@@ -161,11 +161,19 @@ function passStart() {
 // app runs as before.
 function allowLocalHelpers(p) {
   try {
-    if (!$.WKPreferences.respondsToSelector('_features') || !p.respondsToSelector('_setEnabled:forFeature:')) { logLine('local helpers: no switch on this macOS'); return; }
-    const all = $.WKPreferences._features;
-    for (let i = 0; i < all.count; i++) {
-      const f = all.objectAtIndex(i);
-      if (f.key.js === 'AllowRunningOfInsecureContent') { p._setEnabledForFeature(true, f); logLine('local helpers: reachable from the page'); return; }
+    const K = 'AllowRunningOfInsecureContent';
+    if (SELFTEST) ['_features', '_internalDebugFeatures', '_experimentalFeatures'].forEach((l) => logLine('rig: class ' + l + ' ' + $.WKPreferences.respondsToSelector(l))); // RIG ONLY
+    if (SELFTEST) ['_setEnabled:forFeature:', '_setEnabled:forInternalDebugFeature:', '_setEnabled:forExperimentalFeature:', '_isEnabledForFeature:'].forEach((l) => logLine('rig: inst ' + l + ' ' + p.respondsToSelector(l))); // RIG ONLY
+    const lists = [['_features', '_setEnabled:forFeature:', (f) => p._setEnabledForFeature(true, f)],
+      ['_internalDebugFeatures', '_setEnabled:forInternalDebugFeature:', (f) => p._setEnabledForInternalDebugFeature(true, f)],
+      ['_experimentalFeatures', '_setEnabled:forExperimentalFeature:', (f) => p._setEnabledForExperimentalFeature(true, f)]];
+    for (const [list, set, on] of lists) {
+      if (!$.WKPreferences.respondsToSelector(list) || !p.respondsToSelector(set)) continue;
+      const all = $.WKPreferences[list];
+      for (let i = 0; i < all.count; i++) {
+        const f = all.objectAtIndex(i);
+        if (f.key.js === K) { on(f); logLine('local helpers: reachable from the page'); return; }
+      }
     }
     logLine('local helpers: no switch on this macOS');
   } catch (e) { logLine('local helpers: switch failed: ' + e); }
