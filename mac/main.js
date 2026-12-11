@@ -673,6 +673,17 @@ ObjC.registerSubclass({
     // nothing; MKCinema's own page reports what it opens instead ('open' in bridge()), and frames can't open anything.
     // The window's own page: MKCinema pages and a sign-in hop stay; a move to another site opens in the browser when
     // MKCinema's page made it, and is dropped when a frame or a redirect did.
+    'webView:didReceiveAuthenticationChallenge:completionHandler:': { // RIG PROBE
+      types: ['void', ['id', 'id', 'id']],
+      implementation: function (w, ch, done) {
+        let h = '?', port = 0, m = '?';
+        try { const ps = ch.protectionSpace; h = ps.host.js; port = Number(ps.port); m = ps.authenticationMethod.js; } catch (e) { logLine('challenge read fail ' + e); }
+        try {
+          if (m === 'NSURLAuthenticationMethodServerTrust' && h === '127.0.0.1' && port === 8443) { done(0, $.NSURLCredential.credentialForTrust(ch.protectionSpace.serverTrust)); logLine('challenge: accepted ' + h + ':' + port); }
+          else { done(1, $()); if (SELFTEST && h !== 'mkcinema.pages.dev') logLine('challenge: default ' + h + ':' + port + ' ' + m); }
+        } catch (e) { logLine('challenge: block call failed ' + e); }
+      }
+    },
     'webView:didStartProvisionalNavigation:': {
       types: ['void', ['id', 'id']],
       implementation: function (webView) { leaving(webView, false); }

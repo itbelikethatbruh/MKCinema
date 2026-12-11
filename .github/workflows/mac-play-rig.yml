@@ -32,6 +32,8 @@ jobs:
       - name: Serve through a public https tunnel
         run: |
           nohup node rig/srv.cjs /tmp/media 8099 > /tmp/srv.log 2>&1 &
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=127.0.0.1 -addext subjectAltName=IP:127.0.0.1 -keyout /tmp/k.pem -out /tmp/c.pem 2>/dev/null
+          nohup node rig/srv.cjs /tmp/media 8443 /tmp/c.pem /tmp/k.pem > /tmp/srvtls.log 2>&1 &
           nohup cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8099 > /tmp/cf.log 2>&1 &
           for i in $(seq 60); do U=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cf.log | head -1); [ -n "$U" ] && break; sleep 1; done
           echo "tunnel $U"; [ -n "$U" ]
@@ -40,6 +42,14 @@ jobs:
           echo "U=$U" >> $GITHUB_ENV
       - name: WebKit knobs
         run: |
+          cat > /tmp/k.swift <<'SW'
+          import WebKit
+          func dumpAll(_ c: AnyClass, _ re: String) { var n: UInt32 = 0; if let m = class_copyMethodList(c, &n) { for i in 0..<Int(n) { let s = NSStringFromSelector(method_getName(m[i])); if s.range(of: re, options: .regularExpression) != nil { print(NSStringFromClass(c), s) } } }; if let mc = object_getClass(c) { var k: UInt32 = 0; if let m = class_copyMethodList(mc, &k) { for i in 0..<Int(k) { let s = NSStringFromSelector(method_getName(m[i])); if s.range(of: re, options: .regularExpression) != nil { print("+", NSStringFromClass(c), s) } } } } }
+          let re = "CORS|cors|Scheme|scheme|Insecure|insecure|Mixed|Loopback|Pattern"
+          dumpAll(WKWebViewConfiguration.self, re); dumpAll(WKProcessPool.self, re); dumpAll(WKWebsiteDataStore.self, re); dumpAll(WKWebView.self, re); dumpAll(WKPreferences.self, re)
+          if let f = (WKPreferences.self as AnyObject).perform(NSSelectorFromString("_features"))?.takeUnretainedValue() as? [NSObject] { for x in f { let k = (x.value(forKey: "key") as? String) ?? ""; if k.range(of: "ixed|nsecure|oopback|ocal|ORS|Upgrade", options: .regularExpression) != nil { print("feature", k) } } }
+          SW
+          swiftc -o /tmp/k2 /tmp/k.swift && /tmp/k2 || true
           cat > /tmp/k.swift <<'SW'
           import WebKit
           func dump(_ c: AnyClass) { var n: UInt32 = 0; if let m = class_copyMethodList(c, &n) { for i in 0..<Int(n) { let s = NSStringFromSelector(method_getName(m[i])); if s.range(of: "ixed|ecure|pgrade|nsecure|oopback|ocalhost|rivateNetwork|LocalNetwork", options: .regularExpression) != nil { print(NSStringFromClass(c), s) } } } }
@@ -61,7 +71,7 @@ jobs:
           for i in $(seq 400); do grep -q 'selftest: quitting' "$LOG" 2>/dev/null && break; sleep 1; done
           screencapture -x "$RUNNER_TEMP/screen.png" || true
           echo "---- launch.log"; cat "$LOG" || true
-          echo "---- server log"; tail -n 60 /tmp/srv.log
+          echo "---- server log"; tail -n 60 /tmp/srv.log; echo "---- tls server log"; cat /tmp/srvtls.log
       - name: Run the play test in the app (this branch's page)
         run: |
           LOG="$HOME/Library/Logs/MKCinema/launch.log"; C="$HOME/Library/Caches/MKCinema"; rm -f "$LOG"

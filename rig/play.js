@@ -44,6 +44,13 @@
     await probe('loop localhost cors', 'http://localhost:8099/c/aac.mkv?x=3', { headers: { Range: 'bytes=0-9' } });
     await probe('loop localhost norange', 'http://localhost:8099/c/aac.mkv?x=4');
     await new Promise(function (ok) { var x = new XMLHttpRequest(); x.open('GET', 'http://127.0.0.1:8099/c/aac.mkv?x=5'); x.setRequestHeader('Range', 'bytes=0-9'); x.onload = function () { note('xhr 127: ' + x.status); ok(); }; x.onerror = function () { note('xhr 127 error'); ok(); }; x.send(); });
+    await probe('tls 127 page range', 'https://127.0.0.1:8443/c/aac.mkv?t=1', { headers: { Range: 'bytes=0-9' } });
+    await probe('tls 127 page nocors path', 'https://127.0.0.1:8443/n/aac.mkv?t=2', { headers: { Range: 'bytes=0-9' } });
+    var wsrcT = 'onmessage=async function(e){try{var r=await fetch(e.data,{headers:{Range:"bytes=0-99"}});var b=await r.arrayBuffer();postMessage("ok "+r.status+" "+b.byteLength+" "+r.headers.get("content-range"))}catch(x){postMessage("FAIL "+x)}}';
+    var wt = new Worker(URL.createObjectURL(new Blob([wsrcT], { type: 'text/javascript' })));
+    var rt = await new Promise(function (ok) { wt.onmessage = function (e) { ok(e.data); }; wt.onerror = function (e) { ok('worker error ' + e.message); }; wt.postMessage('https://127.0.0.1:8443/c/aac.mkv?t=3'); setTimeout(function () { ok('timeout'); }, 8000); });
+    note('tls 127 worker: ' + rt);
+    try { var tb = await fetch('https://127.0.0.1:8443/c/eac3.mkv?t=4'); var tl = await tb.arrayBuffer(); note('tls whole file ' + tb.status + ' ' + tl.byteLength); } catch (e) { note('tls whole FAIL ' + e); }
     var img = await new Promise(function (ok) { var i = new Image(); i.onload = function () { ok('load'); }; i.onerror = function () { ok('error'); }; i.src = 'http://127.0.0.1:8099/c/aac.mkv?x=6'; setTimeout(function () { ok('timeout'); }, 4000); });
     note('img 127: ' + img);
   }

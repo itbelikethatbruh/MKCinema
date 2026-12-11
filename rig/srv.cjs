@@ -1,7 +1,7 @@
 // rig file server: /c/* with CORS, /n/* without, /r/* 302 -> /n/*, Range support
-const http = require('http'), fs = require('fs'), path = require('path');
+const http = require('http'), https = require('https'), fs = require('fs'), path = require('path');
 const dir = process.argv[2], port = +process.argv[3];
-http.createServer((q, s) => {
+const handler = (q, s) => {
   const u = new URL(q.url, 'http://x'); const m = u.pathname.match(/^\/(c|n|r)\/([\w.-]+)$/);
   console.log(q.method, q.url, q.headers.range || '', q.headers.origin || '');
   if (!m) { s.writeHead(404); return s.end(); }
@@ -16,4 +16,6 @@ http.createServer((q, s) => {
     if (q.method === 'HEAD') return s.end(); return fs.createReadStream(f, { start: a, end: b }).pipe(s); }
   s.writeHead(200, Object.assign({ 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size }, cors));
   if (q.method === 'HEAD') return s.end(); fs.createReadStream(f).pipe(s);
-}).listen(port, '127.0.0.1', () => console.log('listening', port));
+};
+const srv = process.argv[4] ? https.createServer({ cert: fs.readFileSync(process.argv[4]), key: fs.readFileSync(process.argv[5]) }, handler) : http.createServer(handler);
+srv.listen(port, '127.0.0.1', () => console.log('listening', port));
