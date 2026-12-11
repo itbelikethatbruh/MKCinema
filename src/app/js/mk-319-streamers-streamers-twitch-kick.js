@@ -301,6 +301,7 @@
       if (Recent.list().some(function (x) { return want.indexOf(x.s) >= 0; })) keys.push('recent');
       if (Follow.list().some(function (x) { return want.indexOf(x.s) >= 0; })) keys.push('fol');
       want.forEach(function (s) { keys.push('top' + s); });
+      if (window.LiveArrange) keys = keys.filter(function (k) { return LiveArrange.stShown(k); }); /* 3.29 Arrange Live TV */
       keys.forEach(function (k) {
         var s = sec(k);
         parts.push(Rows.load(k).then(function (l) {
@@ -309,6 +310,7 @@
           fill(s, k, l);
         }).catch(function (e) { if (k === 'recent') s.remove(); else Tab.fail(s, e); }));
       });
+      if (window.LiveArrange) LiveArrange.stPlace(el);
       return Promise.all(parts).then(function () {
         if (seq !== Tab.seq) return;
         var top = [].concat.apply([], want.map(function (s) { return got['top' + s] || []; })).sort(function (a, b) { return (b.v || 0) - (a.v || 0); });
@@ -317,7 +319,8 @@
         // a row for each kind of stream that has three or more live now, like genres for films
         var cats = {}, sum = function (l) { return l.reduce(function (t, i) { return t + (i.v || 0); }, 0); };
         top.forEach(function (i) { var c = String(i.cat || '').trim(); if (c) (cats[c] = cats[c] || []).push(i); });
-        Object.keys(cats).filter(function (c) { return cats[c].length >= 3; }).sort(function (a, b) { return sum(cats[b]) - sum(cats[a]); }).slice(0, 4).forEach(function (c) { fill(sec('cat:' + c), 'cat:' + c, cats[c]); });
+        Object.keys(cats).filter(function (c) { return cats[c].length >= 3; }).sort(function (a, b) { return sum(cats[b]) - sum(cats[a]); }).slice(0, 4).forEach(function (c) { if (!window.LiveArrange || LiveArrange.stShown('cat:' + c)) fill(sec('cat:' + c), 'cat:' + c, cats[c]); });
+        if (window.LiveArrange) LiveArrange.stPlace(el);
       });
     },
     // the featured live stream on top of the tab (phones and computers): like the Home banner

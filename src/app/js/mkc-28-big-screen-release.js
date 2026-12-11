@@ -449,12 +449,13 @@ const Channels = {
   chips() {
     const box = $('#tvSources'); if (!box || $('#chAddChip')) return;
     const mine = (this.lists().length > 1 ? [this.listOf('all')] : []).concat(this.lists()).map((l) => `<button class="chip ${S.tvFilter === `iptv:${l.id}` ? 'on' : ''}" type="button" data-nav data-iptv="${esc(l.id)}"><i data-lucide="${l.kind === 'all' ? 'layers' : 'list-video'}"></i>${esc(l.name)}</button>`).join('');
-    box.insertAdjacentHTML('beforeend', `${mine}<button class="chip" type="button" data-nav id="chAddChip"><i data-lucide="plus"></i>Add playlist</button><button class="chip" type="button" data-nav id="chSplitChip"><i data-lucide="layout-grid"></i>Split Screen</button><button class="chip" type="button" data-nav id="chWallChip"><i data-lucide="grid"></i>Preview wall</button>${window.MkRec ? '<button class="chip" type="button" data-nav id="chRecChip"><span class="rec-dot"></span>Recordings</button>' : ''}`);
+    box.insertAdjacentHTML('beforeend', `${mine}<button class="chip" type="button" data-nav id="chAddChip"><i data-lucide="plus"></i>Add playlist</button><button class="chip" type="button" data-nav id="chSplitChip"><i data-lucide="layout-grid"></i>Split Screen</button><button class="chip" type="button" data-nav id="chWallChip"><i data-lucide="grid"></i>Preview wall</button>${window.MkRec ? '<button class="chip" type="button" data-nav id="chRecChip"><span class="rec-dot"></span>Recordings</button>' : ''}${window.LiveArrange && !LiveArrange.off() ? '<button class="chip" type="button" data-nav id="chArrChip"><i data-lucide="layout-list"></i>Arrange Live TV</button>' : ''}`);
     $$('[data-iptv]', box).forEach((b) => b.addEventListener('click', () => { S.tvFilter = `iptv:${b.dataset.iptv}`; this.st = { group: '', q: '', page: 1 }; renderTV(); }));
     $('#chAddChip').onclick = () => this.openAdd();
     $('#chSplitChip').onclick = () => Split.open();
     $('#chWallChip').onclick = () => { Split.open(); if (Split.openWall) Split.openWall(); };
     const rc = $('#chRecChip'); if (rc) rc.onclick = () => MkRec.openList();
+    const ac = $('#chArrChip'); if (ac) ac.onclick = () => LiveArrange.open(); /* 3.29 Arrange Live TV */
     icons();
   },
   addonChips() {
@@ -478,7 +479,7 @@ const Channels = {
       icons(); $('#chRetry').onclick = () => { this.data.delete(id); this.renderGuide(); }; $('#chEdit').onclick = () => this.openAdd(l); return;
     }
     if (moved()) return;
-    const favs = this.favs(), groups = [...new Set(d.channels.map((c) => c.group))].sort((a, b) => a.localeCompare(b));
+    const favs = this.favs(), groups = (window.LiveArrange && LiveArrange.groups(d.channels)) || [...new Set(d.channels.map((c) => c.group))].sort((a, b) => a.localeCompare(b)), gn = (li, g) => (window.LiveArrange ? LiveArrange.gname(li, g) : g); /* 3.29 Arrange Live TV */
     const q = normTitle(this.st.q);
     let list = this.pick ? (this._view = this.pick(d, l, favs, q)) : d.channels.filter((c) => (this.st.group === '★' ? favs.has(this.key(c)) : !this.st.group || c.group === this.st.group) && (!q || normTitle(c.name).includes(q)));
     const total = list.length, per = IS_TV ? 40 : 80; list = list.slice(0, per * this.st.page);
@@ -496,11 +497,11 @@ const Channels = {
     const rows = list.map((c, i) => {
       if (i < skip) return '';
       const k = this.key(c), progs = (d.epg.get(k) || []).filter((p) => p.end > t0 && p.start < t1);
-      const blocks = (progs.length ? progs : [{ title: c.group ? `Live · ${c.group}` : 'Live', start: t0, end: t1, none: true }]).map((p) => {
+      const blocks = (progs.length ? progs : [{ title: c.group ? `Live · ${gn(c.list, c.group)}` : 'Live', start: t0, end: t1, none: true }]).map((p) => {
         const left = Math.max(0, x(p.start)), w = Math.min(x(p.end), span * PX) - left, on = p.start <= now && now < p.end;
         return `<button class="epg-prog ${on ? 'now' : ''}" type="button" data-nav data-ci="${i}"${window.MkRec && !p.none && p.start > now + 60e3 ? ` data-fp="${fut.push({ c, p }) - 1}"` : ''} style="left:${left}px;width:${Math.max(30, w - 4)}px" title="${esc([p.sub, p.desc || p.title].filter(Boolean).join(' · '))}"><b>${esc(p.title)}</b><small>${p.none ? esc(c.name) : `${hm(p.start)}–${hm(p.end)}${p.sub ? ` · ${esc(p.sub)}` : ''}`}</small></button>`;
       }).join('');
-      return `<div class="epg-row"><div class="epg-ch ch-cell"><button class="ch-tune" type="button" data-nav data-ci="${i}">${c.logo ? `<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-gone>` : `<span class="ch-mono">${esc((c.name || '?').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3).toUpperCase())}</span>`}<span><b>${esc(c.name)}</b><small>${c.no ? `<em class="ch-no">${c.no}</em>` : ''}${esc(c.group)}</small></span></button>${window.MkRec ? `<button class="ch-fav ch-rec" type="button" data-nav data-rec="${i}" title="Record ${esc(c.name)}" aria-label="Record ${esc(c.name)}"><span class="rec-dot"></span></button>` : ''}<button class="ch-fav ${favs.has(k) ? 'on' : ''}" type="button" data-nav data-fav="${i}" aria-label="${favs.has(k) ? 'Remove from' : 'Add to'} favourites"><i data-lucide="star"></i></button><button class="ch-fav ch-more" type="button" data-nav data-more="${i}" aria-label="More for ${esc(c.name)}"><i data-lucide="ellipsis-vertical"></i></button></div><div class="epg-track">${blocks}</div></div>`;
+      return `<div class="epg-row"><div class="epg-ch ch-cell"><button class="ch-tune" type="button" data-nav data-ci="${i}">${c.logo ? `<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-gone>` : `<span class="ch-mono">${esc((c.name || '?').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3).toUpperCase())}</span>`}<span><b>${esc(c.name)}</b><small>${c.no ? `<em class="ch-no">${c.no}</em>` : ''}${esc(gn(c.list, c.group))}</small></span></button>${window.MkRec ? `<button class="ch-fav ch-rec" type="button" data-nav data-rec="${i}" title="Record ${esc(c.name)}" aria-label="Record ${esc(c.name)}"><span class="rec-dot"></span></button>` : ''}<button class="ch-fav ${favs.has(k) ? 'on' : ''}" type="button" data-nav data-fav="${i}" aria-label="${favs.has(k) ? 'Remove from' : 'Add to'} favourites"><i data-lucide="star"></i></button><button class="ch-fav ch-more" type="button" data-nav data-more="${i}" aria-label="More for ${esc(c.name)}"><i data-lucide="ellipsis-vertical"></i></button></div><div class="epg-track">${blocks}</div></div>`;
     }).join('');
     const res = `${list.length ? `<div class="epg-scroll"><div class="epg-grid" data-t0="${t0}" data-k="${esc(want)}" style="min-width:${220 + span * PX + 8}px"><div class="epg-times">${times}</div>${rows}<div class="epg-now" style="left:${220 + x(now)}px"></div></div></div>` : `<div class="empty" style="margin:16px">${this.st.group === '★' ? 'Star a channel to keep it here.' : 'No channels match.'}</div>`}
       ${total > list.length ? `<div class="actions" style="justify-content:center;margin:14px 0"><button class="btn btn-ghost" type="button" data-nav id="chMore">Show more · ${total - list.length} left</button></div>` : ''}`;
@@ -513,7 +514,7 @@ const Channels = {
     } else if (qOnly) qOnly.innerHTML = res;
     else epg.innerHTML = `<div class="ch-bar">
         <div class="ch-search"><i data-lucide="search"></i><input class="inp" id="chQ" type="search" placeholder="Find a channel in ${esc(l.name)}" value="${esc(this.st.q)}" autocomplete="off"></div>
-        <select class="sel" id="chGroup" aria-label="Group"><option value="">All groups · ${d.channels.length}</option><option value="★" ${this.st.group === '★' ? 'selected' : ''}>★ Favourites · ${d.channels.filter((c) => favs.has(this.key(c))).length}</option>${groups.map((g) => `<option value="${esc(g)}" ${this.st.group === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>
+        <select class="sel" id="chGroup" aria-label="Group"><option value="">All groups · ${d.channels.length}</option><option value="★" ${this.st.group === '★' ? 'selected' : ''}>★ Favourites · ${d.channels.filter((c) => favs.has(this.key(c))).length}</option>${groups.map((g) => `<option value="${esc(g)}" ${this.st.group === g ? 'selected' : ''}${gn(l.id, g) !== g ? ' translate="no"' : ''}>${esc(gn(l.id, g))}</option>`).join('')}</select>
         <button class="btn btn-ghost btn-sm" type="button" data-nav id="chRefresh" title="Read the playlist again"><i data-lucide="refresh-cw"></i>Refresh</button>
         ${l.kind === 'all' ? '' : '<button class="btn btn-ghost btn-sm" type="button" data-nav id="chEdit"><i data-lucide="pencil"></i>Edit</button>'}
       </div>

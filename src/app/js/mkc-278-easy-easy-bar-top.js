@@ -356,10 +356,10 @@
       if (!el) { el = document.createElement('div'); el.id = 'lhHub'; el.className = 'lh'; }
       if (el.parentElement !== sec) sec.insertBefore(el, sec.firstChild);
       document.documentElement.classList.add('lh-on');
-      const kids = this.kids();
-      el.innerHTML = `${kids ? '' : '<div class="lh-top" aria-live="polite"><div class="lh-feat lh-wait"></div><div class="lh-list"></div></div>'}${this.switcher(v)}`;
+      const kids = this.kids(), noTop = kids || !!(window.LiveArrange && !LiveArrange.top()); /* 3.29 Arrange Live TV */
+      el.innerHTML = `${noTop ? '' : '<div class="lh-top" aria-live="polite"><div class="lh-feat lh-wait"></div><div class="lh-list"></div></div>'}${this.switcher(v)}`;
       this.bindSw(el); paint();
-      if (kids) return;
+      if (noTop) return;
       const games = await this.load();
       if (!games.length) { const t = q('.lh-top', el); if (t) t.remove(); return; }
       this.draw();

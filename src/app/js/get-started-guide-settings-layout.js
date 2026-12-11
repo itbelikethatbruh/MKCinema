@@ -177,6 +177,7 @@ SECTIONS.push({ id: 'media', icon: 'radio-tower', label: 'Music and Live TV', in
   const own = [
     { key: 'mdLists', label: 'Your playlists', help: 'Update them and choose which ones show on this seat.', type: 'button', text: 'Open', icon: 'list-video', run: away(() => { if (typeof ListsMgr !== 'undefined') ListsMgr.open(); }) },
     { key: 'mdAdd', label: 'Add a playlist', help: 'M3U, Xtream or XMLTV from a TV service you subscribe to.', type: 'button', text: 'Add', icon: 'plus', run: away(() => { go('tv'); if (typeof Channels !== 'undefined') Channels.openAdd(); }) },
+    ...(window.LiveArrange && !LiveArrange.off() ? [{ key: 'mdArrange', label: 'Arrange Live TV', help: 'Move, hide or rename channel groups and Live streams rows, and hide the next big game.', type: 'button', text: 'Arrange Live TV', icon: 'layout-list', run: away(() => { if (S.view !== 'tv') go('tv'); LiveArrange.open(); }) }] : []), /* 3.29 */
     { key: 'mdScores', label: 'Scores and tables', help: 'Live games, standings and fixtures for the sports you follow.', type: 'button', text: 'Open', icon: 'trophy', run: away(() => { if (typeof SportsPlus !== 'undefined') SportsPlus.open(); }) },
     { key: 'mdMusic', label: 'Where full songs come from', help: 'Your music server, files on this device, live radio or a music addon.', type: 'button', text: 'Open', icon: 'music', run: away(() => { go('music'); if (typeof Music !== 'undefined') Music.goTab('sources'); }) },
   ];

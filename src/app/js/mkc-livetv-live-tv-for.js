@@ -33,7 +33,7 @@
     if (g === '★') out = d.channels.filter((c) => favs.has(this.key(c)));
     else if (g === '⟲') { const at = new Map(this.recentKeys().map((k, i) => [k, i])); out = d.channels.filter((c) => at.has(this.key(c))).sort((a, b) => at.get(this.key(a)) - at.get(this.key(b))); }
     else if (g === '⊘') out = d.channels.filter(gone);
-    else out = d.channels.filter((c) => (!g || c.group === g) && !gone(c));
+    else { out = d.channels.filter((c) => (!g || c.group === g) && !gone(c)); if (!g && window.LiveArrange) out = LiveArrange.sort(out); } /* 3.29 Arrange Live TV */
     if (q) out = out.filter((c) => look(c.name).includes(q) || String(c.no) === q);
     return out;
   };
@@ -468,13 +468,14 @@
     ap(d);
     const x = d && d.channels; if (!x || !Array.isArray(x.lists)) return;
     const now = C.get();
-    ['hidden', 'hiddenGroups', 'recent'].forEach((k) => { now[k] = Array.isArray(x[k]) ? x[k] : (before[k] || []); });
+    ['hidden', 'hiddenGroups', 'recent', 'gOrder', 'gNames'].forEach((k) => { now[k] = Array.isArray(x[k]) ? x[k] : (before[k] || []); });
+    now.lvArr = x.lvArr && typeof x.lvArr === 'object' && !Array.isArray(x.lvArr) ? x.lvArr : (before.lvArr || {}); /* 3.29 Arrange Live TV */
     C.save(now);
   };
   // a removed playlist takes its hidden channels and groups with it
   const save0 = C.save.bind(C);
   C.save = function (d) {
-    if (d && Array.isArray(d.lists)) { const ids = new Set(d.lists.map((l) => `${l.id}|`)); const keep = (k) => [...ids].some((p) => String(k).startsWith(p)); ['hidden', 'hiddenGroups', 'recent'].forEach((k) => { if (Array.isArray(d[k])) d[k] = d[k].filter(keep); }); }
+    if (d && Array.isArray(d.lists)) { const ids = new Set(d.lists.map((l) => `${l.id}|`)); const keep = (k) => [...ids].some((p) => String(k).startsWith(p)); ['hidden', 'hiddenGroups', 'recent', 'gOrder', 'gNames'].forEach((k) => { if (Array.isArray(d[k])) d[k] = d[k].filter(keep); }); }
     return save0(d);
   };
 
