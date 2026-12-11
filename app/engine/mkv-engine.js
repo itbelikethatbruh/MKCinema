@@ -51,16 +51,13 @@
     mark(u, v) { const k = this.key(u); if (!k) return; const m = this.load(); m[k] = { v, t: Date.now() }; try { localStorage.setItem(this.K, JSON.stringify(m)); } catch (e) { /* private mode */ } },
     blocked(u) { if (Pass.on()) return false; const e = this.load()[this.key(u)]; return !!(e && e.v === 'blocked' && Date.now() - e.t < 7 * 864e5); },
   };
-  /* Windows and Mac apps: a host that doesn't let pages read its files is read through the app's own pass server on 127.0.0.1
-     (windows/pass), which makes the same Range request and adds the header the browser wants. No MKCinema server.
-     The Mac app's web engine refuses http://127.0.0.1 from this https page, so there the page uses the address
-     MKDesktop.pass.page() gives (mkcpass://pass/TOKEN, answered by the app from the same pass server). */
+  /* Windows app: a host that doesn't let pages read its files is read through the app's own pass server on 127.0.0.1
+     (windows/pass), which makes the same Range request and adds the header the browser wants. No MKCinema server. */
   const Pass = {
     p: null,
     on() { return !!(window.MKDesktop && MKDesktop.pass && typeof MKDesktop.pass.start === 'function'); },
     base() {
-      const get = () => (typeof MKDesktop.pass.page === 'function' ? MKDesktop.pass.page() : MKDesktop.pass.start());
-      if (!this.p) this.p = Promise.resolve().then(get).then((b) => (/^(?:http:\/\/127\.0\.0\.1:\d+|mkcpass:\/\/pass)\/[0-9a-f]{32}$/.test(String(b)) ? String(b) : null)).catch(() => null).then((b) => { if (!b) this.p = null; return b; });
+      if (!this.p) this.p = Promise.resolve().then(() => MKDesktop.pass.start()).then((b) => (/^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{32}$/.test(String(b)) ? String(b) : null)).catch(() => null).then((b) => { if (!b) this.p = null; return b; });
       return this.p;
     },
     async wrap(u) { const b = this.on() ? await this.base() : null; return b ? `${b}/r?u=${encodeURIComponent(u)}` : null; },
@@ -187,7 +184,7 @@
       if (info.fail && isBlocked(info.fail) && Pass.on() && tok === this.tok && P.stream === stream) {
         const via = await Pass.wrap(stream.url);
         if (via) {
-          w.terminate(); log('info', `engine: the host refuses web pages, reading it through the ${MKDesktop.platform === 'mac' ? 'Mac' : 'Windows'} app`);
+          w.terminate(); log('info', 'engine: the host refuses web pages, reading it through the Windows app');
           const again = await open(via); if (again) info = again;
         }
       }

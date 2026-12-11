@@ -153,86 +153,23 @@ function passStart() {
   return pasBase;
 }
 
-// ---- Pass scheme (mkcpass:) ----
-// WebKit refuses every request from MKCinema's https page to http://127.0.0.1 (mixed content: fetch, XHR and workers
-// fail at once on macOS 15 and 26), so the page could never reach the pass server and every file on a host without
-// CORS failed with "This file won't play here". The page reads it through this scheme instead:
-// mkcpass://pass/TOKEN/r?u=URL is sent by the app to http://127.0.0.1:PORT/TOKEN/r?u=URL (same token, same rules:
-// public hosts only, MKCinema's own pages only) and the answer is streamed back as it arrives, never buffered whole.
-const PASS_SCHEME = 'mkcpass';
-const passTasks = {}; // NSURLSession task id -> { st: WebKit's scheme task, dt, sent, stopped }
-let passSession = null;
-function passHttpBase() { const b = passStart(); return b.slice(0, b.lastIndexOf('/')); } // http://127.0.0.1:PORT
-function passHeaders(res, extra) {
-  const h = $.NSMutableDictionary.dictionaryWithDictionary(res && !res.isNil() && res.allHeaderFields ? res.allHeaderFields : $.NSDictionary.dictionary);
-  Object.keys(extra || {}).forEach((k) => h.setObjectForKey($(extra[k]), $(k)));
-  return h;
-}
-function passAnswer(e, res) {
-  if (e.sent || e.stopped) return;
-  e.sent = true;
-  const code = res && !res.isNil() && res.statusCode ? res.statusCode : 502;
-  e.st.didReceiveResponse($.NSHTTPURLResponse.alloc.initWithURLStatusCodeHTTPVersionHeaderFields(e.st.request.URL, code, 'HTTP/1.1', passHeaders(res)));
-}
-function passFail(st, code, text) {
+// The page reaches the helpers above (pass server, torrents, Your files) on http://127.0.0.1. WebKit treats every request
+// from MKCinema's https page to http://127.0.0.1 as blocked mixed content (fetch, XHR and workers fail at once on macOS
+// 15 and 26), so the pass server was never reachable and every file on a host that sends no CORS header ended on
+// "This file won't play here". WebKit's own setting for this (AllowRunningOfInsecureContent, the switch Safari's
+// Develop menu uses) is turned on for this window only. It has no public switch: when a macOS release drops it the
+// app runs as before.
+function allowLocalHelpers(p) {
   try {
-    st.didReceiveResponse($.NSHTTPURLResponse.alloc.initWithURLStatusCodeHTTPVersionHeaderFields(st.request.URL, code, 'HTTP/1.1', $({ 'Content-Type': 'text/plain' })));
-    st.didReceiveData($(text).dataUsingEncoding($.NSUTF8StringEncoding));
-    st.didFinish;
-  } catch (e) { /* WebKit already stopped it */ }
-}
-function passTaskStart(st) {
-  const req = st.request, u = req.URL;
-  // only mkcpass://pass/<token>/...: the token is checked again by the pass server
-  if (u.isNil() || u.host.isNil() || u.host.js !== 'pass') { passFail(st, 400, 'bad address'); return; }
-  let base;
-  try { base = passHttpBase(); } catch (e) { passFail(st, 503, 'the pass server did not start'); return; }
-  const c = $.NSURLComponents.componentsWithURLResolvingAgainstBaseURL(u, false);
-  const fu = c.isNil() ? $() : $.NSURL.URLWithString(base + c.percentEncodedPath.js + (c.percentEncodedQuery.isNil() ? '' : '?' + c.percentEncodedQuery.js));
-  if (fu.isNil()) { passFail(st, 400, 'bad address'); return; }
-  const fwd = $.NSMutableURLRequest.requestWithURL(fu);
-  fwd.HTTPMethod = req.HTTPMethod;
-  const hd = req.allHTTPHeaderFields;
-  if (!hd.isNil()) ['Range', 'If-Range', 'Access-Control-Request-Method', 'Access-Control-Request-Headers'].forEach((k) => { const v = hd.objectForKey(k); if (!v.isNil()) fwd.setValueForHTTPHeaderField(v, k); });
-  // the page's origin: the pass server answers only MKCinema's own pages
-  const pg = web.URL;
-  fwd.setValueForHTTPHeaderField($('https://' + (pg.isNil() || pg.host.isNil() || !isAppHost(pg.host.js) ? HOST : pg.host.js)), 'Origin');
-  if (!passSession) passSession = $.NSURLSession.sessionWithConfigurationDelegateDelegateQueue($.NSURLSessionConfiguration.ephemeralSessionConfiguration, passLoader, $.NSOperationQueue.mainQueue);
-  const dt = passSession.dataTaskWithRequest(fwd);
-  passTasks[dt.taskIdentifier] = { st, dt, sent: false, stopped: false };
-  dt.resume;
-}
-function passTaskStop(st) {
-  Object.keys(passTasks).forEach((k) => { const e = passTasks[k]; if (e.st.isEqual(st)) { e.stopped = true; delete passTasks[k]; try { e.dt.cancel; } catch (x) { /* done */ } } });
-}
-ObjC.registerSubclass({
-  name: 'MKCinemaPassLoader',
-  methods: {
-    'webView:startURLSchemeTask:': { types: ['void', ['id', 'id']], implementation: function (w, st) { try { passTaskStart(st); } catch (e) { logLine('pass scheme: ' + e); passFail(st, 500, 'error'); } } },
-    'webView:stopURLSchemeTask:': { types: ['void', ['id', 'id']], implementation: function (w, st) { try { passTaskStop(st); } catch (e) { /* gone */ } } },
-    'URLSession:dataTask:didReceiveData:': {
-      types: ['void', ['id', 'id', 'id']],
-      implementation: function (s, dt, data) {
-        const e = passTasks[dt.taskIdentifier]; if (!e || e.stopped) return;
-        try { passAnswer(e, dt.response); e.st.didReceiveData(data); } catch (x) { e.stopped = true; try { dt.cancel; } catch (y) { /* done */ } }
-      }
-    },
-    'URLSession:task:didCompleteWithError:': {
-      types: ['void', ['id', 'id', 'id']],
-      implementation: function (s, t, err) {
-        const e = passTasks[t.taskIdentifier]; delete passTasks[t.taskIdentifier];
-        if (!e || e.stopped) return;
-        try {
-          if (err && !err.isNil() && !e.sent) { passFail(e.st, 502, 'the host did not answer'); return; }
-          if (err && !err.isNil()) { e.st.didFailWithError(err); return; }
-          passAnswer(e, t.response);
-          e.st.didFinish;
-        } catch (x) { /* WebKit already stopped it */ }
-      }
+    if (!$.WKPreferences.respondsToSelector('_features') || !p.respondsToSelector('_setEnabled:forFeature:')) { logLine('local helpers: no switch on this macOS'); return; }
+    const all = $.WKPreferences._features;
+    for (let i = 0; i < all.count; i++) {
+      const f = all.objectAtIndex(i);
+      if (f.key.js === 'AllowRunningOfInsecureContent') { p._setEnabledForFeature(true, f); logLine('local helpers: reachable from the page'); return; }
     }
-  }
-});
-const passLoader = $.MKCinemaPassLoader.alloc.init;
+    logLine('local helpers: no switch on this macOS');
+  } catch (e) { logLine('local helpers: switch failed: ' + e); }
+}
 
 // ---- Your files (window.MKDesktop.lan, 1.4.0) ----
 // The same mkp2p program with -lan: reads the person's own films, music and books from folders on this Mac and its
@@ -415,7 +352,7 @@ const bridgeJs = "(function(){if(location.protocol!=='https:'||" + JSON.stringif
   + "var d={platform:'mac',version:'" + VERSION + "'};"
   + "d.savePlaylist=function(name,text){return call('save-m3u',{name:name,text:text})};"
   + (dnsCan ? "d.dns={get:function(){return call('dns-get').then(JSON.parse)},set:function(c){return call('dns-set',{json:JSON.stringify(c)}).then(JSON.parse)},test:function(c){return call('dns-test',{json:c?JSON.stringify(c):''}).then(JSON.parse)},restart:function(){return call('dns-restart')}};" : '')
-  + (hasEngine ? "d.p2p={start:function(){return call('p2p-start')},stop:function(){return call('p2p-stop')}};d.pass={start:function(){return call('pass-start')},page:function(){return call('pass-start').then(function(b){return '" + PASS_SCHEME + "://pass/'+String(b).split('/').pop()})}};d.lan={start:function(){return call('lan-start')},volumes:function(){return call('lan-vols').then(JSON.parse)}};d.setPresence=function(a){return call('presence',{json:a?JSON.stringify(a):''})};" : '')
+  + (hasEngine ? "d.p2p={start:function(){return call('p2p-start')},stop:function(){return call('p2p-stop')}};d.pass={start:function(){return call('pass-start')}};d.lan={start:function(){return call('lan-start')},volumes:function(){return call('lan-vols').then(JSON.parse)}};d.setPresence=function(a){return call('presence',{json:a?JSON.stringify(a):''})};" : '')
   + "window.MKDesktop=d;"
   // the guard (see "Pop-ups and moves away from MKCinema" below): the page tells the app what it opens, a moment before
   + "var ask=function(u){try{u=new URL(String(u==null?'':u),location.href).href;call('out',{url:u}).catch(function(){});}catch(x){}};"
@@ -746,18 +683,10 @@ config.mediaTypesRequiringUserActionForPlayback = 0;
 config.applicationNameForUserAgent = 'Version/17.0 Safari/605.1.15 MKCinemaMac/' + VERSION;
 config.userContentController.addUserScript($.WKUserScript.alloc.initWithSourceInjectionTimeForMainFrameOnly(bridgeJs, 0, true)); // at document start
 config.userContentController.addScriptMessageHandlerName(delegate, 'mkd');
-// before the web view is made: the page reads the pass server through mkcpass: (see "Pass scheme")
-if (hasEngine) config.setURLSchemeHandlerForURLScheme(passLoader, PASS_SCHEME);
-try { // RIG PROBE: SPIs
-  const pp = config.processPool;
-  ['_registerURLSchemeAsSecure:', '_registerURLSchemeAsBypassingContentSecurityPolicy:', '_registerURLSchemeAsCORSEnabled:'].forEach((sel) => { const ok = pp.respondsToSelector(sel); logLine('rig: processPool ' + sel + ' ' + ok); });
-  if (pp.respondsToSelector('_registerURLSchemeAsSecure:')) pp._registerURLSchemeAsSecure($(PASS_SCHEME));
-  ['_setCORSDisablingPatterns:', '_setLoadsSubresources:'].forEach((sel) => logLine('rig: config ' + sel + ' ' + config.respondsToSelector(sel)));
-  if (config.respondsToSelector('_setCORSDisablingPatterns:')) config._setCORSDisablingPatterns($([PASS_SCHEME + '://*/*']));
-} catch (e) { logLine('rig: spi probe failed ' + e); }
 if (PLAYTEST) { const src = $.NSString.stringWithContentsOfFileEncodingError($.NSHomeDirectory().js + '/Library/Caches/MKCinema/selftest-play.js', $.NSUTF8StringEncoding, null); config.userContentController.addUserScript($.WKUserScript.alloc.initWithSourceInjectionTimeForMainFrameOnly(src, 1, true)); logLine('playtest: script added'); }
 const prefs = config.preferences;
 if (prefs.respondsToSelector('setElementFullscreenEnabled:')) prefs.setElementFullscreenEnabled(true);
+allowLocalHelpers(prefs);
 const web = $.WKWebView.alloc.initWithFrameConfiguration(win.contentView.bounds, config);
 web.autoresizingMask = 2 | 16; // width + height
 web.UIDelegate = delegate;
