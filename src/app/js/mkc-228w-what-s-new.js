@@ -8,6 +8,9 @@
    Add each release at the top of RELEASES when its version goes out. */
 /* 2.67.1 tv-playback */
 const RELEASES = [
+  { v: '3.28.0', date: '2026-12-11', items: [
+    ['new', 'Arrange Live TV', 'Live TV now arranges like Home: move channel groups and Live streams rows up or down, hide the ones you never use, give them your own names, and hide the next big game on top. Tap Arrange Live TV on the Live TV page, or find it in Settings › Music and Live TV.'],
+  ] },
   { v: '3.27.0', date: '2026-12-09', items: [
     ['new', 'Block ads and pop-ups', 'MKCinema already stops ads, trackers and pop-ups from known ad sites in the apps. Now you can see how many, and turn it off in Settings › Data if a site needs it.'],
   ] },
