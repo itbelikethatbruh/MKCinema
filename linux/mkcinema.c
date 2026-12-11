@@ -14,7 +14,7 @@
 #define HOME "https://mkcinema.pages.dev/"
 #define HOST "mkcinema.pages.dev"
 #define HOST2 "app.mkcinema.app"
-#define VERSION "1.1"
+#define VERSION "1.2.1"
 
 /* Address schemes handed to other apps: web and mail links, magnet and Stremio links, and the video players the web
    app offers. Everything else (file:, smb:, custom schemes) is dropped, so a link can't open a file or a program. */
