@@ -24,9 +24,11 @@
     // same key the engine uses for hosts that refuse page reads (mkc.engHosts, 7 days)
     const hostKey = (u) => { try { const x = new URL(u), m = x.pathname.match(/\/(?:resolve|playback|stream|dl)\/([a-z][a-z-]{1,20})\//i); return x.host + (m ? `/${m[1].toLowerCase()}` : ''); } catch (e) { return ''; } };
     const hostState = (u) => { try { const e = (JSON.parse(localStorage.getItem('mkc.engHosts') || '{}') || {})[hostKey(u)]; return e && Date.now() - e.t < 7 * 864e5 ? e.v : ''; } catch (e) { return ''; } };
+    // the Mac app reads hosts that refuse the page through its pass server (engine Pass), so for it a blocking host is not a dead end
+    const passOn = () => { try { return !!(window.MKDesktop && MKDesktop.pass && typeof MKDesktop.pass.start === 'function'); } catch (e) { return false; } };
     // an MKV Safari can't open itself and the engine can't read here: it can never start on this device
     const never = (s) => !!s && !nativeMkv && isMkv(s) && !s._local && !(window.MKSafari && MKSafari.forced && MKSafari.forced.has(s)) &&
-      (!!(s._tel && s._tel._wkBad) || !!s._engNo || !!s._engBlocked || CFG.engine === false || !E || (!!s.url && hostState(s.url) === 'blocked'));
+      (!!(s._tel && s._tel._wkBad) || !!s._engNo || (!!s._engBlocked && !passOn()) || CFG.engine === false || !E || (!!s.url && !passOn() && hostState(s.url) === 'blocked'));
 
     const F = { tok: 0, N: 6, MAX: 12, CAP: 5000, res: new WeakMap(), TTL: 10 * 6e4, never };
     window.MkIosFast = F;

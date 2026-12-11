@@ -51,7 +51,9 @@
     mark(u, v) { const k = this.key(u); if (!k) return; const m = this.load(); m[k] = { v, t: Date.now() }; try { localStorage.setItem(this.K, JSON.stringify(m)); } catch (e) { /* private mode */ } },
     blocked(u) { if (Pass.on()) return false; const e = this.load()[this.key(u)]; return !!(e && e.v === 'blocked' && Date.now() - e.t < 7 * 864e5); },
   };
-  /* Windows app: a host that doesn't let pages read its files is read through the app's own pass server on 127.0.0.1
+  // how a read the host refused (no CORS) looks in each browser
+  const BLOCKED = /Failed to fetch|NetworkError|Load failed|network/i;
+  /* Windows and Mac apps: a host that doesn't let pages read its files is read through the app's own pass server on 127.0.0.1
      (windows/pass), which makes the same Range request and adds the header the browser wants. No MKCinema server. */
   const Pass = {
     p: null,
@@ -170,7 +172,7 @@
           w.postMessage({ op: 'open', url, headers: hd, blob: bl, lazy: !PS2_OFF && !(startAt > 0.5), fast: PF_MSG, pre: !bl && E.pre(w, url, hd) });
         });
       };
-      const isBlocked = (f) => /Failed to fetch|NetworkError|Load failed|network/i.test(f || '');
+      const isBlocked = (f) => BLOCKED.test(f || '');
       /* mk-3121-ps2: a copy the sourcing check (or the audio menu) just read is taken over as it is: no second read */
       let info = null;
       const held = !PS2_OFF && E.adopt(stream);
@@ -184,7 +186,7 @@
       if (info.fail && isBlocked(info.fail) && Pass.on() && tok === this.tok && P.stream === stream) {
         const via = await Pass.wrap(stream.url);
         if (via) {
-          w.terminate(); log('info', 'engine: the host refuses web pages, reading it through the Windows app');
+          w.terminate(); log('info', `engine: the host refuses web pages, reading it through the ${(window.MKDesktop && MKDesktop.platform) === 'mac' ? 'Mac' : 'Windows'} app`);
           const again = await open(via); if (again) info = again;
         }
       }
@@ -648,8 +650,30 @@
         };
         const t = setTimeout(() => done(null), 9000);
         s._peekT0 = Date.now(); s._hdr = 0; s._unparked = false; if (!PF.off) E.peekW.set(s, w);
-        w.onmessage = (ev) => { const m = ev.data || {}; if (m.op === 'hdr') { s._hdr = 1; return; } if (m.op === 'info') done(m.info); if (m.op === 'fail') { s._peekWhy = String(m.reason || ''); done(null); } }; // mk-3121-ps2: why it failed
-        w.onerror = () => done(null);
+        const listen = () => {
+          w.onmessage = (ev) => {
+            const m = ev.data || {}; if (m.op === 'hdr') { s._hdr = 1; return; } if (m.op === 'info') done(m.info);
+            if (m.op === 'fail') {
+              s._peekWhy = String(m.reason || ''); // mk-3121-ps2: why it failed
+              /* a host that refuses the page: the Windows and Mac apps read it through their pass server, the same way
+                 start() does, so the sourcing check doesn't count a copy the app can play as broken */
+              if (!s._peekPass && Pass.on() && BLOCKED.test(s._peekWhy)) {
+                s._peekPass = true;
+                Pass.wrap(s.url).then((via) => {
+                  if (!via || E.peeked.has(s)) { done(null); return; }
+                  const old = w; try { w = new Worker(new URL(WORKER_URL, location.href)); } catch (e) { done(null); return; }
+                  if (E.peekW.get(s) === old) E.peekW.set(s, w);
+                  try { old.terminate(); } catch (e) { /* gone */ }
+                  listen(); w.postMessage({ op: 'open', url: via, headers: {}, lazy: !PS2_OFF, fast: PF_MSG, pre: E.pre(w, via, {}) });
+                }, () => done(null));
+                return;
+              }
+              done(null);
+            }
+          };
+          w.onerror = () => done(null);
+        };
+        listen();
         w.postMessage({ op: 'open', url: s.url, headers: {}, lazy: !PS2_OFF, fast: PF_MSG, pre: E.pre(w, s.url, {}) });
       });
     }
