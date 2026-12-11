@@ -1,0 +1,54 @@
+name: Mac play rig (temporary)
+on:
+  push:
+    paths: ['rig/**', '.github/workflows/mac-play-rig.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  play:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Tools
+        run: brew install ffmpeg cloudflared go >/dev/null 2>&1 || brew install ffmpeg cloudflared; ffmpeg -hide_banner -encoders | grep -E 'eac3|libx264'
+      - name: Build app
+        run: |
+          sh mac/package.sh
+          rm -rf /tmp/inst && mkdir /tmp/inst && cd /tmp/inst && unzip -q "$GITHUB_WORKSPACE"/mac/build/MKCinema-*-mac.zip
+          cp -R /tmp/inst/MKCinema.app /Applications/
+      - name: Test files
+        run: |
+          mkdir -p /tmp/media && cd /tmp/media
+          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=1920x1080:rate=24 -f lavfi -i sine=f=440:sample_rate=48000 -t 150 -map 0:v -map 1:a -c:v libx264 -preset veryfast -crf 38 -pix_fmt yuv420p -c:a eac3 -b:a 224k -ac 2 -metadata:s:a:0 language=eng eac3.mkv
+          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=24 -f lavfi -i sine=f=440:sample_rate=48000 -t 150 -map 0:v -map 1:a -c:v libx264 -preset veryfast -crf 38 -pix_fmt yuv420p -c:a aac -b:a 128k -ac 2 -metadata:s:a:0 language=eng aac.mkv
+          ffmpeg -hide_banner -loglevel error -i aac.mkv -c copy -movflags +faststart aac.mp4
+          ls -la
+      - name: Serve through a public https tunnel
+        run: |
+          nohup node rig/srv.cjs /tmp/media 8099 > /tmp/srv.log 2>&1 &
+          nohup cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8099 > /tmp/cf.log 2>&1 &
+          for i in $(seq 60); do U=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cf.log | head -1); [ -n "$U" ] && break; sleep 1; done
+          echo "tunnel $U"; [ -n "$U" ]
+          for i in $(seq 30); do curl -sf -r 0-9 -o /dev/null "$U/c/eac3.mkv" && break; sleep 2; done
+          curl -sI -r 0-9 "$U/c/eac3.mkv" | head -5
+          echo "U=$U" >> $GITHUB_ENV
+      - name: Run the play test in the app
+        run: |
+          LOG="$HOME/Library/Logs/MKCinema/launch.log"; C="$HOME/Library/Caches/MKCinema"; mkdir -p "$C"; rm -f "$LOG"
+          touch "$C/selftest"; sed "s#__BASE__#$U#" rig/play.js > "$C/selftest-play.js"
+          open /Applications/MKCinema.app
+          for i in $(seq 400); do grep -q 'selftest: quitting' "$LOG" 2>/dev/null && break; sleep 1; done
+          screencapture -x "$RUNNER_TEMP/screen.png" || true
+          echo "---- launch.log"; cat "$LOG" || true
+          echo "---- server log"; tail -n 120 /tmp/srv.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: play-rig-${{ matrix.os }}
+          path: ${{ runner.temp }}/screen.png

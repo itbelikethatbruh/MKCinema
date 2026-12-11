@@ -1,0 +1,57 @@
+(function () {
+  if (location.hostname.indexOf('mkcinema') < 0) return;
+  var BASE = '__BASE__';
+  var n = 900000;
+  function note(t) { try { window.webkit.messageHandlers.mkd.postMessage({ id: String(++n), cmd: 'note', text: String(t).slice(0, 3000) }); } catch (e) {} }
+  function quit() { try { window.webkit.messageHandlers.mkd.postMessage({ id: String(++n), cmd: 'ping', json: '{"playtest":"done"}' }); } catch (e) {} }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function env() {
+    var M = window.ManagedMediaSource, MS = window.MediaSource, v = document.createElement('video');
+    var types = ['video/mp4; codecs="avc1.640028"', 'audio/mp4; codecs="ec-3"', 'audio/mp4; codecs="ac-3"', 'audio/mp4; codecs="mp4a.40.2"', 'video/mp4; codecs="hvc1.1.6.L120.90"'];
+    var r = { ua: navigator.userAgent, vendor: navigator.vendor, secure: window.isSecureContext, mms: !!M, ms: !!MS, mkv: v.canPlayType('video/x-matroska'), wk: !!(window.MKSafari && MKSafari.on), eng: !!(window.MkEngine && MkEngine.ok), managed: window.MkEngine && MkEngine.managed, pass: !!(window.MKDesktop && MKDesktop.pass), ver: typeof APP_VERSION !== 'undefined' ? APP_VERSION : '?' };
+    types.forEach(function (t) { r[t] = [M ? M.isTypeSupported(t) : null, MS ? MS.isTypeSupported(t) : null, v.canPlayType(t)]; });
+    note('env ' + JSON.stringify(r));
+    try { var x = await fetch(BASE + '/c/eac3.mkv', { headers: { Range: 'bytes=0-99' } }); note('page fetch cors range: ' + x.status + ' ' + x.headers.get('content-range')); } catch (e) { note('page fetch cors range FAIL ' + e); }
+    try { var y = await fetch(BASE + '/n/eac3.mkv', { headers: { Range: 'bytes=0-99' } }); note('page fetch nocors: ' + y.status); } catch (e) { note('page fetch nocors FAIL ' + e); }
+    try {
+      var b = await MKDesktop.pass.start(); note('pass base ' + String(b).replace(/[0-9a-f]{32}/, 'TOKEN'));
+      try { var z = await fetch(b + '/r?u=' + encodeURIComponent(BASE + '/n/eac3.mkv'), { headers: { Range: 'bytes=0-99' } }); note('page fetch via pass: ' + z.status + ' ' + z.headers.get('content-range')); } catch (e) { note('page fetch via pass FAIL ' + e); }
+      var wsrc = 'onmessage=async function(e){try{var r=await fetch(e.data,{headers:{Range:"bytes=0-99"}});postMessage("ok "+r.status)}catch(x){postMessage("FAIL "+x)}}';
+      var w = new Worker(URL.createObjectURL(new Blob([wsrc], { type: 'text/javascript' })));
+      var res = await new Promise(function (ok) { w.onmessage = function (e) { ok(e.data); }; w.onerror = function (e) { ok('worker error ' + e.message); }; w.postMessage(b + '/r?u=' + encodeURIComponent(BASE + '/n/eac3.mkv')); setTimeout(function () { ok('timeout'); }, 8000); });
+      note('worker(blob) fetch via pass: ' + res);
+    } catch (e) { note('pass FAIL ' + e); }
+  }
+  async function one(name, path, title) {
+    var url = BASE + path;
+    var s = { name: 'Rig\n1080p', title: title + '\n' + 'Cached', url: url, behaviorHints: { filename: title, bingeGroup: 'rig' } };
+    try { s._tel = Telemetry.parse(s); } catch (e) {}
+    var meta = { id: 'tt9999999', type: 'movie', name: 'Rig ' + name };
+    note('case ' + name + ' start');
+    try { playStream({ meta: meta, video: null, streams: [s] }, s, { startAt: 0 }); } catch (e) { note('playStream threw ' + e); }
+    var v = document.getElementById('video'); try { v.muted = true; } catch (e) {}
+    var t0 = Date.now(), last = '';
+    while (Date.now() - t0 < 40000) {
+      await sleep(1000);
+      var m = document.getElementById('pMsg'), msg = m && !m.hidden ? (m.innerText || '').replace(/\s+/g, ' ').slice(0, 200) : '';
+      if (v.currentTime > 2 || msg) break;
+    }
+    var E = window.MkEngine;
+    var out = { rs: v.readyState, ct: +v.currentTime.toFixed(2), vw: v.videoWidth, err: v.error && v.error.code, src: (v.currentSrc || '').slice(0, 30), engActive: E && E.active, label: E && E.label, reason: E && E.reason && E.reason.get(s), engNo: s._engNo, engBlocked: s._engBlocked, wkBad: s._tel && s._tel._wkBad, msg: msg, secs: Math.round((Date.now() - t0) / 1000) };
+    try { var a = (E && E.sb && E.sb.a); out.audioSB = !!a; out.aMime = E && E.aMime; } catch (e) {}
+    note('case ' + name + ' result ' + JSON.stringify(out));
+    try { var L = MKLog.buf.slice(-14).map(function (x) { return typeof x === 'string' ? x : JSON.stringify(x); }); note('case ' + name + ' log ' + L.join(' || ').slice(0, 2800)); } catch (e) { note('log read fail ' + e); }
+    try { await closePlayer(); } catch (e) {}
+    await sleep(2500);
+  }
+  async function run() {
+    for (var i = 0; i < 60 && !(typeof playStream === 'function' && window.MkEngine && window.MKSafari && typeof Telemetry !== 'undefined'); i++) await sleep(1000);
+    await sleep(6000);
+    try { localStorage.removeItem('mkc.engHosts'); } catch (e) {}
+    try { await env(); } catch (e) { note('env fail ' + e); }
+    var cases = [['eac3-cors', '/c/eac3.mkv', 'Show.S04E01.1080p.WEB-DL.DDP2.0.H.264-RIG.mkv'], ['eac3-nocors', '/n/eac3.mkv', 'Show.S04E01.1080p.WEB-DL.DDP2.0.H.264-RIG.mkv'], ['aac-cors', '/c/aac.mkv', 'Show.S04E01.720p.WEB.H264-RIG.mkv'], ['eac3-redirect', '/r/eac3.mkv', 'Show.S04E01.1080p.WEB-DL.DDP2.0.H.264-RIG2.mkv'], ['mp4-cors', '/c/aac.mp4', 'Show.S04E01.720p.WEB.H264-RIG.mp4']];
+    for (var j = 0; j < cases.length; j++) { try { await one(cases[j][0], cases[j][1], cases[j][2]); } catch (e) { note('case fail ' + e); } }
+    note('playtest: done'); quit();
+  }
+  if (document.readyState === 'complete') run(); else addEventListener('load', run, { once: true });
+})();
