@@ -17,6 +17,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Tools
         run: brew install ffmpeg cloudflared go >/dev/null 2>&1 || brew install ffmpeg cloudflared; ffmpeg -hide_banner -encoders | grep -E 'eac3|libx264'
+      - name: WebKit knobs
+        run: |
+          cat > /tmp/k.swift <<'SW'
+          import WebKit
+          func dumpAll(_ c: AnyClass, _ re: String) { var n: UInt32 = 0; if let m = class_copyMethodList(c, &n) { for i in 0..<Int(n) { let s = NSStringFromSelector(method_getName(m[i])); if s.range(of: re, options: .regularExpression) != nil { print(NSStringFromClass(c), s) } } }; if let mc = object_getClass(c) { var k: UInt32 = 0; if let m = class_copyMethodList(mc, &k) { for i in 0..<Int(k) { let s = NSStringFromSelector(method_getName(m[i])); if s.range(of: re, options: .regularExpression) != nil { print("+", NSStringFromClass(c), s) } } } } }
+          let re = "CORS|cors|Scheme|scheme|Insecure|insecure|Mixed|Loopback|Pattern"
+          dumpAll(WKWebViewConfiguration.self, re); dumpAll(WKProcessPool.self, re); dumpAll(WKWebsiteDataStore.self, re); dumpAll(WKWebView.self, re); dumpAll(WKPreferences.self, re)
+          if let f = (WKPreferences.self as AnyObject).perform(NSSelectorFromString("_features"))?.takeUnretainedValue() as? [NSObject] { for x in f { let k = (x.value(forKey: "key") as? String) ?? ""; if k.range(of: "ixed|nsecure|oopback|ocal|ORS|Upgrade", options: .regularExpression) != nil { print("feature", k) } } }
+          SW
+          swiftc -o /tmp/k2 /tmp/k.swift && /tmp/k2 || true
+          cat > /tmp/k.swift <<'SW'
+          import WebKit
+          func dump(_ c: AnyClass) { var n: UInt32 = 0; if let m = class_copyMethodList(c, &n) { for i in 0..<Int(n) { let s = NSStringFromSelector(method_getName(m[i])); if s.range(of: "ixed|ecure|pgrade|nsecure|oopback|ocalhost|rivateNetwork|LocalNetwork", options: .regularExpression) != nil { print(NSStringFromClass(c), s) } } } }
+          dump(WKPreferences.self); dump(WKWebViewConfiguration.self); dump(WKWebsiteDataStore.self)
+          SW
+          swiftc -o /tmp/k /tmp/k.swift && /tmp/k || true
       - name: Build app
         run: |
           sh mac/package.sh
@@ -34,33 +50,23 @@ jobs:
           nohup node rig/srv.cjs /tmp/media 8099 > /tmp/srv.log 2>&1 &
           openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=127.0.0.1 -addext subjectAltName=IP:127.0.0.1 -keyout /tmp/k.pem -out /tmp/c.pem 2>/dev/null
           nohup node rig/srv.cjs /tmp/media 8443 /tmp/c.pem /tmp/k.pem > /tmp/srvtls.log 2>&1 &
-          nohup cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8099 > /tmp/cf.log 2>&1 &
-          for i in $(seq 60); do U=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cf.log | head -1); [ -n "$U" ] && break; sleep 1; done
+          for t in 1 2 3 4; do
+            nohup cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8099 > /tmp/cf.log 2>&1 &
+            for i in $(seq 45); do U=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cf.log | grep -v api | head -1); [ -n "$U" ] && break; sleep 1; done
+            [ -n "$U" ] && break; tail -5 /tmp/cf.log; pkill cloudflared || true; sleep 10
+          done
           echo "tunnel $U"; [ -n "$U" ]
           for i in $(seq 30); do curl -sf -r 0-9 -o /dev/null "$U/c/eac3.mkv" && break; sleep 2; done
           curl -sI -r 0-9 "$U/c/eac3.mkv" | head -5
           echo "U=$U" >> $GITHUB_ENV
-      - name: WebKit knobs
-        run: |
-          cat > /tmp/k.swift <<'SW'
-          import WebKit
-          func dumpAll(_ c: AnyClass, _ re: String) { var n: UInt32 = 0; if let m = class_copyMethodList(c, &n) { for i in 0..<Int(n) { let s = NSStringFromSelector(method_getName(m[i])); if s.range(of: re, options: .regularExpression) != nil { print(NSStringFromClass(c), s) } } }; if let mc = object_getClass(c) { var k: UInt32 = 0; if let m = class_copyMethodList(mc, &k) { for i in 0..<Int(k) { let s = NSStringFromSelector(method_getName(m[i])); if s.range(of: re, options: .regularExpression) != nil { print("+", NSStringFromClass(c), s) } } } } }
-          let re = "CORS|cors|Scheme|scheme|Insecure|insecure|Mixed|Loopback|Pattern"
-          dumpAll(WKWebViewConfiguration.self, re); dumpAll(WKProcessPool.self, re); dumpAll(WKWebsiteDataStore.self, re); dumpAll(WKWebView.self, re); dumpAll(WKPreferences.self, re)
-          if let f = (WKPreferences.self as AnyObject).perform(NSSelectorFromString("_features"))?.takeUnretainedValue() as? [NSObject] { for x in f { let k = (x.value(forKey: "key") as? String) ?? ""; if k.range(of: "ixed|nsecure|oopback|ocal|ORS|Upgrade", options: .regularExpression) != nil { print("feature", k) } } }
-          SW
-          swiftc -o /tmp/k2 /tmp/k.swift && /tmp/k2 || true
-          cat > /tmp/k.swift <<'SW'
-          import WebKit
-          func dump(_ c: AnyClass) { var n: UInt32 = 0; if let m = class_copyMethodList(c, &n) { for i in 0..<Int(n) { let s = NSStringFromSelector(method_getName(m[i])); if s.range(of: "ixed|ecure|pgrade|nsecure|oopback|ocalhost|rivateNetwork|LocalNetwork", options: .regularExpression) != nil { print(NSStringFromClass(c), s) } } } }
-          dump(WKPreferences.self); dump(WKWebViewConfiguration.self); dump(WKWebsiteDataStore.self)
-          SW
-          swiftc -o /tmp/k /tmp/k.swift && /tmp/k || true
       - name: Serve this branch's web app (patched engine) through a second tunnel
         run: |
           nohup python3 -m http.server 8098 --bind 127.0.0.1 --directory app > /tmp/app.log 2>&1 &
-          nohup cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8098 > /tmp/cf2.log 2>&1 &
-          for i in $(seq 60); do A=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cf2.log | head -1); [ -n "$A" ] && break; sleep 1; done
+          for t in 1 2 3 4; do
+            nohup cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8098 > /tmp/cf2.log 2>&1 &
+            for i in $(seq 45); do A=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cf2.log | grep -v api | head -1); [ -n "$A" ] && break; sleep 1; done
+            [ -n "$A" ] && break; tail -5 /tmp/cf2.log; sleep 10
+          done
           for i in $(seq 30); do curl -sf -o /dev/null "$A/engine/mkv-engine.js" && break; sleep 2; done
           echo "A=$A" >> $GITHUB_ENV; echo "app tunnel $A"
       - name: Run the play test in the app (live page)

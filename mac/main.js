@@ -673,17 +673,6 @@ ObjC.registerSubclass({
     // nothing; MKCinema's own page reports what it opens instead ('open' in bridge()), and frames can't open anything.
     // The window's own page: MKCinema pages and a sign-in hop stay; a move to another site opens in the browser when
     // MKCinema's page made it, and is dropped when a frame or a redirect did.
-    'webView:didReceiveAuthenticationChallenge:completionHandler:': { // RIG PROBE
-      types: ['void', ['id', 'id', 'id']],
-      implementation: function (w, ch, done) {
-        let h = '?', port = 0, m = '?';
-        try { const ps = ch.protectionSpace; h = ps.host.js; port = Number(ps.port); m = ps.authenticationMethod.js; } catch (e) { logLine('challenge read fail ' + e); }
-        try {
-          if (m === 'NSURLAuthenticationMethodServerTrust' && h === '127.0.0.1' && port === 8443) { done(0, $.NSURLCredential.credentialForTrust(ch.protectionSpace.serverTrust)); logLine('challenge: accepted ' + h + ':' + port); }
-          else { done(1, $()); if (SELFTEST && h !== 'mkcinema.pages.dev') logLine('challenge: default ' + h + ':' + port + ' ' + m); }
-        } catch (e) { logLine('challenge: block call failed ' + e); }
-      }
-    },
     'webView:didStartProvisionalNavigation:': {
       types: ['void', ['id', 'id']],
       implementation: function (webView) { leaving(webView, false); }
@@ -719,7 +708,24 @@ ObjC.registerSubclass({
   }
 });
 } catch (e) { logLine('error: native setup failed: ' + e); throw e; }
-const delegate = $.MKCinemaDelegate.alloc.init;
+let navDelegate = null; // RIG PROBE
+try {
+  ObjC.registerSubclass({ name: 'MKCinemaRigNav', superclass: 'MKCinemaDelegate', methods: {
+    'webView:didReceiveAuthenticationChallenge:completionHandler:': { // RIG PROBE
+      types: ['void', ['id', 'id', 'id']],
+      implementation: function (w, ch, done) {
+        let h = '?', port = 0, m = '?';
+        try { const ps = ch.protectionSpace; h = ps.host.js; port = Number(ps.port); m = ps.authenticationMethod.js; } catch (e) { logLine('challenge read fail ' + e); }
+        try {
+          if (m === 'NSURLAuthenticationMethodServerTrust' && h === '127.0.0.1' && port === 8443) { done(0, $.NSURLCredential.credentialForTrust(ch.protectionSpace.serverTrust)); logLine('challenge: accepted ' + h + ':' + port); }
+          else { done(1, $()); if (SELFTEST && h !== 'mkcinema.pages.dev') logLine('challenge: default ' + h + ':' + port + ' ' + m); }
+        } catch (e) { logLine('challenge: block call failed ' + e); }
+      }
+    },
+  } });
+  navDelegate = $.MKCinemaRigNav.alloc.init; logLine('rig: challenge subclass ok');
+} catch (e) { logLine('rig: challenge subclass failed ' + e); }
+const delegate = navDelegate || $.MKCinemaDelegate.alloc.init;
 app.delegate = delegate;
 
 // Menus: standard app, edit (copy and paste in text fields), view and window commands.
@@ -759,6 +765,13 @@ config.userContentController.addUserScript($.WKUserScript.alloc.initWithSourceIn
 config.userContentController.addScriptMessageHandlerName(delegate, 'mkd');
 // before the web view is made: the page reads the pass server through mkcpass: (see "Pass scheme")
 if (hasEngine) config.setURLSchemeHandlerForURLScheme(passLoader, PASS_SCHEME);
+try { // RIG PROBE: SPIs
+  const pp = config.processPool;
+  ['_registerURLSchemeAsSecure:', '_registerURLSchemeAsBypassingContentSecurityPolicy:', '_registerURLSchemeAsCORSEnabled:'].forEach((sel) => { const ok = pp.respondsToSelector(sel); logLine('rig: processPool ' + sel + ' ' + ok); });
+  if (pp.respondsToSelector('_registerURLSchemeAsSecure:')) pp._registerURLSchemeAsSecure($(PASS_SCHEME));
+  ['_setCORSDisablingPatterns:', '_setLoadsSubresources:'].forEach((sel) => logLine('rig: config ' + sel + ' ' + config.respondsToSelector(sel)));
+  if (config.respondsToSelector('_setCORSDisablingPatterns:')) config._setCORSDisablingPatterns($([PASS_SCHEME + '://*/*']));
+} catch (e) { logLine('rig: spi probe failed ' + e); }
 if (PLAYTEST) { const src = $.NSString.stringWithContentsOfFileEncodingError($.NSHomeDirectory().js + '/Library/Caches/MKCinema/selftest-play.js', $.NSUTF8StringEncoding, null); config.userContentController.addUserScript($.WKUserScript.alloc.initWithSourceInjectionTimeForMainFrameOnly(src, 1, true)); logLine('playtest: script added'); }
 const prefs = config.preferences;
 if (prefs.respondsToSelector('setElementFullscreenEnabled:')) prefs.setElementFullscreenEnabled(true);
