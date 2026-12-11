@@ -5,9 +5,8 @@ ObjC.import('WebKit');
 
 // The app opens HOME (its saved sign-in and settings live on that origin). Both of the web app's hosts count as
 // MKCinema wherever a page is checked: app.mkcinema.app is the public home, mkcinema.pages.dev serves the apps.
-const RIGHOME = (function () { try { const t = $.NSString.stringWithContentsOfFileEncodingError($.NSHomeDirectory().js + '/Library/Caches/MKCinema/selftest-home', $.NSUTF8StringEncoding, null); return t.isNil() ? '' : t.js.trim(); } catch (e) { return ''; } })(); // RIG ONLY
-const HOME = RIGHOME || 'https://mkcinema.pages.dev/';
-const HOST = RIGHOME ? RIGHOME.replace(/^https:\/\//, '').replace(/\/.*$/, '') : 'mkcinema.pages.dev';
+const HOME = 'https://mkcinema.pages.dev/';
+const HOST = 'mkcinema.pages.dev';
 const HOSTS = [HOST, 'app.mkcinema.app'];
 const isAppHost = (h) => HOSTS.indexOf(String(h || '').toLowerCase()) >= 0;
 // The version is the bundle's own (Info.plist), so it can never fall behind the package: 1.4.1 shipped saying 1.4.0
@@ -44,7 +43,6 @@ logLine('started ' + VERSION + ' on macOS ' + $.NSProcessInfo.processInfo.operat
 const SELFTEST = $.NSFileManager.defaultManager.fileExistsAtPath($.NSHomeDirectory().js + '/Library/Caches/MKCinema/selftest');
 // With a second flag the self-test first opens a pop-up and a target=_blank link from the page (the Update button and
 // "Open the addon's page" work this way), so the launch test proves the app survives them.
-const PLAYTEST = SELFTEST && $.NSFileManager.defaultManager.fileExistsAtPath($.NSHomeDirectory().js + '/Library/Caches/MKCinema/selftest-play.js'); // RIG ONLY
 const LINKTEST = SELFTEST && $.NSFileManager.defaultManager.fileExistsAtPath($.NSHomeDirectory().js + '/Library/Caches/MKCinema/selftest-links');
 const app = $.NSApplication.sharedApplication;
 app.setActivationPolicy($.NSApplicationActivationPolicyRegular);
@@ -412,7 +410,7 @@ const bridgeJs = "(function(){if(location.protocol!=='https:'||" + JSON.stringif
     + "var logp=function(x){call('note',{text:x}).catch(function(){})};"
     + "var pg0=function(){setTimeout(function(){Promise.all([get('https://popads.net/'),get('https://cdn.doubleverify.com/'),get('https://example.com/')]).then(function(r){"
     + "call('ping',{json:JSON.stringify({popads:r[0],doubleverify:r[1],control:r[2]})})})},1500)};"
-    + (LINKTEST ? "var pg=function(){setTimeout(function(){lt(pg0)},1500)};" : PLAYTEST ? "var pg=function(){};" : "var pg=pg0;") + "if(document.readyState==='complete')pg();else addEventListener('load',pg,{once:true});" : '') + "})();";
+    + (LINKTEST ? "var pg=function(){setTimeout(function(){lt(pg0)},1500)};" : "var pg=pg0;") + "if(document.readyState==='complete')pg();else addEventListener('load',pg,{once:true});" : '') + "})();";
 
 // ---- Request filter ----
 // The same blocked-domain list as MKCinema's other apps (blocklist/blocklist.txt, with blocklist/keep.txt always
@@ -721,7 +719,6 @@ config.mediaTypesRequiringUserActionForPlayback = 0;
 config.applicationNameForUserAgent = 'Version/17.0 Safari/605.1.15 MKCinemaMac/' + VERSION;
 config.userContentController.addUserScript($.WKUserScript.alloc.initWithSourceInjectionTimeForMainFrameOnly(bridgeJs, 0, true)); // at document start
 config.userContentController.addScriptMessageHandlerName(delegate, 'mkd');
-if (PLAYTEST) { const src = $.NSString.stringWithContentsOfFileEncodingError($.NSHomeDirectory().js + '/Library/Caches/MKCinema/selftest-play.js', $.NSUTF8StringEncoding, null); config.userContentController.addUserScript($.WKUserScript.alloc.initWithSourceInjectionTimeForMainFrameOnly(src, 1, true)); logLine('playtest: script added'); }
 const prefs = config.preferences;
 if (prefs.respondsToSelector('setElementFullscreenEnabled:')) prefs.setElementFullscreenEnabled(true);
 const web = $.WKWebView.alloc.initWithFrameConfiguration(win.contentView.bounds, config);

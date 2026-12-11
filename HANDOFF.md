@@ -912,3 +912,36 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: health-truth.cjs 6/6 on the patched minified build (live 5 FAIL).
 - Risk/rollback: counting only.
 - New UI text: none
+
+### 2026-12-11 01:30 · module 1 playback / Mac app · MKV from hosts without CORS never played in the Mac app ("This file won't play here")
+- Status: fixed+verified (real Mac app on macOS 15.8 and 26.7 CI runners; needs a Mac app release + the web change)
+- Symptom: tester report 12-10: 1080p DD+ 2.0 WEB-DL MKV shows "This file won't play here", then "None of the sources would start". Device: Mac app (all versions).
+- Root cause: the engine falls back to the local pass helper (http://127.0.0.1) for hosts that refuse the page; WebKit in the Mac app blocks every fetch/XHR/worker request from the https page to 127.0.0.1/localhost ("Load failed"), so the helper was never reachable on Mac. Custom URL scheme handler, loopback HTTPS and the insecure-content switch were all tried and refused by WebKit.
+- Fix: new MKDesktop.pass.read(url, range) in mac/main.js (the app reads through the pass helper with NSURLSession, max 4 MB, base64 back); Pass.wrap returns `mkcbridge:<url>` when read exists; the engine page relays 'bread'/'bdata' messages; the worker's fetch serves `mkcbridge:` as a ReadableStream of 2 MB pieces, one ahead. BLOCKED regex also matches WebKit's "Load failed".
+- Files: mac/main.js, app/engine/mkv-engine.js, app/engine/mkv-engine.worker.js, src/app/index.html, app/index.html (engine cache key 3282)
+- Commit: see PR
+- Verified by: Mac app rig (GitHub macos-15 + macos-26, tunnelled test MKVs): before = exact tester message on no-CORS and redirect->no-CORS; after = EAC3 and AAC MKV from no-CORS, redirect and remembered-blocked hosts all play (readyState 4, time advances, engine active); pass.read 1 MB 0.2-0.3 s, 4 MB ~0.45 s. Local Chromium with a fake read: plays and seeks to 100 s. es-check 0, acorn ES2019 on engine + worker (source and minified), smoke-web ok.
+- Risk/rollback: web side only switches when the app offers pass.read (old Mac app and Windows unchanged). Throughput through the bridge ~9 MB/s in the rig; very high bitrate 4K remux not tested.
+- New UI text: none
+
+### 2026-12-11 01:30 · module 1 playback · title peek and fast-start skipped the pass helper
+- Status: fixed+verified (same rig)
+- Symptom: a host remembered as "blocked" made MkIosFast give up before the engine tried pass; E.peek (track list) failed outright on no-CORS hosts on Windows and Mac.
+- Root cause: MkIosFast never() treated _engBlocked / hostState 'blocked' as final even with pass available; E.peek had no pass retry.
+- Fix: never() ignores blocked-host memory when MKDesktop.pass.start exists; E.peek retries once through Pass when the read fails as blocked.
+- Files: src/app/js/mk-2937-ios-fast-iphone-fast-start.js, app/engine/mkv-engine.js, app/index.html
+- Commit: see PR
+- Verified by: rig case aac-nocors-remembered-blocked plays on both macOS versions.
+- Risk/rollback: only affects devices with the pass helper.
+- New UI text: none
+
+### 2026-12-11 01:30 · Mac app · other pass helper users also cannot reach 127.0.0.1 (open)
+- Status: open (not fixed)
+- Symptom: plain-http live TV via pass (mkc-tvhttp) and the Google sign-in /auth/wait probe use http://127.0.0.1 from the page; WebKit blocks both in the Mac app (Google falls back to the older handoff, so sign-in still works).
+- Root cause: same WebKit loopback block as above.
+- Fix: none yet; would need the same native read route for streaming playlists.
+- Files: -
+- Commit: -
+- Verified by: reasoning from the rig result (same request type), not run.
+- Risk/rollback: -
+- New UI text: none
