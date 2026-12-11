@@ -38,6 +38,14 @@ jobs:
           for i in $(seq 30); do curl -sf -r 0-9 -o /dev/null "$U/c/eac3.mkv" && break; sleep 2; done
           curl -sI -r 0-9 "$U/c/eac3.mkv" | head -5
           echo "U=$U" >> $GITHUB_ENV
+      - name: WebKit knobs
+        run: |
+          cat > /tmp/k.swift <<'SW'
+          import WebKit
+          func dump(_ c: AnyClass) { var n: UInt32 = 0; if let m = class_copyMethodList(c, &n) { for i in 0..<Int(n) { let s = NSStringFromSelector(method_getName(m[i])); if s.range(of: "ixed|ecure|pgrade|nsecure|oopback|ocalhost|rivateNetwork|LocalNetwork", options: .regularExpression) != nil { print(NSStringFromClass(c), s) } } } }
+          dump(WKPreferences.self); dump(WKWebViewConfiguration.self); dump(WKWebsiteDataStore.self)
+          SW
+          swiftc -o /tmp/k /tmp/k.swift && /tmp/k || true
       - name: Run the play test in the app
         run: |
           LOG="$HOME/Library/Logs/MKCinema/launch.log"; C="$HOME/Library/Caches/MKCinema"; mkdir -p "$C"; rm -f "$LOG"

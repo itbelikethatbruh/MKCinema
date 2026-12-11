@@ -22,6 +22,20 @@
       note('worker(blob) fetch via pass: ' + res);
     } catch (e) { note('pass FAIL ' + e); }
   }
+  async function probe(label, u, opt) {
+    var t = Date.now();
+    try { var r = await fetch(u, opt || {}); note(label + ': ' + r.status + ' type=' + r.type + ' ' + (Date.now() - t) + 'ms'); } catch (e) { note(label + ' FAIL ' + e + ' ' + (Date.now() - t) + 'ms'); }
+  }
+  async function loop() {
+    await probe('loop 127 cors', 'http://127.0.0.1:8099/c/aac.mkv', { headers: { Range: 'bytes=0-9' } });
+    await probe('loop 127 cors norange', 'http://127.0.0.1:8099/c/aac.mkv?x=1');
+    await probe('loop 127 nocors-mode', 'http://127.0.0.1:8099/c/aac.mkv?x=2', { mode: 'no-cors' });
+    await probe('loop localhost cors', 'http://localhost:8099/c/aac.mkv?x=3', { headers: { Range: 'bytes=0-9' } });
+    await probe('loop localhost norange', 'http://localhost:8099/c/aac.mkv?x=4');
+    await new Promise(function (ok) { var x = new XMLHttpRequest(); x.open('GET', 'http://127.0.0.1:8099/c/aac.mkv?x=5'); x.setRequestHeader('Range', 'bytes=0-9'); x.onload = function () { note('xhr 127: ' + x.status); ok(); }; x.onerror = function () { note('xhr 127 error'); ok(); }; x.send(); });
+    var img = await new Promise(function (ok) { var i = new Image(); i.onload = function () { ok('load'); }; i.onerror = function () { ok('error'); }; i.src = 'http://127.0.0.1:8099/c/aac.mkv?x=6'; setTimeout(function () { ok('timeout'); }, 4000); });
+    note('img 127: ' + img);
+  }
   async function one(name, path, title) {
     var url = BASE + path;
     var s = { name: 'Rig\n1080p', title: title + '\n' + 'Cached', url: url, behaviorHints: { filename: title, bingeGroup: 'rig' } };
@@ -49,6 +63,7 @@
     await sleep(6000);
     try { localStorage.removeItem('mkc.engHosts'); } catch (e) {}
     try { await env(); } catch (e) { note('env fail ' + e); }
+    try { await loop(); } catch (e) { note('loop fail ' + e); }
     var cases = [['eac3-cors', '/c/eac3.mkv', 'Show.S04E01.1080p.WEB-DL.DDP2.0.H.264-RIG.mkv'], ['eac3-nocors', '/n/eac3.mkv', 'Show.S04E01.1080p.WEB-DL.DDP2.0.H.264-RIG.mkv'], ['aac-cors', '/c/aac.mkv', 'Show.S04E01.720p.WEB.H264-RIG.mkv'], ['eac3-redirect', '/r/eac3.mkv', 'Show.S04E01.1080p.WEB-DL.DDP2.0.H.264-RIG2.mkv'], ['mp4-cors', '/c/aac.mp4', 'Show.S04E01.720p.WEB.H264-RIG.mp4']];
     for (var j = 0; j < cases.length; j++) { try { await one(cases[j][0], cases[j][1], cases[j][2]); } catch (e) { note('case fail ' + e); } }
     note('playtest: done'); quit();
