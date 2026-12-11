@@ -946,6 +946,16 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Risk/rollback: -
 - New UI text: none
 
+### 2026-12-10 04:00 · Phones · seat button and Miko vanish from the top bar and never come back (fixed)
+- Status: fixed
+- Symptom: on iPhone (phone layout) the top-right pill with the seat button and Miko disappears and stays gone after reloads.
+- Root cause: a swipe down on #mkPill or Miko sets mk-pill-down and saves mkc:pillDown=1, which moves the top pill off screen on html.mk-ph; the tab that lifts it back (#mkPillTog) is display:none there, so nothing can undo it.
+- Fix: the swipe is ignored on html.mk-ph, and a saved lowered state is reset to 0 there when the pill turns on.
+- Files: src/app/js/mk-pill-js-phones-sections-bar.js
+- Commit: this PR
+- Verified by: phone rig (swipe, then reload; seeded mkc:pillDown=1): before = pill off screen after reload, after = pill stays, stuck state recovers; journey-check 166/0.
+- Risk/rollback: none known; the bottom-bar (non mk-ph) swipe is unchanged.
+
 ### 2026-12-11 04:00 · i18n · "Arrange Home" mistranslated as a house in several languages (open)
 - Status: open (not fixed)
 - Symptom: the Arrange Home title/button reads as "arrange the house" or "book a house": ja 家の手配, zh 安排家庭, ru Устроить дом, nl Thuis regelen, el Τακτοποιήστε το σπίτι.

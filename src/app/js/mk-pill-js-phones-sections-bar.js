@@ -25,6 +25,8 @@
   const apply = () => {
     const on = live(), was = de.classList.contains('mk-pill');
     if (was !== on) de.classList.toggle('mk-pill', on);
+    // 3.27.4: the top pill on phones (html.mk-ph) has no tab to lift it back, so it is never left lowered
+    if (on && down && de.classList.contains('mk-ph')) { down = false; try { localStorage.setItem(KEY, '0'); } catch {} label(); }
     if (on && de.classList.contains('mk-pill-down') !== down) de.classList.toggle('mk-pill-down', down);
     // 2.90.4: close the sheet only when the phone bar switches off. Calling it on every class change while off
     // looped forever with MKEasy.close() (which touches <html>'s class) and froze TVs, tablets and computers.
@@ -38,7 +40,8 @@
     let y0 = null, x0 = 0;
     el.addEventListener('touchstart', e => { const t = e.touches[0]; y0 = t.clientY; x0 = t.clientX; }, { passive: true });
     el.addEventListener('touchend', e => {
-      if (y0 == null) return; const t = e.changedTouches[0]; const dy = t.clientY - y0, dx = Math.abs(t.clientX - x0); y0 = null;
+      if (y0 == null) return; if (de.classList.contains('mk-ph')) { y0 = null; return; } // 3.27.4: no tab on the top pill to bring it back
+      const t = e.changedTouches[0]; const dy = t.clientY - y0, dx = Math.abs(t.clientX - x0); y0 = null;
       if (dx < 40 && (want ? dy > 24 : dy < -18)) { e.preventDefault(); setDown(want); }
     });
   };
