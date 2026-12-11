@@ -966,3 +966,14 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: reading the i18n files.
 - Risk/rollback: -
 - New UI text: none
+
+### 2026-12-11 00:10 · Tour · 'Live TV buttons' point never shown on the Live TV tour screen (fixed)
+- Status: fixed
+- Symptom: the Live TV screen of the deep tour skipped the 'Live TV buttons' point.
+- Root cause: in TourDeep.list() that point was nested as a 4th element inside the 'Record' point array, so the tour read it as extra data instead of a point.
+- Fix: split it out into its own point; added the 'Arrange Live TV' point next to it.
+- Files: src/app/js/mkc-255td-welcome-tour-depth.js
+- Commit: this PR
+- Verified by: app/index.html rebuilt from src/app is byte-identical to the live 3.28.0 page; journey-check 166/0 on that build.
+- Risk/rollback: none known.
+- New UI text: 'Arrange Live TV' tour line (English; tour text follows the existing tour language handling).
