@@ -1,11 +1,11 @@
 {
- "web": "3.28.0",
- "android": "1.19.7",
+ "web": "3.28.1",
+ "android": "1.19.8",
  "apk": "https://mkcinema.app/download/MKCinema.apk",
  "apk64": "https://mkcinema.app/download/MKCinema-arm64.apk",
  "apk32": "https://mkcinema.app/download/MKCinema-armv7.apk",
- "windows": "1.7.1",
+ "windows": "1.7.2",
  "windowsUrl": "https://mkcinema.app/download/MKCinema.exe",
- "mac": "1.4.2",
- "macUrl": "https://mkcinema.app/download/MKCinema-1.4.2-mac.zip"
+ "mac": "1.4.3",
+ "macUrl": "https://mkcinema.app/download/MKCinema-1.4.3-mac.zip"
 }

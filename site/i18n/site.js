@@ -26,21 +26,28 @@
   let U, S, P = [];
   const sig = (e) => e.tagName + '|' + [...e.attributes].map((a) => a.name + '=' + a.value).join('&');
   // swap a paragraph's words while keeping its links and inner elements (and anything listening to them) as they are
+  // older browsers (before Chrome 86) have no replaceChildren
+  const rc = (el, ...n) => { if (el.replaceChildren && !(()=>{try{return localStorage.getItem('mkc:siteOldOff')}catch(e){}})()) return el.replaceChildren(...n); while (el.firstChild) el.removeChild(el.firstChild); n.forEach((x) => el.appendChild(x)); };
   const swap = (el, html) => {
     const t = document.createElement('template'); t.innerHTML = html;
     const pool = new Map(); el.querySelectorAll('*').forEach((o) => { const k = sig(o); if (!pool.has(k)) pool.set(k, []); pool.get(k).push(o); });
-    [...t.content.querySelectorAll('*')].reverse().forEach((n) => { const l = pool.get(sig(n)); if (l && l.length) { const o = l.pop(); o.replaceChildren(...n.childNodes); n.replaceWith(o); } });
-    el.replaceChildren(t.content);
+    [...t.content.querySelectorAll('*')].reverse().forEach((n) => { const l = pool.get(sig(n)); if (l && l.length) { const o = l.pop(); rc(o, ...n.childNodes); n.replaceWith(o); } });
+    rc(el, t.content);
   };
   const pat = (k) => {
-    for (const [re, out] of P) { const m = re.exec(k); if (m) return out.replace(/\{(\d+)\}/g, (_, i) => m[+i + 1] ?? ''); }
+    for (const [re, out] of P) { const m = re.exec(k); if (m) return out.replace(/\{(\d+)\}/g, (_, i) => (m[+i + 1] == null ? '' : m[+i + 1])); }
     return '';
   };
+/* site-words-1205: version-free keys */
+  // a version number is not part of a key: "MKCinema-{v}-mac.zip" in the file fits MKCinema-1.4.0-mac.zip on the page,
+  // and the page's own numbers go back into the translation in the same order
+  const VER = /\b\d+\.\d+(?:\.\d+)?\b/g;
+  const ver = (M, k) => { const vs = k.match(VER); if (!vs) return ''; const o = M[k.replace(VER, '{v}')]; if (!o) return ''; let i = 0; return o.replace(/\{v\}/g, () => vs[Math.min(i++, vs.length - 1)]); };
   const done = new WeakSet();
   const text = (n) => {
     const v = n.nodeValue, k = v && norm(v); if (!k || done.has(n)) return;
     const p = n.parentElement; if (!p || p.closest(SKIP)) return;
-    const t = S[k] || pat(k); if (!t || t === k) return;
+    const t = S[k] || pat(k) || ver(S, k); if (!t || t === k) return;
     done.add(n); n.nodeValue = v.replace(v.trim(), t);
     if (rtl) p.setAttribute('data-rtl', '');
   };
@@ -56,7 +63,7 @@
     const els = [r, ...r.querySelectorAll('*')];
     for (const el of els) {
       if (done.has(el) || !el.isConnected || el.closest(SKIP)) continue;
-      const h = U[norm(el.innerHTML)];
+      const h = U[norm(el.innerHTML)] || ver(U, norm(el.innerHTML));
       if (h) { done.add(el); swap(el, h); el.querySelectorAll('*').forEach((x) => done.add(x)); if (rtl) el.setAttribute('data-rtl', ''); }
     }
     const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
