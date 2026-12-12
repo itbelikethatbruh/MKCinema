@@ -131,7 +131,7 @@ button.btn:disabled{opacity:.5;cursor:default}
 pre{margin:16px 0 0;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:#0a0a0a;overflow:auto}pre code{background:none;padding:0;font-size:12.5px;line-height:1.6;white-space:pre}
 </style>
 <script data-goatcounter="https://itbelikethatbruh.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
-</head>
+<style id="mkc-tap">@media (pointer:coarse){footer .foot a{display:inline-flex;align-items:center;min-height:40px}footer .foot{row-gap:0}}</style><style id="mkc-fit">@media (max-width:480px){.nav-in{gap:12px}.nav .btn-sm{height:38px;padding:0 14px;font-size:13px}.bar-in{gap:10px}.bar nav{gap:10px}.bar .btn.plat{height:38px;padding:0 14px;font-size:13px}.bar-in .lang-pick{margin-right:0}.brand{flex:none;font-size:16px}}.fit-tight .brand span{display:none}.fit-tight .brand{gap:0}.fit-tighter .nav-in,.fit-tighter .bar-in,.fit-tighter .bar nav{gap:8px}.fit-tighter .nav .btn-sm,.fit-tighter .bar .btn.plat{padding:0 11px;font-size:12px;letter-spacing:0}.det code{overflow-wrap:anywhere}h1,h2,h3,h4,p,li,dt,dd,figcaption{overflow-wrap:break-word}html:not([data-lang=en]) :is(h1,h2,h3,h4){hyphens:auto;-webkit-hyphens:auto}.cur-near .cur-val{background-image:url(/stage/valance.webp)}footer a{overflow-wrap:anywhere}@media (max-width:480px){:is(.acts,main) .btn{white-space:normal;max-width:100%;height:auto;min-height:44px;padding-top:11px;padding-bottom:11px;line-height:1.25;text-align:center}}</style></head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="bar"><div class="bar-in">
@@ -254,5 +254,5 @@ pre{margin:16px 0 0;padding:16px 18px;border:1px solid var(--line);border-radius
   prev(); rows(); out();
 })();
 </script>
-</body>
+<script src="/i18n/site.js" defer></script><script id="mkc-fit-js">(()=>{const n=document.querySelector(".nav-in,.bar-in");if(!n)return;const r=document.documentElement,c=r.classList;let q=0;const over=()=>{const b=n.getBoundingClientRect(),lim=Math.min(b.right,r.clientWidth)-(parseFloat(getComputedStyle(n).paddingRight)||0);let m=0;for(const k of n.querySelectorAll("a,button,select")){const x=k.getBoundingClientRect();if(x.width)m=Math.max(m,x.right)}return m>lim+1};const f=()=>{q=0;c.remove("fit-tight","fit-tighter");if(over()){c.add("fit-tight");if(over())c.add("fit-tighter")}};const s=()=>{if(!q)q=requestAnimationFrame(f)};s();addEventListener("resize",s);addEventListener("load",s);document.fonts&&document.fonts.ready.then(s);new MutationObserver(s).observe(n,{subtree:true,childList:true,characterData:true})})()</script></body>
 </html>

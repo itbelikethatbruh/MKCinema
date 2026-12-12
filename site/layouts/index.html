@@ -216,7 +216,7 @@ button.btn:disabled{opacity:.5;cursor:default}
 @media (max-width:760px){.lsb-ctl{grid-template-columns:minmax(0,1fr)}.lsb-grp:nth-child(2){padding-top:14px}.lsb-frame .lsp-phone{height:440px}}
 </style>
 <script data-goatcounter="https://itbelikethatbruh.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
-</head>
+<style id="mkc-tap">@media (pointer:coarse){footer .foot a{display:inline-flex;align-items:center;min-height:40px}footer .foot{row-gap:0}}</style><style id="mkc-fit">@media (max-width:480px){.nav-in{gap:12px}.nav .btn-sm{height:38px;padding:0 14px;font-size:13px}.bar-in{gap:10px}.bar nav{gap:10px}.bar .btn.plat{height:38px;padding:0 14px;font-size:13px}.bar-in .lang-pick{margin-right:0}.brand{flex:none;font-size:16px}}.fit-tight .brand span{display:none}.fit-tight .brand{gap:0}.fit-tighter .nav-in,.fit-tighter .bar-in,.fit-tighter .bar nav{gap:8px}.fit-tighter .nav .btn-sm,.fit-tighter .bar .btn.plat{padding:0 11px;font-size:12px;letter-spacing:0}.det code{overflow-wrap:anywhere}h1,h2,h3,h4,p,li,dt,dd,figcaption{overflow-wrap:break-word}html:not([data-lang=en]) :is(h1,h2,h3,h4){hyphens:auto;-webkit-hyphens:auto}.cur-near .cur-val{background-image:url(/stage/valance.webp)}footer a{overflow-wrap:anywhere}@media (max-width:480px){:is(.acts,main) .btn{white-space:normal;max-width:100%;height:auto;min-height:44px;padding-top:11px;padding-bottom:11px;line-height:1.25;text-align:center}}</style></head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="bar"><div class="bar-in">
@@ -298,7 +298,7 @@ button.btn:disabled{opacity:.5;cursor:default}
       ? '<div class="lsp-bar ezb-pvb"><b class="lsp-logo"></b><span class="ezb-pvr"><em></em><em></em><em class="s"></em></span></div><div class="ezb-pvph"><span class="ezb-pvp"><i class="on"></i><i></i><i></i><i></i><i></i></span></div>'
       : '<div class="lsp-top ezb-pvt"><b class="lsp-logo"></b><span class="ezb-pvp"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><u></u><em></em><em></em></span><i class="lsp-dot"></i></div>';
     const banner = d.banner === 'off' ? '' : `<div class="lsp-hero">${hero && hero.background ? `<img src="${esc(hero.background)}" alt="" referrerpolicy="no-referrer">` : ''}<div class="lsp-ht"><b>${esc(hero ? hero.name : 'Tonight’s film')}</b>${d.banner === 'full' ? '<s></s><s class="sh"></s>' : ''}<span><i class="pr"></i><i></i></span></div></div>`;
-    const rows = ROWS().map(([n, cls, list]) => `<div class="lsp-row${cls ? ` ${cls}` : ''}"><p>${esc(n)}</p><div class="lsp-cards">${Array.from({ length: 9 }, (_, j) => { const m = list[j]; const src = m && (cls === 'w' ? m.background : m.poster); return `<i>${src ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</i>`; }).join('')}</div></div>`).join('');
+    const rows = ROWS().map(([n, cls, list]) => `<div class="lsp-row${cls ? ` ${cls}` : ''}"><p>${esc(n)}</p><div class="lsp-cards">${Array.from({ length: 9 }, (_, j) => { const m = list[j]; const src = m && (cls === 'w' ? String(m.background || '').replace('/background/medium/', '/background/small/') : m.poster); return `<i>${src ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</i>`; }).join('')}</div></div>`).join('');
     return `<div class="lsp lsp-${dev}${side ? ' side' : ''} c-${d.cards} b-${d.banner}${L.light ? ' light' : ''}" style="--p0:${L.l0};--p1:${L.lb};--pi:${L.li};--pa:${L.la}" aria-hidden="true"><div class="lsp-screen">${menu}<div class="lsp-page">${banner}${rows}</div></div></div>`;
   };
   const size = () => { const p = $('#frame .lsp-screen'); if (p) p.style.setProperty('--u', `${(p.getBoundingClientRect().width / 100).toFixed(2)}px`); };
@@ -337,5 +337,5 @@ button.btn:disabled{opacity:.5;cursor:default}
 })();
 </script>
 <script src="/i18n/site.js" defer></script>
-</body>
+<script id="mkc-fit-js">(()=>{const n=document.querySelector(".nav-in,.bar-in");if(!n)return;const r=document.documentElement,c=r.classList;let q=0;const over=()=>{const b=n.getBoundingClientRect(),lim=Math.min(b.right,r.clientWidth)-(parseFloat(getComputedStyle(n).paddingRight)||0);let m=0;for(const k of n.querySelectorAll("a,button,select")){const x=k.getBoundingClientRect();if(x.width)m=Math.max(m,x.right)}return m>lim+1};const f=()=>{q=0;c.remove("fit-tight","fit-tighter");if(over()){c.add("fit-tight");if(over())c.add("fit-tighter")}};const s=()=>{if(!q)q=requestAnimationFrame(f)};s();addEventListener("resize",s);addEventListener("load",s);document.fonts&&document.fonts.ready.then(s);new MutationObserver(s).observe(n,{subtree:true,childList:true,characterData:true})})()</script></body>
 </html>
