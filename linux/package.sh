@@ -5,7 +5,7 @@
 # from the Windows app's p2p code).
 # The blocked-domain list comes from ../blocklist (tools/blocklist/webkit_rules.py; python3 only, no packages).
 set -e
-cd "$(dirname "$0")"; SRC=$PWD; OUT=${OUT:-$SRC/build}; V=1.2
+cd "$(dirname "$0")"; SRC=$PWD; OUT=${OUT:-$SRC/build}; V=1.2.1
 ARCH=${ARCH:-$(dpkg --print-architecture)}
 case $ARCH in
   amd64) TARCH=x86_64 ;;
