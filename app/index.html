@@ -62350,7 +62350,7 @@ html:not(.tv):not(.lite) .sr-tile:hover .sr-art{transform:scale(1.06) translate(
     mot: '<path d="M-10 150C40 150 60 60 120 60s70 70 120 70 60-80 100-80" stroke-width="16" stroke-opacity=".35" stroke-linecap="round"/><path d="M-10 150C40 150 60 60 120 60s70 70 120 70 60-80 100-80" stroke-dasharray="6 8"/><path d="M262 14h12v12h-12zM286 14h12v12h-12zM274 26h12v12h-12zM298 26h12v12h-12zM262 38h12v12h-12zM286 38h12v12h-12z" fill="currentColor" fill-opacity=".45" stroke="none"/>',
   };
   const SR = window.MkSportsRow = {
-    live: {}, at: 0, busy: false, io: null,
+    live: {}, at: 0, busy: false, io: null, seen: false, ioT: 0,
     on() { return typeof Layout === 'undefined' || Layout.shows('sports'); },
     kids() { return ok(() => typeof Seats !== 'undefined' && Seats.kids(), false); },
     hidden() { return Array.isArray(CFG.srHide) ? CFG.srHide : []; },
@@ -62418,9 +62418,16 @@ html:not(.tv):not(.lite) .sr-tile:hover .sr-art{transform:scale(1.06) translate(
     watch(sec) {
       if (typeof IntersectionObserver === 'undefined') return;
       if (this.io) this.io.disconnect();
-      this.io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) this.check(); });
+      // only once the row has stayed on screen for a moment and the page is idle: a quick scroll past, or a tap that opens
+      // a title, never starts the calls
+      this.io = new IntersectionObserver((es) => {
+        this.seen = es.some((e) => e.isIntersecting); clearTimeout(this.ioT); if (!this.seen) return;
+        this.ioT = setTimeout(() => { if (!this.seen) return; const go2 = () => { if (this.seen && this.quiet()) this.check(); }; if (window.requestIdleCallback) requestIdleCallback(go2, { timeout: 4000 }); else go2(); }, 2500);
+      });
       this.io.observe(sec);
     },
+    /* Home is on top: no title page, panel or player over it */
+    quiet() { return ok(() => S.view === 'home', true) && ['detail', 'epSheet', 'player'].every((id) => { const e = document.getElementById(id); return !e || e.hidden; }); },
     check() {
       if (lite() || this.busy || Date.now() - this.at < 300000 || document.hidden) return;
       const run = () => {
@@ -62428,8 +62435,10 @@ html:not(.tv):not(.lite) .sr-tile:hover .sr-art{transform:scale(1.06) translate(
         this.busy = true; this.at = Date.now();
         const want = this.list();
         // no date asked: the feed answers with each league's current game day, so a late game still counts after midnight
-        Promise.all(want.map((lg) => SportsPlus.j(`${SportsPlus.API}${lg[0]}/scoreboard`).then((d) => { this.live[lg[0]] = (d.events || []).some((e) => e && e.status && e.status.type && e.status.type.state === 'in'); }, () => { /* this league keeps its tag */ })))
-          .then(() => { this.busy = false; this.paint(); });
+        // three at a time, the tags filling in as answers come; stops early if a title opens over Home
+        const one = (lg) => SportsPlus.j(`${SportsPlus.API}${lg[0]}/scoreboard`).then((d) => { this.live[lg[0]] = (d.events || []).some((e) => e && e.status && e.status.type && e.status.type.state === 'in'); this.paint(); }, () => { /* this league keeps its tag */ });
+        let i = 0; const lane = () => (i < want.length && this.quiet() ? one(want[i++]).then(lane) : Promise.resolve());
+        Promise.all([lane(), lane(), lane()]).then(() => { this.busy = false; if (i < want.length) this.at = 0; });
       };
       if (typeof SportsPlus !== 'undefined') run(); else addEventListener('mkc:lazy', run, { once: true });
     },
