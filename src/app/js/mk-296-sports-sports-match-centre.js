@@ -61,6 +61,9 @@
       const busy = (async () => {
         const out = [], sp = SP(); if (!sp) return out;
         await Promise.all(sp.LEAGUES.map(async ([lg]) => { try { (await sp.scoreboard(lg, off)).forEach((g) => { if (!out.some((x) => x.id === g.id)) out.push(g); }); } catch (e) { /* this league stays out */ } }));
+        // 3.30: where today here is already tomorrow in the US (Europe after midnight, Asia), last night's games still on
+        // are in each league's current game day, not in today's date: add the ones live now
+        if (off === 0 && this.aheadOfUs()) await Promise.all(sp.LEAGUES.map(async ([lg]) => { try { const d = await sp.j(`${sp.API}${lg}/scoreboard`); (d.events || []).map((e) => sp.game(e, lg)).forEach((g) => { if (g && g.home && g.away && g.state === 'in' && !out.some((x) => x.id === g.id)) out.push(g); }); } catch (e) { /* this league stays out */ } }));
         out.sort((a, b) => (a.state === 'in' ? 0 : a.state === 'pre' ? 1 : 2) - (b.state === 'in' ? 0 : b.state === 'pre' ? 1 : 2) || a.date - b.date);
         this.days[off] = { at: Date.now(), games: out }; return out;
       })();
@@ -68,6 +71,7 @@
       try { return await busy; } finally { if (this.days[off]) delete this.days[off].busy; }
     },
     games() { const c = this.days[this.st.day]; return c ? c.games : []; },
+    aheadOfUs() { try { const et = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).replace(/\D/g, ''); return /^\d{8}$/.test(et) && SP().ymd(0) > et; } catch (e) { return false; } },
     async load(force) {
       const tok = this.tok = (this.tok || 0) + 1;
       await this.day(this.st.day, force);

@@ -2730,6 +2730,7 @@ const Networks = {
     if (typeof Holiday !== 'undefined') Holiday.place();
     if (window.MkNetTop) MkNetTop.place();
     if (typeof Browse !== 'undefined') Browse.place();
+    if (window.MkSportsRow) MkSportsRow.place();
   },
   open(id, type) { this.cur = id || this.cur; if (type) this.type = type; go('network'); },
   render() {
