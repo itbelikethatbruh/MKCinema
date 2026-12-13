@@ -65984,7 +65984,7 @@ html.lite .slv-fade,html.tv .slv-fade{animation:none}
     toks(t) { const w = new Set(); [t.name, t.short].forEach((s) => this.norm(s).split(' ').forEach((x) => { if (x.length >= 4 && !STOP.has(x)) w.add(x); })); const s = this.norm(t.short); if (s.length >= 3) w.add(s); return [...w]; },
     hit(title, t) { const n = ` ${this.norm(title)} `; return this.toks(t).some((w) => n.includes(` ${w} `)); },
     watch(g) {
-      const out = [], seen = new Set(), add = (o) => { const k = o.ch.url || o.ch.name; if (seen.has(k)) return; seen.add(k); out.push(o); };
+      const out = [], seen = new Set(), add = (o) => { const k = o.ch.url || o.ch.key || o.ch.name; if (seen.has(k)) return; seen.add(k); out.push(o); };
       if (!g || typeof Channels === 'undefined' || !Channels.data) return out;
       const sum = this.sum(g), nets = [...new Set([...(g.nets || []), ...((sum && sum.broadcasts) || []).map((b) => b.media && (b.media.shortName || b.media.name)).filter(Boolean)])];
       // slv-seat-lists: only playlists shown on this seat (hidden ones can still be loaded in Channels.data)
@@ -66003,10 +66003,38 @@ html.lite .slv-fade,html.tv .slv-fade{animation:none}
           }
         }
       } catch (e) { /* guides not loaded */ }
+      this.addonFor(g).forEach((it) => add({ ch: { name: it.source, logo: it.logo || (it.meta && (it.meta.logo || it.meta.poster)) || '', key: it.key }, how: 'addon', it }));
       return out;
     },
-    tune(o) { if (!o) return; X8.close('sportsPlus'); try { Channels.tune(o.ch); } catch (e) { toast('That channel did not start', 'err'); } },
-    split(o) { if (!o) return; X8.close('sportsPlus'); try { Split.open({ name: o.ch.name, url: o.ch.url, headers: o.ch.headers, poster: o.ch.logo || null, live: true }); } catch (e) { toast('Split Screen did not open', 'err'); } },
+    /* 3.30.2: the game in the person's own addons (sports and live catalogs SportsHub reads): an item whose name names
+       both teams, in the same sport; a race or fight by its own name. Addon items only; playlist channels are above. */
+    addonFor(g) {
+      if (!g) return [];
+      try { if (localStorage.getItem('mkc:sportsAddonOff') === '1') return []; } catch (e) { /* storage off */ }
+      const items = this.hub().filter((it) => it && !it.iptv && it.meta && it.name); if (!items.length) return [];
+      const lg = String(g.lg || ''), want = /^football\//.test(lg) ? 'american' : /^soccer\//.test(lg) ? 'football' : /^racing\//.test(lg) ? 'motor' : /^mma\//.test(lg) ? 'fight' : (lg.split('/')[0] || '');
+      const ok = (it) => !want || !it.cat || it.cat === want || it.cat === 'channels' || it.cat === 'other';
+      let hits;
+      if (!this.solo(g)) hits = items.filter((it) => ok(it) && this.hit(it.name, g.home) && this.hit(it.name, g.away));
+      else {
+        const gen = new Set(['grand', 'prix', 'race', 'fight', 'night', 'championship', 'championships', 'open', 'tour', 'main', 'card', 'event', 'round', 'stage', 'week', 'series', 'world', 'final', 'finals', 'qualifying', 'practice', 'sprint']);
+        const w = this.norm(g.name).split(' ').filter((x) => x.length >= 4 && !STOP.has(x) && !gen.has(x));
+        hits = w.length ? items.filter((it) => it.cat === want && w.some((x) => ` ${this.norm(it.name)} `.includes(` ${x} `))) : [];
+      }
+      return hits.slice(0, 6);
+    },
+    tune(o) { if (!o) return; X8.close('sportsPlus'); if (o.it) { this.playAddon(o.it); return; } try { Channels.tune(o.ch); } catch (e) { toast('That channel did not start', 'err'); } },
+    async playAddon(it) {
+      const m = it.meta;
+      if (!m || m.type === 'series') { try { SportsHub.open(it); } catch (e) { toast('That did not open', 'err'); } return; }
+      const req = ++playReq;
+      let streams = [];
+      try { streams = (await engine.fetchStreams(m.type || 'tv', m.id)).streams || []; } catch (e) { streams = []; }
+      if (req !== playReq) return;
+      const best = streams.length ? pickBest(streams) : null;
+      if (best) playStream({ meta: m, video: null, streams }, best); else openDetail(m);
+    },
+    split(o) { if (!o || !o.ch.url) return; X8.close('sportsPlus'); try { Split.open({ name: o.ch.name, url: o.ch.url, headers: o.ch.headers, poster: o.ch.logo || null, live: true }); } catch (e) { toast('Split Screen did not open', 'err'); } },
     /* sports channels and games from the person's playlists and addons, sorted by sport (SportsHub reads them) */
     hub() { try { return (typeof SportsHub !== 'undefined' && SportsHub.items) || []; } catch (e) { return []; } },
     hubCats() { const c = {}; this.hub().forEach((x) => { c[x.cat] = (c[x.cat] || 0) + 1; }); try { return SportsHub.CATS.filter(([id]) => c[id]).map(([id, l]) => [id, l, c[id]]); } catch (e) { return []; } },
@@ -66054,7 +66082,7 @@ html.lite .slv-fade,html.tv .slv-fade{animation:none}
     hero(g, sum, wt) {
       if (this.solo(g)) {
         const o = wt[0], nar = this.narrow(), lg = this.lgName(g.lg);
-        const acts = `<div class="${nar ? 'slv-pacts' : 'slv-acts'}">${o ? `<button type="button" class="slv-btn p" data-nav data-k="watch" data-slvw="0">${I.play}<span>Watch on ${E(o.ch.name)}</span></button>` : (nar ? '' : `<button type="button" class="slv-btn" disabled>${I.tv}Not in your playlists</button>`)}${o ? `<button type="button" class="slv-btn${nar ? ' i' : ''}" data-nav data-k="split" data-slvsplit${nar ? ' aria-label="Add to Split Screen"' : ''}>${I.grid}${nar ? '' : 'Add to Split Screen'}</button>` : ''}</div>`;
+        const acts = `<div class="${nar ? 'slv-pacts' : 'slv-acts'}">${o ? `<button type="button" class="slv-btn p" data-nav data-k="watch" data-slvw="0">${I.play}<span>Watch on ${E(o.ch.name)}</span></button>` : (nar ? '' : `<button type="button" class="slv-btn" disabled>${I.tv}Not in your playlists</button>`)}${o && o.ch.url ? `<button type="button" class="slv-btn${nar ? ' i' : ''}" data-nav data-k="split" data-slvsplit${nar ? ' aria-label="Add to Split Screen"' : ''}>${I.grid}${nar ? '' : 'Add to Split Screen'}</button>` : ''}</div>`;
         return `<section class="slv-hero slv-pan"><div class="slv-meta"><b translate="no">${E(lg)}</b>${g.venue ? `<span>·</span><span translate="no">${E(g.venue)}</span>` : ''}</div><h2 class="slv-ev" translate="no">${E(g.name)}</h2><div class="slv-st ${g.state === 'in' ? 'live' : ''}" style="justify-content:flex-start">${g.state === 'in' ? I.live : ''}<span translate="no">${E(this.status(g))}</span></div>${nar ? '' : acts}</section>${nar && (o) ? acts : ''}`;
       }
       const sp = SP(), started = g.state !== 'pre', venue = (sum && sum.gameInfo && sum.gameInfo.venue) || null, lg = this.lgName(g.lg);
@@ -66064,10 +66092,10 @@ html.lite .slv-fade,html.tv .slv-fade{animation:none}
       const first = wt[0], nar = this.narrow();
       const team = (t, r) => `<div class="slv-tm${r ? ' r' : ''}">${this.logo(t)}<div style="min-width:0"><h2 translate="no"${!nar && t.short && t.short !== t.name ? ` data-short="${E(t.short)}"` : ''}>${E(nar ? (t.short || t.name) : t.name)}</h2>${nar ? '' : this.form(sum, t.id)}</div></div>`;
       const acts = nar
-        ? `<div class="slv-pacts">${first ? `<button type="button" class="slv-btn p" data-nav data-k="watch" data-slvw="0">${I.play}<span>Watch on ${E(first.ch.name)}</span></button>` : ''}<button type="button" class="slv-btn i${this.bug && this.bug.id === g.id ? ' on' : ''}" data-nav data-k="pin" data-slvpin aria-label="Keep score on screen">${I.pin}</button>${first ? `<button type="button" class="slv-btn i" data-nav data-k="split" data-slvsplit aria-label="Add to Split Screen">${I.grid}</button>` : ''}</div>`
+        ? `<div class="slv-pacts">${first ? `<button type="button" class="slv-btn p" data-nav data-k="watch" data-slvw="0">${I.play}<span>Watch on ${E(first.ch.name)}</span></button>` : ''}<button type="button" class="slv-btn i${this.bug && this.bug.id === g.id ? ' on' : ''}" data-nav data-k="pin" data-slvpin aria-label="Keep score on screen">${I.pin}</button>${first && first.ch.url ? `<button type="button" class="slv-btn i" data-nav data-k="split" data-slvsplit aria-label="Add to Split Screen">${I.grid}</button>` : ''}</div>`
         : `<div class="slv-acts">${first ? `<button type="button" class="slv-btn p" data-nav data-k="watch" data-slvw="0">${I.play}<span>Watch on ${E(first.ch.name)}</span></button>` : `<button type="button" class="slv-btn" disabled>${I.tv}Not in your playlists</button>`}
           <button type="button" class="slv-btn${this.bug && this.bug.id === g.id ? ' on' : ''}" data-nav data-k="pin" data-slvpin>${I.pin}${this.bug && this.bug.id === g.id ? 'Score stays on screen' : 'Keep score on screen'}</button>
-          ${first ? `<button type="button" class="slv-btn" data-nav data-k="split" data-slvsplit>${I.grid}Add to Split Screen</button>` : ''}
+          ${first && first.ch.url ? `<button type="button" class="slv-btn" data-nav data-k="split" data-slvsplit>${I.grid}Add to Split Screen</button>` : ''}
           <button type="button" class="slv-btn${sp.isF(g.home.id) ? ' on' : ''}" data-nav data-k="fh" data-slvf="home">${sp.isF(g.home.id) ? I.starOn : I.star}<span translate="no">${E(g.home.short || g.home.name)}</span></button>
           <button type="button" class="slv-btn${sp.isF(g.away.id) ? ' on' : ''}" data-nav data-k="fa" data-slvf="away">${sp.isF(g.away.id) ? I.starOn : I.star}<span translate="no">${E(g.away.short || g.away.name)}</span></button></div>`;
       return `<section class="slv-hero slv-pan"><div class="slv-meta"><b translate="no">${E(lg)}</b>${venue && venue.fullName ? `<span>·</span><span translate="no">${E(venue.fullName)}</span>` : ''}${!nar && sum && sum.gameInfo && sum.gameInfo.attendance ? `<span>·</span><span>${Number(sum.gameInfo.attendance).toLocaleString(loc())}</span>` : ''}</div>
@@ -66189,7 +66217,7 @@ html.lite .slv-fade,html.tv .slv-fade{animation:none}
     },
     chRow(o, i) {
       const now = Date.now(), p = o.p;
-      const sub = o.how === 'guide' ? `<span translate="no">${E(p.title)}</span> · ${E(hm(p.start))}–${E(hm(p.end))}` : `<span translate="no">${E(o.net)}</span>`;
+      const sub = o.how === 'guide' ? `<span translate="no">${E(p.title)}</span> · ${E(hm(p.start))}–${E(hm(p.end))}` : o.how === 'addon' ? `<span translate="no">${E(o.it.name)}</span>` : `<span translate="no">${E(o.net)}</span>`;
       const prog = p && p.start < now && p.end > now ? `<div class="slv-prog"><i style="transform:scaleX(${((now - p.start) / (p.end - p.start)).toFixed(3)})"></i></div>` : '';
       return `<button type="button" class="slv-ch${i === 0 && !this.narrow() ? ' on' : ''}" data-nav data-k="w${i}" data-slvw="${i}"><span class="slv-cl">${o.ch.logo ? `<img src="${E(o.ch.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-gone>` : E(String(o.ch.name).replace(/[^\p{L}\p{N}]/gu, '').slice(0, 4).toUpperCase())}</span><span class="slv-ct"><b translate="no">${E(o.ch.name)}</b><small>${sub}</small>${prog}</span><span class="slv-tag">${o.how === 'guide' ? 'In your guide' : 'Shows this game'}</span></button>`;
     },
