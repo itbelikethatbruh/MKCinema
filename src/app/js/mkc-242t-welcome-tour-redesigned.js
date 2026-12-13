@@ -15,7 +15,7 @@ const Tour240 = {
       ]],
       ['Discover', [
         ['sparkles', 'Your Picks', 'Recommendations made on this device. Your taste never leaves it.'], ['history', 'Because you watched', 'Home picks based on the last title you finished.'],
-        ['orbit', 'Universes', 'Franchises from Marvel to Middle-earth, in release order.'],
+        ['orbit', 'Universes', 'Franchises from Marvel to Middle-earth, in release order.'], ['trophy', 'Sports on Home', 'Sports row on Home: tap a league for its live games, scores and tables.'],
         ['clapperboard', 'Anime and Sports', 'Their own sections, filled by your addons.'],
       ]],
       ['Together', [

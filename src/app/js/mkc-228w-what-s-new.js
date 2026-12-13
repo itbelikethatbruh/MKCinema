@@ -8,6 +8,12 @@
    Add each release at the top of RELEASES when its version goes out. */
 /* 2.67.1 tv-playback */
 const RELEASES = [
+  { v: '3.29.1', date: '2026-12-13', items: [
+    ['new', 'Cricket in Sports', "Cricket joins the Sports row on Home and the Sports page: every match on now, from Tests to T20 leagues, with each side's innings. Where cricket is the big sport, it comes first."],
+  ] },
+  { v: '3.29.0', date: '2026-12-13', items: [
+    ['new', 'Sports on Home', "A Sports row on Home: NFL, NBA, MLB, NHL, Formula 1, UFC, the big football leagues and more. Leagues in season come first, a Live tag shows where a game is on now, and a tap opens that league's games, scores and tables, with Watch to find the game on your own channels. Hide leagues you don't follow with the row's sliders button."],
+  ] },
   { v: '3.28.0', date: '2026-12-11', items: [
     ['new', 'Arrange Live TV', 'Live TV now arranges like Home: move channel groups and Live streams rows up or down, hide the ones you never use, give them your own names, and hide the next big game on top. Tap Arrange Live TV on the Live TV page, or find it in Settings › Music and Live TV.'],
   ] },
