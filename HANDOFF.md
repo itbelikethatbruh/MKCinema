@@ -977,3 +977,29 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: app/index.html rebuilt from src/app is byte-identical to the live 3.28.0 page; journey-check 166/0 on that build.
 - Risk/rollback: none known.
 - New UI text: 'Arrange Live TV' tour line (English; tour text follows the existing tour language handling).
+
+### 2026-12-13 01:30 · Sports match centre · live US games missing when the local date is already tomorrow (fixed)
+- Status: fixed
+- Symptom: in Europe after midnight (or anywhere in Asia), Sports › Live now showed 0 while NBA/NHL games of the US evening were still being played; the day list showed the next day's games instead.
+- Root cause: `SportsLive.day(0)` asked the scoreboard feed for the device's local date only; the feed files last night's US games under the US date.
+- Fix: when the local date is ahead of the US Eastern date, day 0 also reads each league's current game day (scoreboard without a date) and adds the games live now.
+- Files: src/app/js/mk-296-sports-sports-match-centre.js
+- Commit: this PR
+- Verified by: UTC rig at 01:10 UTC (US evening): Live now 0 before, 11 after; NBA list 6 -> 8 with the two live games.
+- Risk/rollback: 22 more small requests on day 0, only for devices ahead of the US date; none for US users.
+- New UI text: none
+
+### 2026-12-13 01:30 · Home · Sports row (feature, owner request)
+- Status: added
+- What: a Sports row on Home (block `mk-330-sports-row`): 22 league tiles drawn in the app (field lines, no logos), in-season leagues first, a Live tag where a game is on now (checked only while the row is on screen, every 5 min at most, not in Snappy mode, waits for the lazy Sports code), tap opens the league in the match centre. Choose button hides leagues (CFG.srHide). Settings › Home toggle "Sports", Arrange Home key `sports`. Not on kids seats. Rollback `mkc:sportsRowOff=1`.
+- Files: src/app/js/mk-330-sports-row-sports-leagues-home.js, src/app/css/mk-330-sports-row-css-sports-leagues-home.css, src/app/index.html, src/app/js/mkc-28-big-screen-release.js (Networks.place places the row), app/i18n/*.json
+- Verified by: desktop, phone portrait and TV rigs (unminified, minified chrome69, lazy-split build): row placed after Universes, Live tags, tap opens league, TV remote OK/Back, Choose hides a league, Settings toggle removes the row, 0 page errors; es-check 0; smoke-web 4/4.
+- New UI text: What's new title/body and tour line only (in all 47 languages); the row reuses existing strings.
+
+### 2026-12-13 02:20 · Sports · Cricket in the Sports row and the Sports page (feature, owner request)
+- Status: added
+- What: Cricket tile (first in cricket countries) and a Cricket league in the Sports page. Cricket runs in series, not one league, so `SportsPlus.scoreboard('cricket')` reads the feed's list of current cricket matches (every series); games keep `lg: 'cricket'` and their series in `path`, which the summary calls now use (`g.path || g.lg`). The match header shows each side's innings line.
+- Files: src/app/js/mk-330-sports-row-sports-leagues-home.js, src/app/js/mkc-283-music-music-room-home.js, src/app/js/mk-296-sports-sports-match-centre.js, app/i18n/*.json
+- Verified by: computer (en-IN) and phone (en-US) rigs on unminified, minified and lazy-split builds: tile order, Live tag, 35 matches listed, match page summary, 0 page errors; es-check 0.
+- New UI text: What's new title/body only (47 languages).
+- 2026-12-13 Sports row re-sorted all of Home when it arrived late: `MkSportsRow.place()` called `SimpleHome.tidy()`, which re-ranks every row, so a row added at the top just before (the open-check's New episodes row) was pushed to row 25 and the phone episode check tapped the wrong row on GitHub CI. Fixed: the Sports row now inserts itself straight into its slot (before the first row ranked after 3.6) and leaves the other rows alone. Checked: open-check phone episode/ep-cold/ep-next pass; row still sits after Universes on desktop, phone and TV.

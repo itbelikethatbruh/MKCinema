@@ -200,6 +200,8 @@ for (const dev of DEVS) {
         await p.waitForTimeout(400);
         if (process.env.OC_TRACE) await p.evaluate(() => { window.__ocT = []; const t0 = performance.now(); const d = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
           Object.defineProperty(Element.prototype, 'innerHTML', { configurable: true, get() { return d.get.call(this); }, set(v) { if (this.id === 'dStreams') window.__ocT.push(Math.round(performance.now() - t0) + ' ' + String(v).replace(/\s+/g, ' ').slice(0, 90) + ' | ' + new Error().stack.split('\n').slice(2, 9).map((x) => x.trim().replace(/^at /, '').replace(/https?:\/\/[^ )]*\//, '')).join(' < ')); d.set.call(this, v); } }); });
+        // what the tap will land on, so a run where nothing opened can say why
+        const hit = await p.evaluate(({ x, y }) => { const e = document.elementFromPoint(x, y), c = e && e.closest('[data-card], button, a, section'); const sec = e && e.closest('#homeRows > section'); return c ? `${c.tagName.toLowerCase()}${c.id ? '#' + c.id : ''}${c.dataset && c.dataset.card != null ? '[card]' : ''} in ${sec ? sec.id || sec.dataset.rk || 'a row' : 'no row'} (New episodes row is row ${[...document.querySelectorAll('#homeRows > section')].findIndex((s) => s.id === 'ocRow') + 1})` : 'nothing'; }, box);
         await p.evaluate(recorder); await press(p, DEV[dev].input, box);
         if (test !== 'title') {
           await p.waitForTimeout(3600);
@@ -216,6 +218,7 @@ for (const dev of DEVS) {
         if (process.env.OC_TRACE) console.log((await p.evaluate(() => window.__ocT)).join('\n'));
         if (process.env.OC_DUMP) console.log(JSON.stringify(fr.filter((r, i) => i % 3 === 0).map((r) => [Math.round(r.t), +r.det.toFixed(2), +r.app.toFixed(2), +(+r.panel).toFixed(2), r.ptop, r.draws])));
         const j = test === 'title' ? judgeTitle(fr) : judgeEpisode(fr, dev, tNext);
+        if (j.first == null) { const v = await p.evaluate(() => { try { return S.view; } catch (e) { return '?'; } }); j.fail = j.fail.map((x) => `${x} (the tap landed on ${hit}; view after: ${v})`); }
         if (j.first != null) firsts.push(Math.round(j.first));
         fails.push(...j.fail.map((x) => `run ${run + 1}: ${x}`));
         if (errs.length) fails.push(`run ${run + 1}: page error ${errs[0]}`);

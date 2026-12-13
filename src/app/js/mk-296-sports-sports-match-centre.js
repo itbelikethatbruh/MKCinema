@@ -61,6 +61,9 @@
       const busy = (async () => {
         const out = [], sp = SP(); if (!sp) return out;
         await Promise.all(sp.LEAGUES.map(async ([lg]) => { try { (await sp.scoreboard(lg, off)).forEach((g) => { if (!out.some((x) => x.id === g.id)) out.push(g); }); } catch (e) { /* this league stays out */ } }));
+        // 3.30: where today here is already tomorrow in the US (Europe after midnight, Asia), last night's games still on
+        // are in each league's current game day, not in today's date: add the ones live now
+        if (off === 0 && this.aheadOfUs()) await Promise.all(sp.LEAGUES.map(async ([lg]) => { try { const d = await sp.j(`${sp.API}${lg}/scoreboard`); (d.events || []).map((e) => sp.game(e, lg)).forEach((g) => { if (g && g.home && g.away && g.state === 'in' && !out.some((x) => x.id === g.id)) out.push(g); }); } catch (e) { /* this league stays out */ } }));
         out.sort((a, b) => (a.state === 'in' ? 0 : a.state === 'pre' ? 1 : 2) - (b.state === 'in' ? 0 : b.state === 'pre' ? 1 : 2) || a.date - b.date);
         this.days[off] = { at: Date.now(), games: out }; return out;
       })();
@@ -68,6 +71,7 @@
       try { return await busy; } finally { if (this.days[off]) delete this.days[off].busy; }
     },
     games() { const c = this.days[this.st.day]; return c ? c.games : []; },
+    aheadOfUs() { try { const et = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).replace(/\D/g, ''); return /^\d{8}$/.test(et) && SP().ymd(0) > et; } catch (e) { return false; } },
     async load(force) {
       const tok = this.tok = (this.tok || 0) + 1;
       await this.day(this.st.day, force);
@@ -81,7 +85,7 @@
     async summary(g, force) {
       const c = this.sums[g.id];
       if (!force && c && Date.now() - c.at < (g.state === 'in' ? 25e3 : 10 * 60e3)) return c.d;
-      try { const d = await SP().j(`${SP().API}${g.lg}/summary?event=${encodeURIComponent(g.id)}`); this.sums[g.id] = { at: Date.now(), d }; return d; } catch (e) { if (c && c.d) return c.d; this.sums[g.id] = { at: Date.now(), d: null, fail: 1 }; return null; }
+      try { const d = await SP().j(`${SP().API}${g.path || g.lg}/summary?event=${encodeURIComponent(g.id)}`); this.sums[g.id] = { at: Date.now(), d }; return d; } catch (e) { if (c && c.d) return c.d; this.sums[g.id] = { at: Date.now(), d: null, fail: 1 }; return null; }
     },
     sum(g) { const c = g && this.sums[g.id]; return c ? c.d : null; },
     failed(g) { const c = g && this.sums[g.id]; return !!(c && c.fail && !c.d); },
@@ -169,6 +173,8 @@
       try { const f = (sum.lastFiveGames || []).find((x) => String(x.team && x.team.id) === String(id)); const r = ((f && f.events) || []).map((e) => e.gameResult).filter(Boolean).slice(0, 5); return r.length ? `<div class="slv-form">${r.map((x) => `<i class="${E(x)}">${E(x)}</i>`).join('')}</div>` : ''; } catch (e) { return ''; }
     },
     periods(g, sum) {
+      // 3.30.1 cricket: each side's innings as the feed writes them (379 & 185/4 (63 ov)), not period scores
+      if (g && g.lg === 'cricket') { if (this.hide()) return ''; const t = [g.home, g.away].filter((x) => x && x.full); return t.length ? `<div class="slv-per">${t.map((x) => `<div translate="no">${E(x.short || x.name)}<b>${E(x.full)}</b></div>`).join('')}</div>` : ''; }
       try {
         const cs = sum.header.competitions[0].competitors, h = cs.find((x) => x.homeAway === 'home'), a = cs.find((x) => x.homeAway === 'away');
         const hl = (h.linescores || []).map((x) => x.displayValue), al = (a.linescores || []).map((x) => x.displayValue); if (!hl.length || this.hide()) return '';
