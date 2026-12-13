@@ -2,7 +2,8 @@
    A tile opens the Sports match centre on that league: its games, live scores, tables, and Watch, which finds the
    game on the person's own channels. MKCinema ships no streams; scores come from the public scoreboard feed the
    match centre already uses. Pictures are drawn here (field lines per sport), no league logos.
-   - Leagues in season come first; leagues of the viewer's own country come first in that group.
+   - Leagues in season come first; leagues of the viewer's own country come first in that group (cricket first of all
+     where cricket is the big sport).
    - A Live tag shows on a league with a game on now (any league shown, in season or not). Checked only while the row is on screen, at most every
      5 minutes, after the lazy Sports code is in, never in Snappy mode.
    - Choose (the sliders button) hides single leagues (CFG.srHide, synced with the account).
@@ -18,7 +19,8 @@
   const ok = (fn, d) => { try { return fn(); } catch (e) { return d; } };
   const h = (s) => ok(() => esc(s), String(s == null ? '' : s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`));
   const lite = () => document.documentElement.classList.contains('lite');
-  /* [scoreboard path, name, sport, colour, months in season, country] */
+  /* [scoreboard path, name, sport, colour, months in season, country (or a list of countries)] */
+  const CRICKET_LANDS = ['in', 'pk', 'bd', 'lk', 'af', 'np', 'au', 'nz', 'za', 'zw', 'gb', 'ie', 'ae', 'jm', 'tt', 'bb', 'gy'];
   const L = [
     ['football/nfl', 'NFL', 'af', '#1f3a7c', [9, 10, 11, 12, 1, 2], 'us'],
     ['basketball/nba', 'NBA', 'bb', '#a3441d', [10, 11, 12, 1, 2, 3, 4, 5, 6], 'us'],
@@ -42,11 +44,14 @@
     ['soccer/ned.1', 'Eredivisie', 'fb', '#ac521c', [8, 9, 10, 11, 12, 1, 2, 3, 4, 5], 'nl'],
     ['soccer/por.1', 'Primeira Liga', 'fb', '#105a3e', [8, 9, 10, 11, 12, 1, 2, 3, 4, 5], 'pt'],
     ['soccer/sco.1', 'Scottish Premiership', 'fb', '#2b306e', [8, 9, 10, 11, 12, 1, 2, 3, 4, 5], 'gb'],
+    // 3.30.1: cricket is played all year somewhere; it leads in the countries that play it most
+    ['cricket', 'Cricket', 'cr', '#2f5f22', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], CRICKET_LANDS],
   ];
   /* most watched first; outside the US and Canada football leads */
-  const US = ['football/nfl', 'basketball/nba', 'baseball/mlb', 'hockey/nhl', 'football/college-football', 'basketball/mens-college-basketball', 'racing/f1', 'mma/ufc', 'soccer/usa.1', 'soccer/eng.1', 'soccer/uefa.champions', 'basketball/wnba', 'soccer/mex.1', 'soccer/esp.1', 'soccer/ita.1', 'soccer/ger.1', 'soccer/fra.1', 'soccer/uefa.europa', 'soccer/eng.2', 'soccer/ned.1', 'soccer/por.1', 'soccer/sco.1'];
+  const US = ['football/nfl', 'basketball/nba', 'baseball/mlb', 'hockey/nhl', 'football/college-football', 'basketball/mens-college-basketball', 'racing/f1', 'mma/ufc', 'soccer/usa.1', 'soccer/eng.1', 'soccer/uefa.champions', 'basketball/wnba', 'soccer/mex.1', 'soccer/esp.1', 'soccer/ita.1', 'soccer/ger.1', 'soccer/fra.1', 'soccer/uefa.europa', 'soccer/eng.2', 'soccer/ned.1', 'soccer/por.1', 'soccer/sco.1', 'cricket'];
   const WORLD = ['soccer/eng.1', 'soccer/uefa.champions', 'soccer/esp.1', 'racing/f1', 'basketball/nba', 'soccer/ita.1', 'soccer/ger.1', 'soccer/fra.1', 'mma/ufc', 'football/nfl', 'soccer/uefa.europa', 'baseball/mlb', 'hockey/nhl', 'soccer/usa.1', 'soccer/mex.1', 'soccer/ned.1', 'soccer/por.1', 'soccer/eng.2', 'soccer/sco.1', 'basketball/wnba', 'football/college-football', 'basketball/mens-college-basketball'];
-  const SPORT = { af: 'American football', bb: 'Basketball', ih: 'Ice hockey', base: 'Baseball', fb: 'Football', mma: 'Fight sports', mot: 'Motorsport' };
+  WORLD.splice(WORLD.indexOf('mma/ufc'), 0, 'cricket');
+  const SPORT = { af: 'American football', bb: 'Basketball', ih: 'Ice hockey', base: 'Baseball', fb: 'Football', mma: 'Fight sports', mot: 'Motorsport', cr: 'Cricket' };
   /* field lines, drawn in a 320 x 180 box */
   const yard = []; for (let x = 40; x <= 280; x += 24) yard.push(`M${x} 20v140`);
   const hash = []; for (let x = 52; x < 280; x += 24) hash.push(`M${x} 66v6M${x} 108v6`);
@@ -57,6 +62,7 @@
     base: '<path d="M160 168 98 106l62-62 62 62z"/><path d="M160 168 30 38M160 168 290 38"/><path d="M30 38A184 184 0 0 1 290 38" opacity=".8"/><circle cx="160" cy="112" r="9"/><path d="M155 163h10v10h-10zM93 101h10v10H93zM155 39h10v10h-10zM217 101h10v10h-10z" fill="currentColor" fill-opacity=".35"/>',
     fb: '<rect x="10" y="18" width="300" height="144" rx="2"/><path d="M160 18v144"/><circle cx="160" cy="90" r="24"/><circle cx="160" cy="90" r="2.5" fill="currentColor"/><path d="M10 48h46v84H10M10 70h16v40H10M310 48h-46v84h46M310 70h-16v40h16"/><path d="M56 76a16 16 0 0 1 0 28M264 76a16 16 0 0 0 0 28"/>',
     mma: '<path d="M131 20h58l41 41v58l-41 41h-58l-41-41V61z"/><path d="M135 30h50l35 35v50l-35 35h-50l-35-35V65z" opacity=".7"/><path d="M160 20v10M160 150v10M90 90h10M220 90h10" opacity=".7"/>',
+    cr: '<ellipse cx="160" cy="90" rx="150" ry="80"/><ellipse cx="160" cy="90" rx="86" ry="52" stroke-dasharray="5 6" opacity=".7"/><rect x="150" y="62" width="20" height="56" fill="currentColor" fill-opacity=".1"/><path d="M146 70h28M146 110h28"/><path d="M156 64v-6M160 64v-6M164 64v-6M156 116v6M160 116v6M164 116v6" stroke-width="2"/>',
     mot: '<path d="M-10 150C40 150 60 60 120 60s70 70 120 70 60-80 100-80" stroke-width="16" stroke-opacity=".35" stroke-linecap="round"/><path d="M-10 150C40 150 60 60 120 60s70 70 120 70 60-80 100-80" stroke-dasharray="6 8"/><path d="M262 14h12v12h-12zM286 14h12v12h-12zM274 26h12v12h-12zM298 26h12v12h-12zM262 38h12v12h-12zM286 38h12v12h-12z" fill="currentColor" fill-opacity=".45" stroke="none"/>',
   };
   const SR = window.MkSportsRow = {
@@ -69,7 +75,7 @@
     /* leagues in season first, the viewer's country first in each group, then the base order */
     list(all) {
       const r = this.region(), base = r === 'us' || r === 'ca' ? US : WORLD, m = new Date().getMonth() + 1, hide = all ? [] : this.hidden();
-      const near = (lg) => (lg[5] && lg[5] === r ? 0 : 1);
+      const near = (lg) => (Array.isArray(lg[5]) ? (lg[5].indexOf(r) >= 0 ? -1 : 1) : (lg[5] && lg[5] === r ? 0 : 1));
       return L.filter((lg) => hide.indexOf(lg[0]) < 0).sort((a, b) => ((this.inSeason(b, m) ? 1 : 0) - (this.inSeason(a, m) ? 1 : 0)) || (near(a) - near(b)) || (base.indexOf(a[0]) - base.indexOf(b[0])));
     },
     tile(lg, i) {
@@ -146,7 +152,7 @@
         const want = this.list();
         // no date asked: the feed answers with each league's current game day, so a late game still counts after midnight
         // three at a time, the tags filling in as answers come; stops early if a title opens over Home
-        const one = (lg) => SportsPlus.j(`${SportsPlus.API}${lg[0]}/scoreboard`).then((d) => { this.live[lg[0]] = (d.events || []).some((e) => e && e.status && e.status.type && e.status.type.state === 'in'); this.paint(); }, () => { /* this league keeps its tag */ });
+        const one = (lg) => (lg[0] === 'cricket' && SportsPlus.cricket ? SportsPlus.cricket(0).then((gs) => ({ events: gs.map((g) => ({ status: { type: { state: g.state } } })) })) : SportsPlus.j(`${SportsPlus.API}${lg[0]}/scoreboard`)).then((d) => { this.live[lg[0]] = (d.events || []).some((e) => e && e.status && e.status.type && e.status.type.state === 'in'); this.paint(); }, () => { /* this league keeps its tag */ });
         let i = 0; const lane = () => (i < want.length && this.quiet() ? one(want[i++]).then(lane) : Promise.resolve());
         Promise.all([lane(), lane(), lane()]).then(() => { this.busy = false; if (i < want.length) this.at = 0; });
       };

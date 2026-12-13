@@ -737,7 +737,7 @@ const SportsPlus = {
   API: 'https://site.web.api.espn.com/apis/site/v2/sports/', STAND: 'https://site.web.api.espn.com/apis/v2/sports/',
   LEAGUES: [['football/nfl', 'NFL'], ['basketball/nba', 'NBA'], ['hockey/nhl', 'NHL'], ['baseball/mlb', 'MLB'], ['basketball/wnba', 'WNBA'], ['football/college-football', 'College football'], ['basketball/mens-college-basketball', 'College basketball'],
     ['soccer/eng.1', 'Premier League'], ['soccer/esp.1', 'LaLiga'], ['soccer/ita.1', 'Serie A'], ['soccer/ger.1', 'Bundesliga'], ['soccer/fra.1', 'Ligue 1'], ['soccer/uefa.champions', 'Champions League'], ['soccer/uefa.europa', 'Europa League'], ['soccer/usa.1', 'MLS'], ['soccer/mex.1', 'Liga MX'], ['soccer/eng.2', 'Championship'], ['soccer/ned.1', 'Eredivisie'], ['soccer/por.1', 'Primeira Liga'], ['soccer/sco.1', 'Scottish Premiership'],
-    ['mma/ufc', 'UFC'], ['racing/f1', 'Formula 1']],
+    ['mma/ufc', 'UFC'], ['racing/f1', 'Formula 1'], ['cricket', 'Cricket']],
   st: { lg: 'football/nfl', tab: 'games', day: 0 }, games: [], at: 0, seen: {},
   follows() { return Store.get('sportsFollow', []) || []; },
   follow(t) { const l = this.follows(), on = l.some((x) => x.id === t.id); Store.set('sportsFollow', on ? l.filter((x) => x.id !== t.id) : [...l, t].slice(0, 40)); toast(on ? `${t.name} unfollowed` : `Following ${t.name}. You'll get score alerts while MKCinema is open.`, 'ok', 3200, 'spf'); if (!on && !IS_TV) { try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); } catch (e) { /* no notifications */ } } this.watch(); return !on; },
@@ -752,7 +752,25 @@ const SportsPlus = {
     const cs = c.competitors || [], home = cs.find((x) => x.homeAway === 'home') || cs[0], away = cs.find((x) => x.homeAway === 'away') || cs[1];
     return { id: ev.id, lg, name: ev.shortName || ev.name, date: new Date(ev.date).getTime(), state: st.state || 'pre', detail: st.shortDetail || st.detail || '', home: this.team(home), away: this.team(away), nets: (c.broadcasts || []).flatMap((b) => b.names || []), venue: (c.venue && c.venue.fullName) || '' };
   },
-  async scoreboard(lg, off) { const d = await this.j(`${this.API}${lg}/scoreboard?dates=${this.ymd(off)}`); return (d.events || []).map((e) => this.game(e, lg)).filter((g) => g && g.home && g.away); },
+  async scoreboard(lg, off) { if (lg === 'cricket') return this.cricket(off); const d = await this.j(`${this.API}${lg}/scoreboard?dates=${this.ymd(off)}`); return (d.events || []).map((e) => this.game(e, lg)).filter((g) => g && g.home && g.away); },
+  /* 3.30.1 cricket: matches run in series and tours, not one league, so the feed's list of current matches (every series)
+     stands in for a scoreboard. A game keeps lg 'cricket' for the lists and its series in path, for its own page.
+     Scores show the latest innings (185/4); a match lasting days shows on each of its days. */
+  CRICKET: 'https://site.web.api.espn.com/apis/personalized/v2/scoreboard/header?sport=cricket',
+  runs(s) { return String(s == null ? '' : s).split('&').pop().replace(/\([^)]*\)/g, '').trim(); },
+  async cricket(off) {
+    const d = await this.j(this.CRICKET), out = [], day = new Date(); day.setHours(0, 0, 0, 0); day.setDate(day.getDate() + off);
+    const a = day.getTime(), b = a + 864e5;
+    (((d.sports || [])[0] || {}).leagues || []).forEach((l) => (l.events || []).forEach((e) => {
+      const st = (e.fullStatus && e.fullStatus.type) || {}, state = st.state || e.status || 'pre', t0 = new Date(e.date).getTime(), t1 = e.endDate ? new Date(e.endDate).getTime() : t0 + 8 * 3600e3;
+      if (!(state === 'in' && off === 0) && !(t0 < b && t1 >= a)) return;
+      const cs = e.competitors || [], h = cs.find((c) => c.homeAway === 'home') || cs[0], w = cs.find((c) => c.homeAway === 'away') || cs[1];
+      if (!h || !w || out.some((x) => x.id === e.id)) return;
+      const tm = (c) => ({ id: `${c.id || ''}`, name: c.displayName || c.name || '', short: c.abbreviation || c.displayName || '', abbr: c.abbreviation || '', logo: c.logo || '', color: String(c.color || '2a2a30').replace('#', ''), score: this.runs(c.score), full: String(c.score || '').trim(), win: !!c.winner, rec: '' });
+      out.push({ id: `${e.id}`, lg: 'cricket', path: `cricket/${l.id}`, name: e.shortName || e.name, date: t0, state, detail: (state === 'post' ? e.summary : st.shortDetail) || e.summary || '', home: tm(h), away: tm(w), nets: [], venue: e.location || '' });
+    }));
+    return out;
+  },
   async standings(lg) {
     const d = await this.j(`${this.STAND}${lg}/standings`), groups = (d.children && d.children.length ? d.children : [d]).filter((g) => g.standings);
     return groups.map((g) => ({ name: g.name, rows: (g.standings.entries || []).map((e) => { const s = {}; (e.stats || []).forEach((x) => { s[x.name] = x.displayValue; }); return { t: this.team({ team: e.team }), s }; }).sort((a, b) => (Number(a.s.rank || a.s.playoffSeed || 99) - Number(b.s.rank || b.s.playoffSeed || 99)) || (parseFloat(b.s.winPercent || b.s.points || 0) - parseFloat(a.s.winPercent || a.s.points || 0))) }));
@@ -809,7 +827,7 @@ const SportsPlus = {
   async gamePage(g) {
     const box = X8.body('sportsPlus'); if (!box) return;
     const body = $('.spx-body', box); body.innerHTML = '<div class="status-line"><span class="spin"></span>Loading the game…</div>';
-    let d = {}; try { d = await this.j(`${this.API}${g.lg}/summary?event=${g.id}`); } catch (e) { /* header only */ }
+    let d = {}; try { d = await this.j(`${this.API}${g.path || g.lg}/summary?event=${g.id}`); } catch (e) { /* header only */ }
     const live = g.state === 'in', post = g.state === 'post';
     const fb = (t) => `<button class="chip spx-fb${this.isF(t.id) ? ' on' : ''}" type="button" data-nav data-spxf="${esc(JSON.stringify({ id: t.id, name: t.name, logo: t.logo, lg: g.lg }))}"><i data-lucide="star"></i>${this.isF(t.id) ? 'Following' : 'Follow'}</button>`;
     const side = (t) => `<div class="spx-bt">${t.logo ? `<img src="${esc(t.logo)}" alt="">` : ''}<b>${esc(t.name)}</b><small>${esc(t.rec)}</small>${fb(t)}</div>`;

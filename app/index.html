@@ -57056,7 +57056,7 @@ const SportsPlus = {
   API: 'https://site.web.api.espn.com/apis/site/v2/sports/', STAND: 'https://site.web.api.espn.com/apis/v2/sports/',
   LEAGUES: [['football/nfl', 'NFL'], ['basketball/nba', 'NBA'], ['hockey/nhl', 'NHL'], ['baseball/mlb', 'MLB'], ['basketball/wnba', 'WNBA'], ['football/college-football', 'College football'], ['basketball/mens-college-basketball', 'College basketball'],
     ['soccer/eng.1', 'Premier League'], ['soccer/esp.1', 'LaLiga'], ['soccer/ita.1', 'Serie A'], ['soccer/ger.1', 'Bundesliga'], ['soccer/fra.1', 'Ligue 1'], ['soccer/uefa.champions', 'Champions League'], ['soccer/uefa.europa', 'Europa League'], ['soccer/usa.1', 'MLS'], ['soccer/mex.1', 'Liga MX'], ['soccer/eng.2', 'Championship'], ['soccer/ned.1', 'Eredivisie'], ['soccer/por.1', 'Primeira Liga'], ['soccer/sco.1', 'Scottish Premiership'],
-    ['mma/ufc', 'UFC'], ['racing/f1', 'Formula 1']],
+    ['mma/ufc', 'UFC'], ['racing/f1', 'Formula 1'], ['cricket', 'Cricket']],
   st: { lg: 'football/nfl', tab: 'games', day: 0 }, games: [], at: 0, seen: {},
   follows() { return Store.get('sportsFollow', []) || []; },
   follow(t) { const l = this.follows(), on = l.some((x) => x.id === t.id); Store.set('sportsFollow', on ? l.filter((x) => x.id !== t.id) : [...l, t].slice(0, 40)); toast(on ? `${t.name} unfollowed` : `Following ${t.name}. You'll get score alerts while MKCinema is open.`, 'ok', 3200, 'spf'); if (!on && !IS_TV) { try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); } catch (e) { /* no notifications */ } } this.watch(); return !on; },
@@ -57071,7 +57071,25 @@ const SportsPlus = {
     const cs = c.competitors || [], home = cs.find((x) => x.homeAway === 'home') || cs[0], away = cs.find((x) => x.homeAway === 'away') || cs[1];
     return { id: ev.id, lg, name: ev.shortName || ev.name, date: new Date(ev.date).getTime(), state: st.state || 'pre', detail: st.shortDetail || st.detail || '', home: this.team(home), away: this.team(away), nets: (c.broadcasts || []).flatMap((b) => b.names || []), venue: (c.venue && c.venue.fullName) || '' };
   },
-  async scoreboard(lg, off) { const d = await this.j(`${this.API}${lg}/scoreboard?dates=${this.ymd(off)}`); return (d.events || []).map((e) => this.game(e, lg)).filter((g) => g && g.home && g.away); },
+  async scoreboard(lg, off) { if (lg === 'cricket') return this.cricket(off); const d = await this.j(`${this.API}${lg}/scoreboard?dates=${this.ymd(off)}`); return (d.events || []).map((e) => this.game(e, lg)).filter((g) => g && g.home && g.away); },
+  /* 3.30.1 cricket: matches run in series and tours, not one league, so the feed's list of current matches (every series)
+     stands in for a scoreboard. A game keeps lg 'cricket' for the lists and its series in path, for its own page.
+     Scores show the latest innings (185/4); a match lasting days shows on each of its days. */
+  CRICKET: 'https://site.web.api.espn.com/apis/personalized/v2/scoreboard/header?sport=cricket',
+  runs(s) { return String(s == null ? '' : s).split('&').pop().replace(/\([^)]*\)/g, '').trim(); },
+  async cricket(off) {
+    const d = await this.j(this.CRICKET), out = [], day = new Date(); day.setHours(0, 0, 0, 0); day.setDate(day.getDate() + off);
+    const a = day.getTime(), b = a + 864e5;
+    (((d.sports || [])[0] || {}).leagues || []).forEach((l) => (l.events || []).forEach((e) => {
+      const st = (e.fullStatus && e.fullStatus.type) || {}, state = st.state || e.status || 'pre', t0 = new Date(e.date).getTime(), t1 = e.endDate ? new Date(e.endDate).getTime() : t0 + 8 * 3600e3;
+      if (!(state === 'in' && off === 0) && !(t0 < b && t1 >= a)) return;
+      const cs = e.competitors || [], h = cs.find((c) => c.homeAway === 'home') || cs[0], w = cs.find((c) => c.homeAway === 'away') || cs[1];
+      if (!h || !w || out.some((x) => x.id === e.id)) return;
+      const tm = (c) => ({ id: `${c.id || ''}`, name: c.displayName || c.name || '', short: c.abbreviation || c.displayName || '', abbr: c.abbreviation || '', logo: c.logo || '', color: String(c.color || '2a2a30').replace('#', ''), score: this.runs(c.score), full: String(c.score || '').trim(), win: !!c.winner, rec: '' });
+      out.push({ id: `${e.id}`, lg: 'cricket', path: `cricket/${l.id}`, name: e.shortName || e.name, date: t0, state, detail: (state === 'post' ? e.summary : st.shortDetail) || e.summary || '', home: tm(h), away: tm(w), nets: [], venue: e.location || '' });
+    }));
+    return out;
+  },
   async standings(lg) {
     const d = await this.j(`${this.STAND}${lg}/standings`), groups = (d.children && d.children.length ? d.children : [d]).filter((g) => g.standings);
     return groups.map((g) => ({ name: g.name, rows: (g.standings.entries || []).map((e) => { const s = {}; (e.stats || []).forEach((x) => { s[x.name] = x.displayValue; }); return { t: this.team({ team: e.team }), s }; }).sort((a, b) => (Number(a.s.rank || a.s.playoffSeed || 99) - Number(b.s.rank || b.s.playoffSeed || 99)) || (parseFloat(b.s.winPercent || b.s.points || 0) - parseFloat(a.s.winPercent || a.s.points || 0))) }));
@@ -57128,7 +57146,7 @@ const SportsPlus = {
   async gamePage(g) {
     const box = X8.body('sportsPlus'); if (!box) return;
     const body = $('.spx-body', box); body.innerHTML = '<div class="status-line"><span class="spin"></span>Loading the game…</div>';
-    let d = {}; try { d = await this.j(`${this.API}${g.lg}/summary?event=${g.id}`); } catch (e) { /* header only */ }
+    let d = {}; try { d = await this.j(`${this.API}${g.path || g.lg}/summary?event=${g.id}`); } catch (e) { /* header only */ }
     const live = g.state === 'in', post = g.state === 'post';
     const fb = (t) => `<button class="chip spx-fb${this.isF(t.id) ? ' on' : ''}" type="button" data-nav data-spxf="${esc(JSON.stringify({ id: t.id, name: t.name, logo: t.logo, lg: g.lg }))}"><i data-lucide="star"></i>${this.isF(t.id) ? 'Following' : 'Follow'}</button>`;
     const side = (t) => `<div class="spx-bt">${t.logo ? `<img src="${esc(t.logo)}" alt="">` : ''}<b>${esc(t.name)}</b><small>${esc(t.rec)}</small>${fb(t)}</div>`;
@@ -62292,7 +62310,8 @@ html:not(.tv):not(.lite) .sr-tile:hover .sr-art{transform:scale(1.06) translate(
    A tile opens the Sports match centre on that league: its games, live scores, tables, and Watch, which finds the
    game on the person's own channels. MKCinema ships no streams; scores come from the public scoreboard feed the
    match centre already uses. Pictures are drawn here (field lines per sport), no league logos.
-   - Leagues in season come first; leagues of the viewer's own country come first in that group.
+   - Leagues in season come first; leagues of the viewer's own country come first in that group (cricket first of all
+     where cricket is the big sport).
    - A Live tag shows on a league with a game on now (any league shown, in season or not). Checked only while the row is on screen, at most every
      5 minutes, after the lazy Sports code is in, never in Snappy mode.
    - Choose (the sliders button) hides single leagues (CFG.srHide, synced with the account).
@@ -62308,7 +62327,8 @@ html:not(.tv):not(.lite) .sr-tile:hover .sr-art{transform:scale(1.06) translate(
   const ok = (fn, d) => { try { return fn(); } catch (e) { return d; } };
   const h = (s) => ok(() => esc(s), String(s == null ? '' : s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`));
   const lite = () => document.documentElement.classList.contains('lite');
-  /* [scoreboard path, name, sport, colour, months in season, country] */
+  /* [scoreboard path, name, sport, colour, months in season, country (or a list of countries)] */
+  const CRICKET_LANDS = ['in', 'pk', 'bd', 'lk', 'af', 'np', 'au', 'nz', 'za', 'zw', 'gb', 'ie', 'ae', 'jm', 'tt', 'bb', 'gy'];
   const L = [
     ['football/nfl', 'NFL', 'af', '#1f3a7c', [9, 10, 11, 12, 1, 2], 'us'],
     ['basketball/nba', 'NBA', 'bb', '#a3441d', [10, 11, 12, 1, 2, 3, 4, 5, 6], 'us'],
@@ -62332,11 +62352,14 @@ html:not(.tv):not(.lite) .sr-tile:hover .sr-art{transform:scale(1.06) translate(
     ['soccer/ned.1', 'Eredivisie', 'fb', '#ac521c', [8, 9, 10, 11, 12, 1, 2, 3, 4, 5], 'nl'],
     ['soccer/por.1', 'Primeira Liga', 'fb', '#105a3e', [8, 9, 10, 11, 12, 1, 2, 3, 4, 5], 'pt'],
     ['soccer/sco.1', 'Scottish Premiership', 'fb', '#2b306e', [8, 9, 10, 11, 12, 1, 2, 3, 4, 5], 'gb'],
+    // 3.30.1: cricket is played all year somewhere; it leads in the countries that play it most
+    ['cricket', 'Cricket', 'cr', '#2f5f22', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], CRICKET_LANDS],
   ];
   /* most watched first; outside the US and Canada football leads */
-  const US = ['football/nfl', 'basketball/nba', 'baseball/mlb', 'hockey/nhl', 'football/college-football', 'basketball/mens-college-basketball', 'racing/f1', 'mma/ufc', 'soccer/usa.1', 'soccer/eng.1', 'soccer/uefa.champions', 'basketball/wnba', 'soccer/mex.1', 'soccer/esp.1', 'soccer/ita.1', 'soccer/ger.1', 'soccer/fra.1', 'soccer/uefa.europa', 'soccer/eng.2', 'soccer/ned.1', 'soccer/por.1', 'soccer/sco.1'];
+  const US = ['football/nfl', 'basketball/nba', 'baseball/mlb', 'hockey/nhl', 'football/college-football', 'basketball/mens-college-basketball', 'racing/f1', 'mma/ufc', 'soccer/usa.1', 'soccer/eng.1', 'soccer/uefa.champions', 'basketball/wnba', 'soccer/mex.1', 'soccer/esp.1', 'soccer/ita.1', 'soccer/ger.1', 'soccer/fra.1', 'soccer/uefa.europa', 'soccer/eng.2', 'soccer/ned.1', 'soccer/por.1', 'soccer/sco.1', 'cricket'];
   const WORLD = ['soccer/eng.1', 'soccer/uefa.champions', 'soccer/esp.1', 'racing/f1', 'basketball/nba', 'soccer/ita.1', 'soccer/ger.1', 'soccer/fra.1', 'mma/ufc', 'football/nfl', 'soccer/uefa.europa', 'baseball/mlb', 'hockey/nhl', 'soccer/usa.1', 'soccer/mex.1', 'soccer/ned.1', 'soccer/por.1', 'soccer/eng.2', 'soccer/sco.1', 'basketball/wnba', 'football/college-football', 'basketball/mens-college-basketball'];
-  const SPORT = { af: 'American football', bb: 'Basketball', ih: 'Ice hockey', base: 'Baseball', fb: 'Football', mma: 'Fight sports', mot: 'Motorsport' };
+  WORLD.splice(WORLD.indexOf('mma/ufc'), 0, 'cricket');
+  const SPORT = { af: 'American football', bb: 'Basketball', ih: 'Ice hockey', base: 'Baseball', fb: 'Football', mma: 'Fight sports', mot: 'Motorsport', cr: 'Cricket' };
   /* field lines, drawn in a 320 x 180 box */
   const yard = []; for (let x = 40; x <= 280; x += 24) yard.push(`M${x} 20v140`);
   const hash = []; for (let x = 52; x < 280; x += 24) hash.push(`M${x} 66v6M${x} 108v6`);
@@ -62347,6 +62370,7 @@ html:not(.tv):not(.lite) .sr-tile:hover .sr-art{transform:scale(1.06) translate(
     base: '<path d="M160 168 98 106l62-62 62 62z"/><path d="M160 168 30 38M160 168 290 38"/><path d="M30 38A184 184 0 0 1 290 38" opacity=".8"/><circle cx="160" cy="112" r="9"/><path d="M155 163h10v10h-10zM93 101h10v10H93zM155 39h10v10h-10zM217 101h10v10h-10z" fill="currentColor" fill-opacity=".35"/>',
     fb: '<rect x="10" y="18" width="300" height="144" rx="2"/><path d="M160 18v144"/><circle cx="160" cy="90" r="24"/><circle cx="160" cy="90" r="2.5" fill="currentColor"/><path d="M10 48h46v84H10M10 70h16v40H10M310 48h-46v84h46M310 70h-16v40h16"/><path d="M56 76a16 16 0 0 1 0 28M264 76a16 16 0 0 0 0 28"/>',
     mma: '<path d="M131 20h58l41 41v58l-41 41h-58l-41-41V61z"/><path d="M135 30h50l35 35v50l-35 35h-50l-35-35V65z" opacity=".7"/><path d="M160 20v10M160 150v10M90 90h10M220 90h10" opacity=".7"/>',
+    cr: '<ellipse cx="160" cy="90" rx="150" ry="80"/><ellipse cx="160" cy="90" rx="86" ry="52" stroke-dasharray="5 6" opacity=".7"/><rect x="150" y="62" width="20" height="56" fill="currentColor" fill-opacity=".1"/><path d="M146 70h28M146 110h28"/><path d="M156 64v-6M160 64v-6M164 64v-6M156 116v6M160 116v6M164 116v6" stroke-width="2"/>',
     mot: '<path d="M-10 150C40 150 60 60 120 60s70 70 120 70 60-80 100-80" stroke-width="16" stroke-opacity=".35" stroke-linecap="round"/><path d="M-10 150C40 150 60 60 120 60s70 70 120 70 60-80 100-80" stroke-dasharray="6 8"/><path d="M262 14h12v12h-12zM286 14h12v12h-12zM274 26h12v12h-12zM298 26h12v12h-12zM262 38h12v12h-12zM286 38h12v12h-12z" fill="currentColor" fill-opacity=".45" stroke="none"/>',
   };
   const SR = window.MkSportsRow = {
@@ -62359,7 +62383,7 @@ html:not(.tv):not(.lite) .sr-tile:hover .sr-art{transform:scale(1.06) translate(
     /* leagues in season first, the viewer's country first in each group, then the base order */
     list(all) {
       const r = this.region(), base = r === 'us' || r === 'ca' ? US : WORLD, m = new Date().getMonth() + 1, hide = all ? [] : this.hidden();
-      const near = (lg) => (lg[5] && lg[5] === r ? 0 : 1);
+      const near = (lg) => (Array.isArray(lg[5]) ? (lg[5].indexOf(r) >= 0 ? -1 : 1) : (lg[5] && lg[5] === r ? 0 : 1));
       return L.filter((lg) => hide.indexOf(lg[0]) < 0).sort((a, b) => ((this.inSeason(b, m) ? 1 : 0) - (this.inSeason(a, m) ? 1 : 0)) || (near(a) - near(b)) || (base.indexOf(a[0]) - base.indexOf(b[0])));
     },
     tile(lg, i) {
@@ -62436,7 +62460,7 @@ html:not(.tv):not(.lite) .sr-tile:hover .sr-art{transform:scale(1.06) translate(
         const want = this.list();
         // no date asked: the feed answers with each league's current game day, so a late game still counts after midnight
         // three at a time, the tags filling in as answers come; stops early if a title opens over Home
-        const one = (lg) => SportsPlus.j(`${SportsPlus.API}${lg[0]}/scoreboard`).then((d) => { this.live[lg[0]] = (d.events || []).some((e) => e && e.status && e.status.type && e.status.type.state === 'in'); this.paint(); }, () => { /* this league keeps its tag */ });
+        const one = (lg) => (lg[0] === 'cricket' && SportsPlus.cricket ? SportsPlus.cricket(0).then((gs) => ({ events: gs.map((g) => ({ status: { type: { state: g.state } } })) })) : SportsPlus.j(`${SportsPlus.API}${lg[0]}/scoreboard`)).then((d) => { this.live[lg[0]] = (d.events || []).some((e) => e && e.status && e.status.type && e.status.type.state === 'in'); this.paint(); }, () => { /* this league keeps its tag */ });
         let i = 0; const lane = () => (i < want.length && this.quiet() ? one(want[i++]).then(lane) : Promise.resolve());
         Promise.all([lane(), lane(), lane()]).then(() => { this.busy = false; if (i < want.length) this.at = 0; });
       };
@@ -65920,7 +65944,7 @@ html.lite .slv-fade,html.tv .slv-fade{animation:none}
     async summary(g, force) {
       const c = this.sums[g.id];
       if (!force && c && Date.now() - c.at < (g.state === 'in' ? 25e3 : 10 * 60e3)) return c.d;
-      try { const d = await SP().j(`${SP().API}${g.lg}/summary?event=${encodeURIComponent(g.id)}`); this.sums[g.id] = { at: Date.now(), d }; return d; } catch (e) { if (c && c.d) return c.d; this.sums[g.id] = { at: Date.now(), d: null, fail: 1 }; return null; }
+      try { const d = await SP().j(`${SP().API}${g.path || g.lg}/summary?event=${encodeURIComponent(g.id)}`); this.sums[g.id] = { at: Date.now(), d }; return d; } catch (e) { if (c && c.d) return c.d; this.sums[g.id] = { at: Date.now(), d: null, fail: 1 }; return null; }
     },
     sum(g) { const c = g && this.sums[g.id]; return c ? c.d : null; },
     failed(g) { const c = g && this.sums[g.id]; return !!(c && c.fail && !c.d); },
@@ -66008,6 +66032,8 @@ html.lite .slv-fade,html.tv .slv-fade{animation:none}
       try { const f = (sum.lastFiveGames || []).find((x) => String(x.team && x.team.id) === String(id)); const r = ((f && f.events) || []).map((e) => e.gameResult).filter(Boolean).slice(0, 5); return r.length ? `<div class="slv-form">${r.map((x) => `<i class="${E(x)}">${E(x)}</i>`).join('')}</div>` : ''; } catch (e) { return ''; }
     },
     periods(g, sum) {
+      // 3.30.1 cricket: each side's innings as the feed writes them (379 & 185/4 (63 ov)), not period scores
+      if (g && g.lg === 'cricket') { if (this.hide()) return ''; const t = [g.home, g.away].filter((x) => x && x.full); return t.length ? `<div class="slv-per">${t.map((x) => `<div translate="no">${E(x.short || x.name)}<b>${E(x.full)}</b></div>`).join('')}</div>` : ''; }
       try {
         const cs = sum.header.competitions[0].competitors, h = cs.find((x) => x.homeAway === 'home'), a = cs.find((x) => x.homeAway === 'away');
         const hl = (h.linescores || []).map((x) => x.displayValue), al = (a.linescores || []).map((x) => x.displayValue); if (!hl.length || this.hide()) return '';

@@ -85,7 +85,7 @@
     async summary(g, force) {
       const c = this.sums[g.id];
       if (!force && c && Date.now() - c.at < (g.state === 'in' ? 25e3 : 10 * 60e3)) return c.d;
-      try { const d = await SP().j(`${SP().API}${g.lg}/summary?event=${encodeURIComponent(g.id)}`); this.sums[g.id] = { at: Date.now(), d }; return d; } catch (e) { if (c && c.d) return c.d; this.sums[g.id] = { at: Date.now(), d: null, fail: 1 }; return null; }
+      try { const d = await SP().j(`${SP().API}${g.path || g.lg}/summary?event=${encodeURIComponent(g.id)}`); this.sums[g.id] = { at: Date.now(), d }; return d; } catch (e) { if (c && c.d) return c.d; this.sums[g.id] = { at: Date.now(), d: null, fail: 1 }; return null; }
     },
     sum(g) { const c = g && this.sums[g.id]; return c ? c.d : null; },
     failed(g) { const c = g && this.sums[g.id]; return !!(c && c.fail && !c.d); },
@@ -173,6 +173,8 @@
       try { const f = (sum.lastFiveGames || []).find((x) => String(x.team && x.team.id) === String(id)); const r = ((f && f.events) || []).map((e) => e.gameResult).filter(Boolean).slice(0, 5); return r.length ? `<div class="slv-form">${r.map((x) => `<i class="${E(x)}">${E(x)}</i>`).join('')}</div>` : ''; } catch (e) { return ''; }
     },
     periods(g, sum) {
+      // 3.30.1 cricket: each side's innings as the feed writes them (379 & 185/4 (63 ov)), not period scores
+      if (g && g.lg === 'cricket') { if (this.hide()) return ''; const t = [g.home, g.away].filter((x) => x && x.full); return t.length ? `<div class="slv-per">${t.map((x) => `<div translate="no">${E(x.short || x.name)}<b>${E(x.full)}</b></div>`).join('')}</div>` : ''; }
       try {
         const cs = sum.header.competitions[0].competitors, h = cs.find((x) => x.homeAway === 'home'), a = cs.find((x) => x.homeAway === 'away');
         const hl = (h.linescores || []).map((x) => x.displayValue), al = (a.linescores || []).map((x) => x.displayValue); if (!hl.length || this.hide()) return '';

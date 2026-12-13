@@ -995,3 +995,10 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Files: src/app/js/mk-330-sports-row-sports-leagues-home.js, src/app/css/mk-330-sports-row-css-sports-leagues-home.css, src/app/index.html, src/app/js/mkc-28-big-screen-release.js (Networks.place places the row), app/i18n/*.json
 - Verified by: desktop, phone portrait and TV rigs (unminified, minified chrome69, lazy-split build): row placed after Universes, Live tags, tap opens league, TV remote OK/Back, Choose hides a league, Settings toggle removes the row, 0 page errors; es-check 0; smoke-web 4/4.
 - New UI text: What's new title/body and tour line only (in all 47 languages); the row reuses existing strings.
+
+### 2026-12-13 02:20 · Sports · Cricket in the Sports row and the Sports page (feature, owner request)
+- Status: added
+- What: Cricket tile (first in cricket countries) and a Cricket league in the Sports page. Cricket runs in series, not one league, so `SportsPlus.scoreboard('cricket')` reads the feed's list of current cricket matches (every series); games keep `lg: 'cricket'` and their series in `path`, which the summary calls now use (`g.path || g.lg`). The match header shows each side's innings line.
+- Files: src/app/js/mk-330-sports-row-sports-leagues-home.js, src/app/js/mkc-283-music-music-room-home.js, src/app/js/mk-296-sports-sports-match-centre.js, app/i18n/*.json
+- Verified by: computer (en-IN) and phone (en-US) rigs on unminified, minified and lazy-split builds: tile order, Live tag, 35 matches listed, match page summary, 0 page errors; es-check 0.
+- New UI text: What's new title/body only (47 languages).
