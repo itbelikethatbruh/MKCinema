@@ -105,8 +105,10 @@
       if (this.kids() || !this.on() || !this.list().length) { if (sec) sec.remove(); return; }
       if (!sec) sec = this.section();
       if (!sec.isConnected) {
-        rows.append(sec);
-        if (typeof SimpleHome !== 'undefined') ok(() => SimpleHome.tidy());
+        /* go straight to its own slot (after Universes) without re-sorting every other row */
+        const rk = (el) => ok(() => SimpleHome.rank(el, false), 20);
+        const at = [...rows.children].find((el) => el !== sec && rk(el) > 3.6);
+        rows.insertBefore(sec, at || null);
         if (typeof Arrange !== 'undefined') ok(() => Arrange.apply(true));
         if (ok(() => IS_TV, false) && typeof Nav !== 'undefined') ok(() => Nav.settle());
       }
