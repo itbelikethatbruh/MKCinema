@@ -1003,3 +1003,13 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: computer (en-IN) and phone (en-US) rigs on unminified, minified and lazy-split builds: tile order, Live tag, 35 matches listed, match page summary, 0 page errors; es-check 0.
 - New UI text: What's new title/body only (47 languages).
 - 2026-12-13 Sports row re-sorted all of Home when it arrived late: `MkSportsRow.place()` called `SimpleHome.tidy()`, which re-ranks every row, so a row added at the top just before (the open-check's New episodes row) was pushed to row 25 and the phone episode check tapped the wrong row on GitHub CI. Fixed: the Sports row now inserts itself straight into its slot (before the first row ranked after 3.6) and leaves the other rows alone. Checked: open-check phone episode/ep-cold/ep-next pass; row still sits after Universes on desktop, phone and TV.
+
+### 2026-12-13 23:10 · Sports match centre · a game the person's own addon lists had no Watch button (fixed)
+- Status: fixed
+- Symptom: a tester with a working NFL stream from a sports addon opened Home › Sports › NFL › the game: the score header showed only the pin button, and the stream was only reachable through the addon's own event page (sources at the bottom).
+- Root cause: `SportsLive.watch(g)` only searched TV playlists (network names and guide titles). The addon items `SportsHub` already collects for the Sports page were never matched to games.
+- Fix: `SportsLive.addonFor(g)` matches `SportsHub.items` from addons (not playlists) whose name names both teams in the same sport (a race or fight by a distinctive word of its own name and the same sport). They join the Watch list after playlist channels, so the header gets "Watch on <addon>"; Watch fetches that item's streams and plays the best one, or opens its page when none plays here. Split Screen stays for playlist channels only. Rollback: `localStorage['mkc:sportsAddonOff']='1'`.
+- Files: src/app/js/mk-296-sports-sports-match-centre.js
+- Verified by: rig with a fake sports addon + scoreboard (phone portrait, computer, TV; unminified and minified chrome69): Bengals v Chiefs gets "Watch on My Sports" in the header, plays in the MKCinema player; Lions v Bills (no addon item) gets none; 0 page errors; es-check 0; stub grep 0; smoke-web 4/4.
+- Risk: an addon that keeps last week's game with the same two teams would also match (no date in addon items). Names written only as abbreviations ("CIN vs KC") don't match.
+- New UI text: none
