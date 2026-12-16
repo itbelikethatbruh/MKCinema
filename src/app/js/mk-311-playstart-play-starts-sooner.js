@@ -14,6 +14,10 @@
   const off = (() => { try { return localStorage.getItem('mkc:playStartOff') === '1'; } catch (e) { return false; } })();
   const on = () => !off && CFG.earlyPlay !== false;
   const GRACE = 1200, MEMO_CAP = 8000;
+  // Fix D: while waiting for the remembered copy (!r.mine), another ready pick is already on screen. Cap that wait at ~3 s
+  // instead of 8 s so a slow addon holding the list does not delay the start; with nothing ready yet (r === null) the tick
+  // loop has no cap anyway, so that behavior is unchanged.
+  const OTHER_CAP = 3000;
   const count = (k, cap) => { try { Health.add(k, cap); } catch (e) { /* counts off */ } };
   const bucket = (ms) => { const s = ms / 1000; return s < 2 ? '0-2s' : s < 5 ? '2-5s' : s < 10 ? '5-10s' : s < 30 ? '10-30s' : '30s+'; };
   const log = (m) => { try { MKLog.add('info', `play start: ${m}`); } catch (e) { /* no log */ } };
@@ -61,7 +65,7 @@
       if (r) {
         if (!seen) seen = Date.now();
         const w = Date.now() - seen;
-        if (w >= GRACE && (r.mine || w >= MEMO_CAP)) { log(`started with ${list().length} sources before every addon answered${r.mine ? '' : ' (remembered copy not there)'}`); return end(true); }
+        if (w >= GRACE && (r.mine || w >= Math.min(MEMO_CAP, OTHER_CAP))) { log(`started with ${list().length} sources before every addon answered${r.mine ? '' : ' (remembered copy not there)'}`); return end(true); }
       }
       setTimeout(tick, 100);
     };

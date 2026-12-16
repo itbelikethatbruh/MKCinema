@@ -208,8 +208,8 @@ showUpNext = function () {
    A source that has not loaded anything after 3.5 s, or that errors, is swapped for the next best one automatically.
    A source that stalls for 12 s mid-film is swapped at the same timestamp. Each source is tried once per episode. */
 const Failover = {
-  t: 0, stallT: 0, healT: 0, tried: new Set(), key: '',
-  clear() { clearTimeout(this.t); clearTimeout(this.stallT); clearTimeout(this.healT); },
+  t: 0, stallT: 0, healT: 0, metaT: 0, tried: new Set(), key: '',
+  clear() { clearTimeout(this.t); clearTimeout(this.stallT); clearTimeout(this.healT); clearTimeout(this.metaT); },
   arm(stream) {
     this.clear();
     const key = P.ctx ? (P.ctx.video ? P.ctx.video.id : P.ctx.meta.id) : '';
@@ -220,6 +220,12 @@ const Failover = {
     this.t = setTimeout(() => {
       if (P.stream === stream && !$('#player').hidden && video.readyState < 1 && $('#pMsg').hidden) this.next(stream, 'did not start within 3.5 s', P.startAt || 0);
     }, 3500);
+    // post-metadata stall watchdog: loadedmetadata clears the timer above even when no picture ever shows, so a source that
+    // loads metadata and then stalls forever would never be swapped. Stay armed until playback actually starts (the playing event, which clears this timer)
+    this.metaT = setTimeout(() => {
+      if (P.stream !== stream || $('#player').hidden || video.paused) return;
+      this.next(stream, 'did not start within 8 s', P.startAt || 0);
+    }, 8000);
   },
   candidates(failed) {
     const list = visibleStreams((P.ctx && P.ctx.streams) || []).filter((s) => s._tel && s._tel.webReady && !s._tel.isTrailer && !s._tel.is3d && s._tel.cached !== false && !this.tried.has(s));
@@ -306,6 +312,10 @@ video.addEventListener('waiting', () => {
 });
 ['playing', 'pause', 'seeking'].forEach((ev) => video.addEventListener(ev, () => clearTimeout(Failover.stallT)));
 video.addEventListener('playing', () => { clearTimeout(Failover.healT); clearTimeout(Failover.keepT); const s = P.stream; if (s) { s._mkOn = true; if (s._mkKeep) s._mkKeep.wait = false; } });
+// the start watchdog ends when playback starts or the viewer pauses it, and on player teardown; a stream switch re-arms via arm()
+video.addEventListener('playing', () => clearTimeout(Failover.metaT));
+video.addEventListener('pause', () => clearTimeout(Failover.metaT));
+if (typeof closePlayer === 'function' && !closePlayer._mkMetaClear) { const cpF = closePlayer; closePlayer = function () { clearTimeout(Failover.metaT); return cpF.apply(this, arguments); }; closePlayer._mkMetaClear = true; }
 video.addEventListener('loadedmetadata', () => clearTimeout(Failover.t));
 
 /* ---------------- Audio rescue: MKV files with EAC3, AC3, DTS or TrueHD audio play silently in browsers ----------------
