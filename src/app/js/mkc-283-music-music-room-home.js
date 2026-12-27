@@ -688,7 +688,7 @@ const Rate = {
 /* ---------------- Playback info: what is actually playing and how healthy the buffer is ---------------- */
 const PlayInfo = {
   on: false, t: 0,
-  toggle(v) { this.on = v == null ? !this.on : !!v; clearInterval(this.t); const b = $('#pInfo'); if (b) b.remove(); if (!this.on) return; this.draw(); this.t = setInterval(() => this.draw(), 1000); },
+  toggle(v) { this.on = v == null ? !this.on : !!v; clearInterval(this.t); this.t = 0; const b = $('#pInfo'); if (b) b.remove(); if (!this.on) return; this.draw(); if (this.on) this.t = setInterval(() => this.draw(), 1000); },
   draw() {
     const pl = $('#player'); if (!pl || pl.hidden) { this.toggle(false); return; }
     let box = $('#pInfo'); if (!box) { pl.insertAdjacentHTML('beforeend', '<div id="pInfo" class="p-info" role="status" aria-live="off"></div>'); box = $('#pInfo'); }
@@ -944,7 +944,7 @@ const ListsMgr = {
   const ps0 = progressSub; progressSub = function (p) { return ps0.apply(this, arguments) + Gap283.leftText(p); };
   // I in the player shows or hides Playback info
   document.addEventListener('keydown', (e) => { if ((e.key === 'i' || e.key === 'I') && !e.ctrlKey && !e.metaKey && !$('#player').hidden && !/INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || '')) { e.preventDefault(); PlayInfo.toggle(); } }, true);
-  COMMANDS.push({ label: 'Playback info', icon: 'activity', run: () => PlayInfo.toggle() });
+  COMMANDS.push({ label: 'Playback info', icon: 'activity', run: () => { if ($('#player').hidden) return toast('Start a film first'); PlayInfo.toggle(); } });
   COMMANDS.push({ label: 'What this device plays', icon: 'monitor-check', run: () => DevicePlays.open() });
   // Settings rows
   try {

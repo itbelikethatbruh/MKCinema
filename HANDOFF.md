@@ -1035,3 +1035,23 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: source review and node --check; network-dependent fixture test not verified.
 - Risk/rollback: an unreachable synthetic source is now a skipped playback step, not an unrelated playback result.
 - New UI text: none
+
+### 2026-12-27 06:21 UTC · Playback Info · Home command silently left a timer running
+- Status: fixed+verified (offline Chromium; live deployment not tested)
+- Symptom: desktop command palette's Playback info command was reported as a no-op on Dec 26. Invoking the toggle without an open player left an orphaned interval.
+- Root cause: PlayInfo.toggle() called draw(), which disabled the overlay for a hidden player, but the outer toggle still installed an interval after returning.
+- Fix: clear the timer ID, start a new interval only when still on, and use the existing Start a film first toast from the Home command.
+- Files: src/app/js/mkc-283-music-music-room-home.js, app/index.html
+- Commit: this branch
+- Verified by: isolated reproduction before (one orphan interval); tools/journey-regression-check.mjs and offline desktop/phone browser source and minified build: command shows message, interval stays off, open overlay starts interval, hiding player clears it.
+- Risk/rollback: no change when the film is playing. No new UI text.
+
+### 2026-12-27 06:21 UTC · Find a line · older subtitle request overwrote newer title
+- Status: fixed+verified (offline deterministic browser fixture; live deployment not tested)
+- Symptom: slow subtitles for one film could replace the script of another film opened meanwhile; typing while new data loaded could use the previous lines. A player command before stream selection could silently do nothing.
+- Root cause: Lines.openPlayer/openDetail wrote global state after awaiting requests without checking the active layer or request context; Lines.show reused the old search/list.
+- Fix: reset list/query/subtitle key on opening; ignore async results for replaced or closed contexts, handle cue errors, show existing toast when no film is ready.
+- Files: src/app/js/mkc-235-script-clock-already.js, app/index.html
+- Commit: this branch
+- Verified by: deterministic two-request race before (expected B, got A); tools/journey-regression-check.mjs passes overlapping player and detail lookups and closed-layer result check after.
+- Risk/rollback: stale results are ignored only when no longer relevant. No new UI text.
