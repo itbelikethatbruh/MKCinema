@@ -1048,7 +1048,16 @@ class StremioEngine {
   /* ---------- Subtitles ---------- */
   async fetchSubtitles(type, id, extra) {
     const cands = this.addons.filter((a) => this.supports(a, 'subtitles', type, id));
-    const res = await Promise.allSettled(cands.map(async (a) => { const r = await this.call(a, 'subtitles', type, id, extra); return (Array.isArray(r && r.subtitles) ? r.subtitles : []).filter((s) => s && typeof s === 'object' && typeof s.url === 'string').map((s) => ({ ...s, _addon: a.manifest.name })); }));
+    const ask = async (a) => { const r = await this.call(a, 'subtitles', type, id, extra); return (Array.isArray(r && r.subtitles) ? r.subtitles : []).filter((s) => s && typeof s === 'object' && typeof s.url === 'string').map((s) => ({ ...s, _addon: a.manifest.name })); };
+    const jobs = cands.map(ask);
+    // On an early Play, existing subtitle addons answer in parallel while OpenSubtitles finishes loading.
+    // Re-check the enabled state after it arrives; a disabled or already queried addon is not requested.
+    const pending = this._bootSubs, base = this._bootSubsBase;
+    if (pending && base && this.addons.some((a) => a.baseUrl === base && a.enabled)) jobs.push(pending.then(() => {
+      const a = this.addons.find((x) => x.baseUrl === base);
+      return a && !cands.includes(a) && this.supports(a, 'subtitles', type, id) ? ask(a) : [];
+    }));
+    const res = await Promise.allSettled(jobs);
     return res.filter((r) => r.status === 'fulfilled').flatMap((r) => r.value);
   }
   /* Any supported subtitle text -> WebVTT: SRT, VTT, ASS/SSA, MicroDVD .sub */

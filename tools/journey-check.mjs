@@ -9,6 +9,8 @@
 
    The journeys: Home, open a film, open a series and switch seasons, open an episode, pick a source, play, seek, change
    audio and subtitles, Back out at every step, Search, Settings, the Menu and its sections, Live TV, Library, watch party.
+   JC_OFFLINE_CATALOG=1 with a local app and --journeys=play (or home) supplies deterministic synthetic metadata,
+   blocks all external traffic, and fails on skips. It is a separate diagnostic from the normal live-catalog run.
    Sources come from a test addon served by this script (a real VP9 film with two audio languages and two subtitle
    tracks, made with ffmpeg), so playback is real; the catalog is the real one over the network.
 
@@ -40,7 +42,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { featureJourneys, fixtureSelector } from './journey-features.mjs';
+import { featureJourneys, fixtureSelector, fixtureRange } from './journey-features.mjs';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
@@ -61,6 +63,9 @@ const VERBOSE = !!process.env.JC_VERBOSE;
 const PAGE = process.env.JC_PAGE || '';
 const SLOW = String(process.env.JC_SLOW || '').split(',').filter(Boolean).map((x) => { const i = x.lastIndexOf(':'); return [x.slice(0, i), Number(x.slice(i + 1)) || 0]; });
 const SEED = (() => { try { return JSON.parse(process.env.JC_SEED || '{}'); } catch (e) { return {}; } })();
+// Debug playback without random catalog outages; leave normal integration journeys untouched.
+const OFFLINE_CATALOG = process.env.JC_OFFLINE_CATALOG === '1';
+if (OFFLINE_CATALOG && (LIVE || SLOW.length || JOURNEYS.some(j => !['home','play'].includes(j)))) throw new Error('JC_OFFLINE_CATALOG requires a local app and only --journeys=home,play (no JC_SLOW)');
 fs.mkdirSync(OUT, { recursive: true });
 
 /* ---------- the test film, the test addon and the app ---------- */
@@ -91,10 +96,17 @@ const server = http.createServer((req, res) => {
   if (p.startsWith('/sub/')) { res.writeHead(200, { ...cors, 'Content-Type': 'text/vtt' }); res.end(vtt(p.includes('es') ? 'Spanish' : 'English')); return; }
   if (p.startsWith('/media/')) {
     const st = fs.statSync(FILM), rg = req.headers.range;
-    if (rg) { const [a, b] = rg.replace('bytes=', '').split('-'); const s = +a, e = b ? +b : st.size - 1;
-      res.writeHead(206, { ...cors, 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${s}-${e}/${st.size}`, 'Content-Length': e - s + 1 });
-      fs.createReadStream(FILM, { start: s, end: e }).pipe(res); return; }
-    res.writeHead(200, { ...cors, 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Length': st.size }); fs.createReadStream(FILM).pipe(res); return;
+    const range = fixtureRange(rg, st.size);
+    if (range === false) { res.writeHead(416,{...cors,'Content-Range':`bytes */${st.size}`}); res.end(); return; }
+    if (range) {
+      const {start,end} = range;
+      res.writeHead(206, { ...cors, 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 });
+      if (req.method === 'HEAD') return res.end();
+      fs.createReadStream(FILM, { start, end }).pipe(res); return;
+    }
+    res.writeHead(200, { ...cors, 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Length': st.size });
+    if (req.method === 'HEAD') return res.end();
+    fs.createReadStream(FILM).pipe(res); return;
   }
   if (LIVE) { res.writeHead(404); res.end(); return; }
   const file = path.join(root, p.endsWith('/') ? p + 'index.html' : p);
@@ -155,7 +167,10 @@ function probe() {
   J.layers = () => {
     const vw = innerWidth, vh = innerHeight, out = [];
     for (const e of document.body.children) {
-      const c = getComputedStyle(e); if (c.display === 'none' || e.hidden) continue;
+      // The minified app hoists hundreds of scripts/styles into body. They are not visual layers.
+      // Skip them and already-hidden nodes before requesting computed style on every animation frame.
+      if (e.hidden || /^(SCRIPT|STYLE|LINK|META|TEMPLATE)$/.test(e.tagName)) continue;
+      const c = getComputedStyle(e); if (c.display === 'none') continue;
       const cand = c.position === 'fixed' ? [e] : (e.id === 'app' ? [e] : []);
       for (const x of cand) { const r = x.getBoundingClientRect(); if (r.width * Math.min(r.height, vh) < vw * vh * 0.6 && x.id !== 'app') continue; const o = op(x); if (o > 0.02) out.push({ id: x.id || name(x), o: +o.toFixed(2), z: +c.zIndex || 0 }); }
     }
@@ -175,14 +190,17 @@ function probe() {
   J.floating = () => {
     const vw = innerWidth, vh = innerHeight, out = [];
     for (const e of document.querySelectorAll('body *')) {
-      const c = getComputedStyle(e); if (c.position !== 'fixed' && c.position !== 'absolute') continue; if (c.position === 'absolute' && !e.closest('body>*:not(#app)')) continue;
+      // Apply the same semantic filter before style/layout reads; most page nodes cannot be panels.
       if (!/dialog|menu|sheet|modal|popup|pop|drawer|picker|ask|prompt|panel|overlay/i.test(`${e.id} ${e.className} ${e.getAttribute('role') || ''}`)) continue;
+      if (e.hidden) continue;
+      const c = getComputedStyle(e); if (c.position !== 'fixed' && c.position !== 'absolute') continue; if (c.position === 'absolute' && !e.closest('body>*:not(#app)')) continue;
       const r = e.getBoundingClientRect(); if (r.width < 120 || r.height < 80 || r.right < 0 || r.bottom < 0 || r.left > vw || r.top > vh) continue;
       if (op(e) < 0.5) continue; if (!e.querySelector('button, a[href], [data-nav], input')) continue;
       if (e.closest('#hud') || (e.id === 'hud')) continue;
       out.push(name(e));
+      if (out.length === 6) break;
     }
-    return out.slice(0, 6);
+    return out;
   };
   J.focus = () => {
     const a = document.activeElement; if (!a || a === document.body || a === document.documentElement) return { ok: false, why: 'nothing is highlighted' };
@@ -280,7 +298,11 @@ function probe() {
   };
   J.banner = () => {
     const h = document.getElementById('hero'), m = document.querySelector('main');
-    if (!h || !m || !document.documentElement.classList.contains('pv-home') || getComputedStyle(h).display === 'none') return '';
+    if (!h || !m || !document.documentElement.classList.contains('pv-home')) return '';
+    const style = getComputedStyle(h);
+    // The skeleton can retain a nonzero box while CSS deliberately hides an empty banner.
+    // Only visible banners can exhibit the edge defect; boxed visible banners still fail.
+    if (style.display === 'none' || style.visibility !== 'visible') return '';
     const a = h.getBoundingClientRect(), b = m.getBoundingClientRect();
     if (a.width < 50 || a.bottom < 0) return '';
     return a.left > b.left + 2 || a.right < b.right - 2 ? `the Home banner spans ${Math.round(a.left)}..${Math.round(a.right)} px but the page spans ${Math.round(b.left)}..${Math.round(b.right)} px` : '';
@@ -343,6 +365,27 @@ class Run {
       const seed = { 'mkc:toured': 'true', 'mkc:langAsked': '1', 'mkc:whatsNewOff': 'true', 'mkc:seenVer': '"9.99.99"', 'mkc:playerAsked': '1', 'mkc:prompt': '1', 'mkc:addons': JSON.stringify([addon]) };
       Object.assign(seed, extra); for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, v); } catch (e) { /* storage off */ } }, { addon: `${base}/addon/manifest.json`, extra: SEED });
     await this.ctx.addInitScript(probe);
+    // Local-only diagnostic: keep the UI and player real, supply deterministic synthetic catalog records,
+    // and refuse every external request except local fixtures. Default live/CI traffic is unchanged.
+    if (OFFLINE_CATALOG) {
+      const poster = 'https://fixture.invalid/poster.svg';
+      const meta = (id, type) => ({ id, type, name: 'Journey Fixture ' + id, poster, background: poster, description: 'Synthetic journey fixture', releaseInfo: '2025', genres: ['Drama'] });
+      const response = (route, payload) => route.fulfill({status:200,headers:{'access-control-allow-origin':'*'},contentType:'application/json',body:JSON.stringify(payload)});
+      await this.ctx.route('**/*', route => {
+        const u = new URL(route.request().url()), parts = u.pathname.split('/').filter(Boolean);
+        if (u.origin === new URL(APP).origin || u.origin === new URL(base).origin) return route.continue();
+        if (u.hostname === 'fixture.invalid') return route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="320" height="480"><rect width="320" height="480" fill="#526877"/></svg>'});
+        if (u.hostname === 'v3-cinemeta.strem.io') {
+          if (u.pathname === '/manifest.json') return response(route, {id:'com.linvo.cinemeta',name:'Cinemeta',version:'1.0.0',resources:['catalog','meta'],types:['movie','series'],idPrefixes:['tt'],catalogs:[{id:'top',type:'movie',name:'Popular'},{id:'top',type:'series',name:'Popular Series'}]});
+          if (parts[0] === 'meta') return response(route,{meta:meta(parts[2].replace(/\.json$/,''),parts[1])});
+          if (parts[0] === 'catalog') return response(route,{metas:Array.from({length:20},(_,i)=>meta('tt'+(9000000+i),parts[1]))});
+          return response(route,{});
+        }
+        if (u.hostname === 'opensubtitles-v3.strem.io') return response(route,u.pathname === '/manifest.json'?{id:'opensubtitles.v3',name:'OpenSubtitles v3',version:'1.0.0',resources:['subtitles'],types:['movie','series'],catalogs:[]}:{subtitles:[]});
+        return route.abort('blockedbyclient');
+      });
+      await this.ctx.routeWebSocket('**/*', ws => ws.close());
+    }
     // JC_PAGE=<folder>/index.html: on the live address, serve this page instead of the live one (tests a patched
     // build with everything the live address unlocks, such as Google sign-in and Where to watch)
     // JC_DIR=<folder>: on the live address, every file that exists in this folder (lz/, yh.js, ...) comes from it
@@ -391,11 +434,15 @@ class Run {
   ev(fn, a) { return this.p.evaluate(fn, a); }
   // a press on an element, the way the device does it
   async press(sel, { nth = 0 } = {}) {
-    const h = await this.p.evaluateHandle(([s, n]) => { const all = [...document.querySelectorAll(s)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && __jc.op(e) > 0.3; }); return all[n] || null; }, [sel, nth]);
+    // Premiere hides rows above the current TV highlight until they receive focus. Our seeded row can be one of these.
+    // Use the production navigation focus path, then require the card to actually be visible and focused before OK.
+    const seedTv = this.tv && sel === '#jcRow [data-card]';
+    const h = await this.p.evaluateHandle(([s, n, seedTv]) => { const all = [...document.querySelectorAll(s)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && (__jc.op(e) > 0.3 || (seedTv && !e.closest('[hidden]') && !!e.closest('#jcRow.pv-away'))); }); return all[n] || null; }, [sel, nth, seedTv]);
     const el = h.asElement(); if (!el) return false;
     if (this.tv) {
       await el.evaluate((e) => { e.scrollIntoView({ block: 'center', inline: 'nearest' }); if (typeof Nav !== 'undefined') Nav.focus(e, true); else e.focus(); });
       await this.p.waitForTimeout(350);
+      if (seedTv && !(await el.evaluate(e => document.activeElement === e && __jc.op(e) > 0.3))) { report('focus seeded TV card', 'FAIL', 'focus', 'the fixture card did not become visible and focused after navigation'); return false; }
       this.opener = await this.ev(() => __jc.name(document.activeElement));
       await this.p.keyboard.press('Enter');
       return true;
@@ -776,4 +823,4 @@ console.log(`\njourney check: ${results.filter((x) => x.status === 'PASS').lengt
 writeResults();
 const ran = results.some((x) => x.status === 'PASS' || x.status === 'FAIL');
 if (!ran) console.error('No test steps ran; catalog or fixture may be unavailable.');
-process.exit(fails.length || !ran ? 1 : 0);
+process.exit(fails.length || !ran || (OFFLINE_CATALOG && results.some(x => x.status === 'SKIP')) ? 1 : 0);

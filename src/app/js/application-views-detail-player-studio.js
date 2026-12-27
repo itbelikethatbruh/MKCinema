@@ -3030,9 +3030,27 @@ async function loadAddons() {
     await engine.install(u, { ...opt, silent: true });
   };
   try {
-  const [cm, os] = await Promise.allSettled([open(CINEMETA, { builtin: true }), open(OPENSUBS, { builtin: true })]);
+  // The built-in subtitle manifest does not supply Home titles. Keep its saved position/enabled state,
+  // but don't hold the whole catalog hostage to a slow subtitle server on a cold start.
+  const subsBase = StremioEngine.normalize(OPENSUBS);
+  if (!ManifestMemo.get(subsBase)) engine.placeholder(subsBase, 'OpenSubtitles v3', null, true);
+  engine._bootSubsBase = subsBase;
+  const subsReady = open(OPENSUBS, { builtin: true }).catch((e) => {
+    const a = engine.addons.find((x) => x.baseUrl === subsBase);
+    if (!a || a.manifest.version === '?') engine.placeholder(subsBase, 'OpenSubtitles v3', e.message, true);
+  });
+  engine._bootSubs = subsReady;
+  subsReady.then(() => {
+    if (engine._bootSubs === subsReady) engine._bootSubs = null;
+    if (!S.booted) return;
+    try {
+      const a = engine.addons.find((x) => x.baseUrl === subsBase);
+      if (a && a.enabled && a.manifest.catalogs && a.manifest.catalogs.length) engine.emit('addons');
+      else if (!$('#addons').hidden) renderAddons();
+    } catch (e) { /* the addon page can redraw later */ }
+  });
+  const [cm] = await Promise.allSettled([open(CINEMETA, { builtin: true })]);
   if (cm.status === 'fulfilled') engine.offline = false; else { engine.offline = true; engine.placeholder(StremioEngine.normalize(CINEMETA), 'Cinemeta', cm.reason.message, true); }
-  if (os.status === 'rejected') engine.placeholder(StremioEngine.normalize(OPENSUBS), 'OpenSubtitles v3', os.reason.message, true);
   // keep Cinemeta first, OpenSubtitles second
   engine.addons.sort((a, b) => (b.baseUrl.includes('v3-cinemeta') - a.baseUrl.includes('v3-cinemeta')) || (b.baseUrl.includes('opensubtitles') - a.baseUrl.includes('opensubtitles')));
   const tr = trailersAddon(engine); engine.mountVirtual(tr.manifest, tr.handlers, { builtin: true });

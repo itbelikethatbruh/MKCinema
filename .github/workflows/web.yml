@@ -32,6 +32,8 @@ jobs:
           find app site tv-site plugins -name '*.json' -o -name '*.webmanifest' | while read -r f; do
             node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$f" || { echo "::error file=$f::invalid JSON"; exit 1; }
           done
+      - name: Startup and artwork regressions (offline)
+        run: node tools/startup-regression-check.mjs
       - name: Relative links
         run: node tools/check-links.mjs
       - name: src/app matches app/index.html
@@ -57,6 +59,8 @@ jobs:
           exit 1
       - name: Command feedback and Playback Info regressions (offline)
         run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node tools/journey-regression-check.mjs
+      - name: Mobile navigation fit regressions (offline)
+        run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node tools/nav-fit-regression-check.mjs
       - name: Smoke test, source
         run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node tools/smoke-web.mjs app
       - name: Smoke test, minified build

@@ -98,10 +98,22 @@ const AmbientArt = {
   // The screen's width in real pixels, capped so a 4K backdrop never decodes larger than needed on a stick
   px() { return Math.round(Math.min(IS_TV ? 1920 : 2560, Math.max(1280, innerWidth * (devicePixelRatio || 1)))); },
   release(root) { if (root) root.querySelectorAll('img').forEach((i) => i.removeAttribute('src')); },
-  // Top two colours of the backdrop (only for art the browser may read)
+  // Top two colours of the backdrop (only for art the browser may read).
+  // Reuse a small readback canvas and remember only decoded, immutable image sources.
+  // A mutable canvas (e.g. a personal photo frame) is always sampled again.
+  colorCache: new Map(), colorCanvas: null, colorContext: null,
   colors(img) {
+    const src = img && img.tagName === 'IMG' && img.complete && img.naturalWidth && String(img.currentSrc || img.src || '');
+    const key = src && src.length <= 2048 ? src + '|' + (img.crossOrigin || '') + '|' + img.naturalWidth + 'x' + img.naturalHeight : '';
+    if (key && this.colorCache.has(key)) return this.colorCache.get(key).map((c) => c.slice());
     try {
-      const c = document.createElement('canvas'); c.width = 32; c.height = 18; const x = c.getContext('2d'); x.drawImage(img, 0, 0, 32, 18);
+      if (!this.colorCanvas) {
+        const c = document.createElement('canvas'); c.width = 32; c.height = 18; this.colorCanvas = c;
+        try { this.colorContext = c.getContext('2d', { willReadFrequently: true }); } catch (e) { /* old WebView */ }
+        if (!this.colorContext) this.colorContext = c.getContext('2d');
+      }
+      const x = this.colorContext; if (!x) { this.colorCanvas = null; return null; }
+      x.clearRect(0, 0, 32, 18); x.drawImage(img, 0, 0, 32, 18);
       const d = x.getImageData(0, 0, 32, 18).data, bins = new Map();
       for (let i = 0; i < d.length; i += 4) {
         const r = d[i], g = d[i + 1], bl = d[i + 2], mx = Math.max(r, g, bl), mn = Math.min(r, g, bl), l = (mx + mn) / 510;
@@ -112,8 +124,17 @@ const AmbientArt = {
       const top = [...bins.values()].sort((a, b) => b.w - a.w).map((o) => [o.r / o.w, o.g / o.w, o.b / o.w].map(Math.round));
       if (!top.length) return null;
       const far = top.find((c2) => Math.hypot(c2[0] - top[0][0], c2[1] - top[0][1], c2[2] - top[0][2]) > 80) || top[0];
-      return [top[0], far];
-    } catch (e) { return null; }
+      const colors = [top[0], far];
+      if (key) {
+        this.colorCache.set(key, colors.map((c) => c.slice()));
+        if (this.colorCache.size > 96) this.colorCache.delete(this.colorCache.keys().next().value);
+      }
+      return colors;
+    } catch (e) {
+      // Drawing cross-origin art can taint the canvas. Reset it so the next readable image is not affected.
+      this.colorCanvas = this.colorContext = null;
+      return null;
+    }
   },
 };
 
