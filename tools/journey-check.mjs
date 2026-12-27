@@ -42,7 +42,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { featureJourneys, fixtureSelector } from './journey-features.mjs';
+import { featureJourneys, fixtureSelector, fixtureRange } from './journey-features.mjs';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
@@ -96,10 +96,17 @@ const server = http.createServer((req, res) => {
   if (p.startsWith('/sub/')) { res.writeHead(200, { ...cors, 'Content-Type': 'text/vtt' }); res.end(vtt(p.includes('es') ? 'Spanish' : 'English')); return; }
   if (p.startsWith('/media/')) {
     const st = fs.statSync(FILM), rg = req.headers.range;
-    if (rg) { const [a, b] = rg.replace('bytes=', '').split('-'); const s = +a, e = b ? +b : st.size - 1;
-      res.writeHead(206, { ...cors, 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${s}-${e}/${st.size}`, 'Content-Length': e - s + 1 });
-      fs.createReadStream(FILM, { start: s, end: e }).pipe(res); return; }
-    res.writeHead(200, { ...cors, 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Length': st.size }); fs.createReadStream(FILM).pipe(res); return;
+    const range = fixtureRange(rg, st.size);
+    if (range === false) { res.writeHead(416,{...cors,'Content-Range':`bytes */${st.size}`}); res.end(); return; }
+    if (range) {
+      const {start,end} = range;
+      res.writeHead(206, { ...cors, 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 });
+      if (req.method === 'HEAD') return res.end();
+      fs.createReadStream(FILM, { start, end }).pipe(res); return;
+    }
+    res.writeHead(200, { ...cors, 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Length': st.size });
+    if (req.method === 'HEAD') return res.end();
+    fs.createReadStream(FILM).pipe(res); return;
   }
   if (LIVE) { res.writeHead(404); res.end(); return; }
   const file = path.join(root, p.endsWith('/') ? p + 'index.html' : p);
@@ -427,11 +434,15 @@ class Run {
   ev(fn, a) { return this.p.evaluate(fn, a); }
   // a press on an element, the way the device does it
   async press(sel, { nth = 0 } = {}) {
-    const h = await this.p.evaluateHandle(([s, n]) => { const all = [...document.querySelectorAll(s)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && __jc.op(e) > 0.3; }); return all[n] || null; }, [sel, nth]);
+    // Premiere hides rows above the current TV highlight until they receive focus. Our seeded row can be one of these.
+    // Use the production navigation focus path, then require the card to actually be visible and focused before OK.
+    const seedTv = this.tv && sel === '#jcRow [data-card]';
+    const h = await this.p.evaluateHandle(([s, n, seedTv]) => { const all = [...document.querySelectorAll(s)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && (__jc.op(e) > 0.3 || (seedTv && !e.closest('[hidden]') && !!e.closest('#jcRow.pv-away'))); }); return all[n] || null; }, [sel, nth, seedTv]);
     const el = h.asElement(); if (!el) return false;
     if (this.tv) {
       await el.evaluate((e) => { e.scrollIntoView({ block: 'center', inline: 'nearest' }); if (typeof Nav !== 'undefined') Nav.focus(e, true); else e.focus(); });
       await this.p.waitForTimeout(350);
+      if (seedTv && !(await el.evaluate(e => document.activeElement === e && __jc.op(e) > 0.3))) { report('focus seeded TV card', 'FAIL', 'focus', 'the fixture card did not become visible and focused after navigation'); return false; }
       this.opener = await this.ev(() => __jc.name(document.activeElement));
       await this.p.keyboard.press('Enter');
       return true;

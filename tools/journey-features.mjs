@@ -425,3 +425,17 @@ export function featureJourneys({ report, homeTo, openSeed, setJourney }) {
   }
   return { commands, settingsall: settingsAll, playerall: playerAll, titleall: titleAll, pagesall: pagesAll, features };
 }
+
+
+// A local fixture server must advertise only bytes that actually exist, including suffix ranges.
+export function fixtureRange(header, size) {
+  if (!header) return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header);
+  if (!m || !(m[1] || m[2]) || !Number.isSafeInteger(size) || size <= 0) return false;
+  const a = m[1] ? Number(m[1]) : null, b = m[2] ? Number(m[2]) : null;
+  if ((a !== null && !Number.isSafeInteger(a)) || (b !== null && !Number.isSafeInteger(b))) return false;
+  const start = a === null ? Math.max(0, size-b) : a;
+  const end = a === null || b === null ? size-1 : Math.min(b,size-1);
+  if (start<0 || start>=size || end<start) return false;
+  return {start,end};
+}

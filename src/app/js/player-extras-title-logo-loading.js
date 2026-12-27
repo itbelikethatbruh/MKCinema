@@ -222,8 +222,12 @@ const Failover = {
     }, 3500);
     // post-metadata stall watchdog: loadedmetadata clears the timer above even when no picture ever shows, so a source that
     // loads metadata and then stalls forever would never be swapped. Stay armed until playback actually starts (the playing event, which clears this timer)
+    const metaAt = video.currentTime;
     this.metaT = setTimeout(() => {
       if (P.stream !== stream || $('#player').hidden || video.paused) return;
+      // The source probe can re-arm after the first playing event. A healthy video that has advanced
+      // since this arm is not a startup failure; the normal stall watchdog still watches later stalls.
+      if (!video.seeking && video.readyState >= 3 && video.currentTime > metaAt + 0.05) return;
       this.next(stream, 'did not start within 8 s', P.startAt || 0);
     }, 8000);
   },

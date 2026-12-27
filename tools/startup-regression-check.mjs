@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { fixtureRange } from './journey-features.mjs';
 const read = name => readFileSync(new URL('../src/app/js/' + name, import.meta.url), 'utf8');
 const app = read('application-views-detail-player-studio.js'), core = read('core-utilities-storage-audio-stremio.js');
 const loadSrc = app.slice(app.indexOf('async function loadAddons()'), app.indexOf('async function boot()'));
@@ -66,3 +67,39 @@ assert.equal(ac.art.colors({invalid:true}),null);assert(ac.art.colors({tagName:'
 for(let i=0;i<110;i++)ac.art.colors({...img,currentSrc:'https://fixture.invalid/'+i+'.jpg'});
 assert(ac.art.colorCache.size<=96,'image color cache bounded');
 console.log('PASS identical colors, mutable canvases, recovery and bounded cache');
+
+
+// The source probe may re-arm the metadata watchdog after the real playing event.
+const failSrc = read('player-extras-title-logo-loading.js');
+const armSrc = failSrc.slice(failSrc.indexOf('const Failover = {'), failSrc.indexOf('  candidates(failed) {'));
+assert(armSrc.includes('arm(stream)'));
+function watchdog({at=0,now=at,ready=3,paused=false,seeking=false,other=false}={}) {
+  let calls=0, timers=new Map(), id=0;
+  const stream={}, video={currentTime:at,paused:false,readyState:3,seeking:false};
+  const P={stream,ctx:{meta:{id:'fixture'}},startAt:0};
+  const env=vm.createContext({P,video,CFG:{failover:true},$:(q)=>({hidden:q==='#pMsg'}),setTimeout:(f,ms)=>{timers.set(++id,{f,ms});return id},clearTimeout:n=>timers.delete(n),Set});
+  vm.runInContext(armSrc+'next(){ globalThis.failed=(globalThis.failed||0)+1; }};globalThis.arm=Failover.arm.bind(Failover);',env);
+  env.arm(stream);
+  Object.assign(video,{currentTime:now,readyState:ready,paused,seeking});
+  if(other) P.stream={};
+  for(const {f,ms} of timers.values()) if(ms===8000) f();
+  calls=env.failed||0;
+  return calls;
+}
+assert.equal(watchdog({at:0.05,now:7.9}),0,'Already playing when re-armed must not show failure');
+assert.equal(watchdog({at:0,now:0,ready:1}),1,'Metadata-only stall still fails');
+assert.equal(watchdog({at:0,now:0,ready:4}),1,'Buffered but nonadvancing playback still fails');
+assert.equal(watchdog({at:0,now:2,seeking:true}),1,'Seek in progress is not proof of playback');
+assert.equal(watchdog({paused:true}),0,'Pause does not fail startup');
+assert.equal(watchdog({other:true}),0,'Old stream timeout must not affect replacement');
+console.log('PASS re-armed playing watchdog and real startup stalls');
+
+assert.deepEqual(fixtureRange('bytes=12077783-12143318',12079555),{start:12077783,end:12079554});
+assert.deepEqual(fixtureRange('bytes=-50',100),{start:50,end:99});
+assert.deepEqual(fixtureRange('bytes=25-',100),{start:25,end:99});
+assert.equal(fixtureRange('bytes=100-120',100),false);
+assert.equal(fixtureRange('bytes=-0',100),false);
+assert.equal(fixtureRange('bytes=90-10',100),false);
+assert.equal(fixtureRange('bytes=0-5,20-30',100),false);
+assert.equal(fixtureRange('',100),null);
+console.log('PASS fixture HTTP range bounds, suffixes and invalid ranges');
