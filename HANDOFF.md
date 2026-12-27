@@ -1013,3 +1013,25 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: rig with a fake sports addon + scoreboard (phone portrait, computer, TV; unminified and minified chrome69): Bengals v Chiefs gets "Watch on My Sports" in the header, plays in the MKCinema player; Lions v Bills (no addon item) gets none; 0 page errors; es-check 0; stub grep 0; smoke-web 4/4.
 - Risk: an addon that keeps last week's game with the same two teams would also match (no date in addon items). Names written only as abbreviations ("CIN vs KC") don't match.
 - New UI text: none
+
+### 2026-12-27 06:21 UTC · CI · exhaustive live journeys timed out before TV
+- Status: fixed, not verified on live CI
+- Symptom: 12 consecutive failed live workflow runs on 74bdc25. Dec 25 and 26 both passed 166 main journey checks, then the sequential whole-feature step hit its 100-minute limit before TV; final feature results were lost.
+- Root cause: journeys-live.yml ran all device feature sweeps in one step; journey-check.mjs wrote JSON only at the end.
+- Fix: independently run main, command, settings, player, and page suites for each phone/desktop/TV device; disable matrix fail-fast; checkpoint results atomically each step. No all-skipped suite can report success.
+- Files: .github/workflows/journeys-live.yml, tools/journey-check.mjs
+- Commit: this branch
+- Verified by: baseline logs of runs 51970094677 and 51815892804; workflow YAML parses and defines 15 combinations; node --check tools/journey-check.mjs. Live CI remains to be run.
+- Risk/rollback: additional runner setup per shard; max parallel 3 limits live load. No deployment or change to app hosting.
+- New UI text: none
+
+### 2026-12-27 06:21 UTC · test playback fixture · Smart Play fallback could use a different source
+- Status: fixed, not verified on live CI
+- Symptom: feature playback was skipped after the test film did not start; the main and feature test could fall back to Smart Play even when the synthetic fixture could not be reached.
+- Root cause: both journey runners fell back to #dSmart when an explicit Test 1080p row could not be found.
+- Fix: only press the synthetic test source; do not substitute a different source. Report unavailable fixture instead of claiming playback verification; player feature runs get a fresh device context.
+- Files: tools/journey-check.mjs, tools/journey-features.mjs, .github/workflows/journeys-live.yml
+- Commit: this branch
+- Verified by: source review and node --check; network-dependent fixture test not verified.
+- Risk/rollback: an unreachable synthetic source is now a skipped playback step, not an unrelated playback result.
+- New UI text: none

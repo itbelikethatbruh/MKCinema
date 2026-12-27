@@ -316,9 +316,18 @@ function probe() {
 /* ---------- running a device ---------- */
 const results = [];
 let curDev = '', curJourney = '';
+function writeResults() {
+  if (!JSON_OUT) return;
+  // Preserve completed steps even if a runner kills a long journey before the final summary.
+  fs.mkdirSync(path.dirname(path.resolve(JSON_OUT)), { recursive: true });
+  const temp = JSON_OUT + '.tmp';
+  fs.writeFileSync(temp, JSON.stringify({ when: new Date().toISOString(), target: LIVE ? target : 'local', results }, null, 1));
+  fs.renameSync(temp, JSON_OUT);
+}
 function report(step, status, check, msg, frames) {
   const r = { dev: curDev, journey: curJourney, step, status, check, msg, frames: frames || '' };
   results.push(r);
+  writeResults();
   if (status !== 'PASS' || VERBOSE) console.log(`${status.padEnd(4)} ${curDev.padEnd(7)} ${curJourney.padEnd(8)} ${step.padEnd(26)} ${check ? check.padEnd(8) : ''} ${msg}`);
 }
 
@@ -639,12 +648,11 @@ const J = {
     await r.p.waitForTimeout(1200);
     if (!(await r.step('open film', () => r.press('#jcRow [data-card]')))) return;
     // the sources from the test addon
-    await r.p.waitForFunction(() => [...document.querySelectorAll('#detail button, #detail [data-src], #detail .src, #detail .stream')].some((b) => /Journey|Test 1080p|1080p/i.test(b.textContent)), null, { timeout: 15000 }).catch(() => {});
-    const hasSrc = await r.ev(() => [...document.querySelectorAll('#detail [data-src], #detail .src, #detail .stream, #detail button')].some((b) => /Journey|Test 1080p/i.test(b.textContent) && b.getClientRects().length));
+    await r.p.waitForFunction(() => [...document.querySelectorAll('#detail .stream[data-si], #detail [data-src]')].some((b) => /Test 1080p/i.test(b.textContent) && b.getClientRects().length), null, { timeout: 20000 }).catch(() => {});
     await r.remoteSweep('sources');
     const play = await r.step('play', async () => {
-      if (hasSrc) { const ok = await r.ev(() => { const b = [...document.querySelectorAll('#detail .stream[data-si], #detail [data-src]')].find((x) => /Test 1080p/i.test(x.textContent) && x.getClientRects().length); if (!b) return false; b.setAttribute('data-jc-src', '1'); return true; }); if (ok) return r.press('[data-jc-src]'); }
-      return r.press('#dSmart');
+      const ok = await r.ev(() => { const b = [...document.querySelectorAll('#detail .stream[data-si], #detail [data-src]')].find((x) => /Test 1080p/i.test(x.textContent) && x.getClientRects().length); if (!b) return false; b.setAttribute('data-jc-src', '1'); return true; });
+      return ok ? r.press('[data-jc-src]') : false;
     }, { settle: 2500, watch: 6000, video: true });
     if (!play) return;
     const v = await r.ev(() => __jc.video());
@@ -761,5 +769,7 @@ for (const dev of DEVS) {
 await browser.close(); server.close();
 const fails = results.filter((x) => x.status === 'FAIL');
 console.log(`\njourney check: ${results.filter((x) => x.status === 'PASS').length} steps pass, ${fails.length} problems, ${results.filter((x) => x.status === 'SKIP').length} skipped`);
-if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify({ when: new Date().toISOString(), target: LIVE ? target : 'local', results }, null, 1));
-process.exit(fails.length ? 1 : 0);
+writeResults();
+const ran = results.some((x) => x.status === 'PASS' || x.status === 'FAIL');
+if (!ran) console.error('No test steps ran; catalog or fixture may be unavailable.');
+process.exit(fails.length || !ran ? 1 : 0);
