@@ -1055,3 +1055,24 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Commit: this branch
 - Verified by: deterministic two-request race before (expected B, got A); tools/journey-regression-check.mjs passes overlapping player and detail lookups and closed-layer result check after.
 - Risk/rollback: stale results are ignored only when no longer relevant. No new UI text.
+
+### 2026-12-27 06:21 UTC · feature harness · brief toasts and native file pickers falsely flagged as no-ops
+- Status: fixed+verified (offline Chromium)
+- Symptom: Dec 25/26 logs flagged Find a line, Keep the film playing in a corner, last Live TV channel, Open a book or comic; Home actions can correctly display short messages or launch a native chooser that is not a DOM panel.
+- Root cause: commands only inspected visible toasts after a 4.4s settling/observation window (default toast lasts 3.6s, last TV channel 1.8s). Native picker did not alter DOM.
+- Fix: observe newly added toast nodes and native filechooser events during one action, clean up after it, and attach screenshots for command/page no-ops. Still fail a true no-op; an old toast cannot hide a failure.
+- Files: tools/journey-features.mjs, tools/journey-regression-check.mjs, .github/workflows/web.yml
+- Commit: this branch
+- Verified by: NODE_PATH=/tmp/mkc-tools/node_modules node tools/journey-regression-check.mjs passed new/expired toast, pre-existing toast, native chooser, and true-noop cases.
+- Risk/rollback: a new background toast during the same action window may still count as a visible response, but stale toast nodes do not. No new UI text.
+
+### 2026-12-27 06:21 UTC · live feature audit · cast buttons, skipped commands and playback fixture need further live evidence
+- Status: suspected, not fixed
+- Symptom: Dec 25 film/series cast buttons reported no-op; Dec 26 phone skipped several controls; feature player test film did not start.
+- Root cause: not yet established. No failing screenshots in the timed-out results; commands may be absent or obscured, fixture availability may differ from the main journey.
+- Fix: isolated suites and partial result checkpoints; captured no-op frames. Do not suppress these failures or assume cast navigation is repaired.
+- Files to investigate: tools/journey-features.mjs, src/app/js/mk-330-premiere-premiere-s-new.js, src/app/js/mkc-cast-cast-pages-names.js.
+- Commit: this branch
+- Verified by: GitHub Actions logs only. Full network-dependent journey and actual TV device tests not run locally; external service requests were intentionally excluded from offline verification.
+- Risk/rollback: none.
+- New UI text: none.

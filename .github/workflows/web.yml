@@ -55,6 +55,8 @@ jobs:
             sleep 30
           done
           exit 1
+      - name: Command feedback and Playback Info regressions (offline)
+        run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node tools/journey-regression-check.mjs
       - name: Smoke test, source
         run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node tools/smoke-web.mjs app
       - name: Smoke test, minified build
