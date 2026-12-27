@@ -40,7 +40,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { featureJourneys } from './journey-features.mjs';
+import { featureJourneys, fixtureSelector } from './journey-features.mjs';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
@@ -316,9 +316,18 @@ function probe() {
 /* ---------- running a device ---------- */
 const results = [];
 let curDev = '', curJourney = '';
+function writeResults() {
+  if (!JSON_OUT) return;
+  // Preserve completed steps even if a runner kills a long journey before the final summary.
+  fs.mkdirSync(path.dirname(path.resolve(JSON_OUT)), { recursive: true });
+  const temp = JSON_OUT + '.tmp';
+  fs.writeFileSync(temp, JSON.stringify({ when: new Date().toISOString(), target: LIVE ? target : 'local', results }, null, 1));
+  fs.renameSync(temp, JSON_OUT);
+}
 function report(step, status, check, msg, frames) {
   const r = { dev: curDev, journey: curJourney, step, status, check, msg, frames: frames || '' };
   results.push(r);
+  writeResults();
   if (status !== 'PASS' || VERBOSE) console.log(`${status.padEnd(4)} ${curDev.padEnd(7)} ${curJourney.padEnd(8)} ${step.padEnd(26)} ${check ? check.padEnd(8) : ''} ${msg}`);
 }
 
@@ -398,6 +407,13 @@ class Run {
     const x = b.x + Math.min(b.width / 2, 60), y = b.y + b.height / 2;
     if (this.D.input === 'tap') await this.p.touchscreen.tap(x, y); else await this.p.mouse.click(x, y);
     return true;
+  }
+  async waitFixture() {
+    await this.p.waitForFunction(fixtureSelector, base, { timeout: 20000 }).catch(() => {});
+  }
+  async pressFixture() {
+    const sel = await this.ev(fixtureSelector, base);
+    return sel ? this.press(sel) : false;
   }
   async key(k) { await this.p.keyboard.press(k); }
   // Back, the way the device does it. Returns what happened: 'page' (the app handled it), 'history', 'exit'
@@ -638,15 +654,11 @@ const J = {
     if (!(await openSeed(r, 'tt0111161', 'movie'))) return report('play', 'SKIP', '', 'catalog did not load');
     await r.p.waitForTimeout(1200);
     if (!(await r.step('open film', () => r.press('#jcRow [data-card]')))) return;
-    // the sources from the test addon
-    await r.p.waitForFunction(() => [...document.querySelectorAll('#detail button, #detail [data-src], #detail .src, #detail .stream')].some((b) => /Journey|Test 1080p|1080p/i.test(b.textContent)), null, { timeout: 15000 }).catch(() => {});
-    const hasSrc = await r.ev(() => [...document.querySelectorAll('#detail [data-src], #detail .src, #detail .stream, #detail button')].some((b) => /Journey|Test 1080p/i.test(b.textContent) && b.getClientRects().length));
+    // Select by verified fixture URL, not display name or visibility of the source list.
+    await r.waitFixture();
     await r.remoteSweep('sources');
-    const play = await r.step('play', async () => {
-      if (hasSrc) { const ok = await r.ev(() => { const b = [...document.querySelectorAll('#detail .stream[data-si], #detail [data-src]')].find((x) => /Test 1080p/i.test(x.textContent) && x.getClientRects().length); if (!b) return false; b.setAttribute('data-jc-src', '1'); return true; }); if (ok) return r.press('[data-jc-src]'); }
-      return r.press('#dSmart');
-    }, { settle: 2500, watch: 6000, video: true });
-    if (!play) return;
+    const play = await r.step('play', () => r.pressFixture(), { settle: 2500, watch: 6000, video: true });
+    if (!play) { report('play', 'FAIL', 'fixture', 'no verified fixture-only playback control', r.sheet('fixture-unavailable', Date.now() - 20000)); return; }
     const v = await r.ev(() => __jc.video());
     if (!play.player) { report('play', 'FAIL', 'picture', `the player did not open (${await r.ev(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent.trim()).join(' | ').slice(0, 120))})`, r.sheet('play-not-open', Date.now() - 9000)); return; }
     if (!v || v.t < 1) report('play', 'FAIL', 'picture', `the film did not start (${v ? `at ${v.t.toFixed(1)} s, ready ${v.rs}` : 'no video'})`);
@@ -761,5 +773,7 @@ for (const dev of DEVS) {
 await browser.close(); server.close();
 const fails = results.filter((x) => x.status === 'FAIL');
 console.log(`\njourney check: ${results.filter((x) => x.status === 'PASS').length} steps pass, ${fails.length} problems, ${results.filter((x) => x.status === 'SKIP').length} skipped`);
-if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify({ when: new Date().toISOString(), target: LIVE ? target : 'local', results }, null, 1));
-process.exit(fails.length ? 1 : 0);
+writeResults();
+const ran = results.some((x) => x.status === 'PASS' || x.status === 'FAIL');
+if (!ran) console.error('No test steps ran; catalog or fixture may be unavailable.');
+process.exit(fails.length || !ran ? 1 : 0);

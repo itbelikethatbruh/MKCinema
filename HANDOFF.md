@@ -1013,3 +1013,76 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: rig with a fake sports addon + scoreboard (phone portrait, computer, TV; unminified and minified chrome69): Bengals v Chiefs gets "Watch on My Sports" in the header, plays in the MKCinema player; Lions v Bills (no addon item) gets none; 0 page errors; es-check 0; stub grep 0; smoke-web 4/4.
 - Risk: an addon that keeps last week's game with the same two teams would also match (no date in addon items). Names written only as abbreviations ("CIN vs KC") don't match.
 - New UI text: none
+
+### 2026-12-27 06:21 UTC · CI · exhaustive live journeys timed out before TV
+- Status: fixed, not verified on live CI
+- Symptom: 12 consecutive failed live workflow runs on 74bdc25. Dec 25 and 26 both passed 166 main journey checks, then the sequential whole-feature step hit its 100-minute limit before TV; final feature results were lost.
+- Root cause: journeys-live.yml ran all device feature sweeps in one step; journey-check.mjs wrote JSON only at the end.
+- Fix: independently run main, command, settings, player, and page suites for each phone/desktop/TV device; disable matrix fail-fast; checkpoint results atomically each step. No all-skipped suite can report success.
+- Files: .github/workflows/journeys-live.yml, tools/journey-check.mjs
+- Commit: this branch
+- Verified by: baseline logs of runs 51970094677 and 51815892804; workflow YAML parses and defines 15 combinations; node --check tools/journey-check.mjs. Live CI remains to be run.
+- Risk/rollback: additional runner setup per shard; max parallel 3 limits live load. No deployment or change to app hosting.
+- New UI text: none
+
+### 2026-12-27 06:21 UTC · test playback fixture · Smart Play fallback could use a different source
+- Status: fixed, not verified on live CI
+- Symptom: feature playback was skipped after the test film did not start; the main and feature test could fall back to Smart Play even when the synthetic fixture could not be reached.
+- Root cause: both journey runners fell back to #dSmart when an explicit Test 1080p row could not be found.
+- Fix: only press the synthetic test source; do not substitute a different source. Report unavailable fixture instead of claiming playback verification; player feature runs get a fresh device context.
+- Files: tools/journey-check.mjs, tools/journey-features.mjs, .github/workflows/journeys-live.yml
+- Commit: this branch
+- Verified by: source review and node --check; network-dependent fixture test not verified.
+- Risk/rollback: an unreachable synthetic source is now a skipped playback step, not an unrelated playback result.
+- New UI text: none
+
+### 2026-12-27 06:21 UTC · Playback Info · Home command silently left a timer running
+- Status: fixed+verified (offline Chromium; live deployment not tested)
+- Symptom: desktop command palette's Playback info command was reported as a no-op on Dec 26. Invoking the toggle without an open player left an orphaned interval.
+- Root cause: PlayInfo.toggle() called draw(), which disabled the overlay for a hidden player, but the outer toggle still installed an interval after returning.
+- Fix: clear the timer ID, start a new interval only when still on, and use the existing Start a film first toast from the Home command.
+- Files: src/app/js/mkc-283-music-music-room-home.js, app/index.html
+- Commit: this branch
+- Verified by: isolated reproduction before (one orphan interval); tools/journey-regression-check.mjs and offline desktop/phone browser source and minified build: command shows message, interval stays off, open overlay starts interval, hiding player clears it.
+- Risk/rollback: no change when the film is playing. No new UI text.
+
+### 2026-12-27 06:21 UTC · Find a line · older subtitle request overwrote newer title
+- Status: fixed+verified (offline deterministic browser fixture; live deployment not tested)
+- Symptom: slow subtitles for one film could replace the script of another film opened meanwhile; typing while new data loaded could use the previous lines. A player command before stream selection could silently do nothing.
+- Root cause: Lines.openPlayer/openDetail wrote global state after awaiting requests without checking the active layer or request context; Lines.show reused the old search/list.
+- Fix: reset list/query/subtitle key on opening; ignore async results for replaced or closed contexts, handle cue errors, show existing toast when no film is ready.
+- Files: src/app/js/mkc-235-script-clock-already.js, app/index.html
+- Commit: this branch
+- Verified by: deterministic two-request race before (expected B, got A); tools/journey-regression-check.mjs passes overlapping player and detail lookups and closed-layer result check after.
+- Risk/rollback: stale results are ignored only when no longer relevant. No new UI text.
+
+### 2026-12-27 06:21 UTC · feature harness · brief toasts and native file pickers falsely flagged as no-ops
+- Status: fixed+verified (offline Chromium)
+- Symptom: Dec 25/26 logs flagged Find a line, Keep the film playing in a corner, last Live TV channel, Open a book or comic; Home actions can correctly display short messages or launch a native chooser that is not a DOM panel.
+- Root cause: commands only inspected visible toasts after a 4.4s settling/observation window (default toast lasts 3.6s, last TV channel 1.8s). Native picker did not alter DOM.
+- Fix: observe newly added toast nodes and native filechooser events during one action, clean up after it, and attach screenshots for command/page no-ops. Still fail a true no-op; an old toast cannot hide a failure.
+- Files: tools/journey-features.mjs, tools/journey-regression-check.mjs, .github/workflows/web.yml
+- Commit: this branch
+- Verified by: NODE_PATH=/tmp/mkc-tools/node_modules node tools/journey-regression-check.mjs passed new/expired toast, pre-existing toast, native chooser, and true-noop cases.
+- Risk/rollback: a new background toast during the same action window may still count as a visible response, but stale toast nodes do not. No new UI text.
+
+### 2026-12-27 06:21 UTC · live feature audit · cast buttons, skipped commands and playback fixture need further live evidence
+- Status: suspected, not fixed
+- Symptom: Dec 25 film/series cast buttons reported no-op; Dec 26 phone skipped several controls; feature player test film did not start.
+- Root cause: not yet established. No failing screenshots in the timed-out results; commands may be absent or obscured, fixture availability may differ from the main journey.
+- Fix: isolated suites and partial result checkpoints; captured no-op frames. Do not suppress these failures or assume cast navigation is repaired.
+- Files to investigate: tools/journey-features.mjs, src/app/js/mk-330-premiere-premiere-s-new.js, src/app/js/mkc-cast-cast-pages-names.js.
+- Commit: this branch
+- Verified by: GitHub Actions logs only. Full network-dependent journey and actual TV device tests not run locally; external service requests were intentionally excluded from offline verification.
+- Risk/rollback: none.
+- New UI text: none.
+
+### 2026-12-27 06:53 UTC · journey coverage · hidden source list skipped phone and desktop playback
+- Status: fixed in harness; full device CI pending
+- Symptom: PR #597 Web checks concluded 150 pass, 0 failures, 2 skipped playback steps; phone and desktop did not expose the explicit source row in their layouts.
+- Root cause: the runner required a visible source row even when the exact synthetic fixture had loaded and Smart Play was available.
+- Fix: wait for a settled list, validate every non-trailer stream against the runner's own local fixture URL, select its visible indexed row or use Smart Play only when the fixture is safe. Fail instead of silently skipping a missing fixture. No real media sources are selected.
+- Files: tools/journey-check.mjs, tools/journey-features.mjs, tools/journey-regression-check.mjs.
+- Verified by: offline fixture regression cases for hidden and visible rows, unexpected stream refusal, and pending state. Local raw phone test started the synthetic film and passed seek, pause, subtitles selection and exit; close subtitles reported a 2.509s frozen frame while the performance profiling job was concurrent. Repeat on a minified build in isolation; do not classify the freeze as repaired yet.
+- Risk/rollback: failures now make the coverage gap visible; rerun all devices.
+- New UI text: none.

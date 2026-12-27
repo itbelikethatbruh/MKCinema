@@ -295,33 +295,42 @@ const Lines = {
     return el;
   },
   /* in the player: the film's own subtitles; on a details page: subtitles fetched for the title */
+  current(ctx) { const layer = $('#findLine'); return this.ctx === ctx && layer && !layer.hidden; },
   async openPlayer() {
-    if (!P.ctx || !P.stream) return;
-    this.ctx = { player: true, meta: P.ctx.meta, video: P.ctx.video };
+    if (!P.ctx || !P.stream) return toast('Start a film first');
+    const playing = P.ctx, stream = P.stream;
+    const ctx = this.ctx = { player: true, meta: playing.meta, video: playing.video };
     this.show('Loading the script…');
-    const { list, sub } = await ScriptClock.cues();
-    this.list = list; this.su = sub ? ScriptClock.subKey(sub) : '';
-    this.ready();
+    try {
+      const { list, sub } = await ScriptClock.cues();
+      if (!this.current(ctx)) return;
+      if (P.ctx !== playing || P.stream !== stream) { this.ready(); return; }
+      this.list = list; this.su = sub ? ScriptClock.subKey(sub) : '';
+      this.ready();
+    } catch (e) { if (this.current(ctx)) this.ready('The subtitle add-ons did not answer. Try again in a moment.'); }
   },
   async openDetail() {
     const m = D.meta; if (!m) return;
     let v = D.video;
     if (m.type === 'series' && !v) { const eps = orderedEpisodes(m); const p = continueItems().find((x) => x.metaId === m.id); v = (p && m.videos.find((x) => videoIdFor(m, x) === p.videoId)) || eps[0] || null; }
-    this.ctx = { player: false, meta: m, video: v };
+    const ctx = this.ctx = { player: false, meta: m, video: v };
     this.show('Loading the script…');
     try {
       const id = v ? videoIdFor(m, v) : m.id;
       const subs = (await engine.fetchSubtitles(m.type, id, {})).filter((s) => /^https?:/i.test(s.url || ''));
+      if (!this.current(ctx)) return;
       const want = CFG.subLang ? langName(CFG.subLang) : '';
       const sub = (want && subs.find((s) => langName(s.lang) === want)) || subs.find((s) => /^(en|eng)/i.test(String(s.lang || ''))) || subs[0];
       if (!sub) { this.list = []; this.ready('No subtitles were found for this title, so there is no script to search.'); return; }
       const cues = await ScriptClock.text(sub);
+      if (!this.current(ctx)) return;
       this.su = ScriptClock.subKey(sub);
       this.list = cues.map((c) => ({ s: c.s, e: c.e, t: c.t, ss: c.s }));
       this.ready();
-    } catch (e) { this.list = []; this.ready('The subtitle add-ons did not answer. Try again in a moment.'); }
+    } catch (e) { if (this.current(ctx)) { this.list = []; this.ready('The subtitle add-ons did not answer. Try again in a moment.'); } }
   },
   show(msg) {
+    this.list = []; this.q = ''; this.su = '';
     this.layer(); const b = X8.body('findLine'), m = this.ctx.meta, v = this.ctx.video;
     b.innerHTML = `<h2 class="x8-h">Find a line</h2><p class="sc-p">${esc(m.name)}${v ? ` · S${v.season} E${v.episode}` : ''}. Type words someone says, then pick the moment.</p>
       <div class="fl-in"><i data-lucide="search"></i><input class="inp" id="flQ" type="search" autocomplete="off" spellcheck="false" placeholder="Like “bigger boat”" aria-label="Words from the line"></div>

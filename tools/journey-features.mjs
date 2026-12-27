@@ -17,6 +17,51 @@ export const CMD_SKIP = /^(Install MKCinema as an app)$/;
 // commands that only switch something on or off (no page or panel opens): checked for errors and a visible answer only
 export const CMD_TOGGLE = /^(Toggle curved IMAX wall|Toggle sound|Effects: (High|Balanced|Low)|Cel look on or off|Sensory-friendly on or off|Live TV: go back to the last channel|Check for updates|Copy my setup code)$/;
 
+// A source row is hidden in some layouts. Smart Play is safe only after the stream lookup
+// settled and every non-trailer candidate is the runner's own synthetic test media.
+export function fixtureSelector(origin) {
+  if (typeof D === 'undefined' || !D.status || D.status.pending || !Array.isArray(D.streams)) return null;
+  const valid = s => s && (s.url === origin + '/media/film.webm' || s.url === origin + '/media/film.webm?b=720');
+  const film = D.streams.filter(s => s && !(s.ytId || (s._tel && s._tel.isTrailer)));
+  if (!film.length || film.some(s => !valid(s))) return null;
+  const visible = el => el && !el.hidden && el.getClientRects().length && __jc.op(el) > .3;
+  for (const el of document.querySelectorAll('[data-jc-src]')) el.removeAttribute('data-jc-src');
+  const row = [...document.querySelectorAll('#detail [data-si]')].find(el => visible(el) && valid(D.streams[Number(el.dataset.si)]));
+  if (row) { row.setAttribute('data-jc-src', '1'); return '[data-jc-src]'; }
+  return visible(document.getElementById('dSmart')) ? '#dSmart' : null;
+}
+
+// Brief toasts may disappear before the settle/watch window ends, and a native file picker
+// has no DOM panel. Observe only new feedback from this action, not a pre-existing toast.
+export async function actionStep(r, label, act, timing) {
+  let picked = false, state, toasts = [];
+  const onPick = () => { picked = true; };
+  await r.ev(() => {
+    window.__jcActionToasts = [];
+    const box = document.getElementById('toasts');
+    if (!box) return;
+    window.__jcToastObserver = new MutationObserver((records) => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node.nodeType === 1 && node.textContent.trim()) window.__jcActionToasts.push(node.textContent.trim());
+      }
+    });
+    window.__jcToastObserver.observe(box, { childList: true });
+  });
+  r.p.on('filechooser', onPick);
+  try { state = await r.step(label, act, timing); }
+  finally {
+    r.p.off('filechooser', onPick);
+    toasts = await r.ev(() => {
+      const ob = window.__jcToastObserver;
+      if (ob) { ob.disconnect(); delete window.__jcToastObserver; }
+      const found = window.__jcActionToasts || [];
+      delete window.__jcActionToasts;
+      return found;
+    }).catch(() => []);
+  }
+  return { state, feedback: picked || toasts.length > 0 };
+}
+
 export function featureJourneys({ report, homeTo, openSeed, setJourney }) {
   const part = (() => {
     const p = process.env.JC_PART || '';
@@ -76,12 +121,13 @@ export function featureJourneys({ report, homeTo, openSeed, setJourney }) {
       await homeTo(r);
       await r.ev(() => { try { if (typeof closePalette === 'function') closePalette(); } catch (e) { /* closed */ } });
       const before = await seen(r);
+      const t0 = Date.now();
       const step = `cmd: ${label}`.slice(0, 60);
-      const st = await r.step(step, () => runCommand(r, label), { settle: 2200, watch: 2200 });
+      const { state: st, feedback } = await actionStep(r, step, () => runCommand(r, label), { settle: 2200, watch: 2200 });
       if (!st) continue;
       const after = await seen(r);
-      const changed = ['view', 'panels', 'floating', 'layers', 'menu', 'url', 'hud', 'head', 'cls', 'ls', 'page'].some((k) => before[k] !== after[k]) || after.toasts.length > 0;
-      if (!changed) report(step, 'FAIL', 'noop', `nothing visible happened (top layer ${after.top})`);
+      const changed = ['view', 'panels', 'floating', 'layers', 'menu', 'url', 'hud', 'head', 'cls', 'ls', 'page'].some((k) => before[k] !== after[k]) || feedback;
+      if (!changed) report(step, 'FAIL', 'noop', `nothing visible happened (top layer ${after.top})`, r.sheet(step, t0));
       else if (!CMD_TOGGLE.test(label) && after.top !== 'app' && after.len < 25 && after.pics < 2) report(step, 'FAIL', 'blank', `${after.top} opened with almost nothing on it: "${after.head}"`);
       if (CMD_TOGGLE.test(label)) { // switch it back
         if (/^(Toggle|Cel look|Sensory)/.test(label)) await runCommand(r, label).catch(() => {});
@@ -186,10 +232,9 @@ export function featureJourneys({ report, homeTo, openSeed, setJourney }) {
     if (!(await openSeed(r, id, type))) { if (process.env.JC_DEBUG) console.log('seed failed'); return false; }
     await r.p.waitForTimeout(1200);
     if (!(await r.press('#jcRow [data-card]'))) { if (process.env.JC_DEBUG) console.log('no card'); return false; }
-    await r.p.waitForFunction(() => [...document.querySelectorAll('#detail .stream[data-si], #detail [data-src]')].some((b) => /Test 1080p/i.test(b.textContent)), null, { timeout: 20000 }).catch(() => {});
-    await r.p.waitForFunction(() => { const b = document.getElementById('dSmart'); return b && b.getClientRects().length && __jc.op(b) > .9; }, null, { timeout: 15000 }).catch(() => {});
-    const ok = await r.ev(() => { const b = [...document.querySelectorAll('#detail .stream[data-si], #detail [data-src]')].find((x) => /Test 1080p/i.test(x.textContent) && x.getClientRects().length); if (!b) return false; b.setAttribute('data-jc-src', '1'); return true; });
-    if (!(await r.press(ok ? '[data-jc-src]' : '#dSmart'))) { if (process.env.JC_DEBUG) console.log('no play button', ok, await r.ev(() => [...document.querySelectorAll('#detail button, #detail [data-si]')].filter((b) => b.getClientRects().length).map((b) => `${b.id}|${b.className}|${b.textContent.trim().slice(0, 30)}`).slice(0, 40).join('\n'))); return false; }
+    await r.waitFixture();
+    const ok = await r.pressFixture();
+    if (!ok) { report('start synthetic film', 'FAIL', 'fixture', 'no verified fixture-only playback control', r.sheet('fixture-unavailable', Date.now() - 20000)); return false; }
     await r.p.waitForFunction(() => { const v = document.getElementById('video'); return v && v.currentTime > 1; }, null, { timeout: 30000 }).catch(() => {});
     // the test film is 3 minutes long and a resume lands near its end: start each run from the top
     await r.ev(() => { const v = document.getElementById('video'); if (v && v.currentTime > 30) v.currentTime = 2; }).catch(() => {});
@@ -205,7 +250,7 @@ export function featureJourneys({ report, homeTo, openSeed, setJourney }) {
   const closeAll = async (r) => { for (let i = 0; i < 3; i++) { await r.p.waitForTimeout(700); const s = await pstate(r); if (!s.open.length || !s.player) break; await r.back(); await r.p.waitForTimeout(900); } };
 
   async function playerAll(r) {
-    if (!(await startPlay(r))) return report('play the test film', 'SKIP', '', 'the test film did not start');
+    if (!(await startPlay(r))) return report('play the test film', 'FAIL', 'picture', 'the synthetic test film did not start');
     report('play the test film', 'PASS', '', '');
     if (process.env.JC_PROBE) {
       await wake(r);
@@ -227,10 +272,10 @@ export function featureJourneys({ report, homeTo, openSeed, setJourney }) {
       await closeAll(r); await wake(r);
       const b = await pstate(r);
       const label = `player: ${await r.ev((id) => document.getElementById(id).getAttribute('aria-label'), id)}`;
-      const st = await r.step(label, async () => { await wake(r); return r.press(`#${id}`); }, { settle: 1200, watch: 1400, video: true });
+      const { state: st, feedback } = await actionStep(r, label, async () => { await wake(r); return r.press(`#${id}`); }, { settle: 1200, watch: 1400, video: true });
       if (!st) continue;
       const a = await pstate(r);
-      const changed = JSON.stringify([b.open, b.floating, b.pcls, b.html, b.paused, b.muted, b.fs, b.pip, b.player]) !== JSON.stringify([a.open, a.floating, a.pcls, a.html, a.paused, a.muted, a.fs, a.pip, a.player]) || Math.abs(a.t - b.t) > 5 || a.toasts.length;
+      const changed = JSON.stringify([b.open, b.floating, b.pcls, b.html, b.paused, b.muted, b.fs, b.pip, b.player]) !== JSON.stringify([a.open, a.floating, a.pcls, a.html, a.paused, a.muted, a.fs, a.pip, a.player]) || Math.abs(a.t - b.t) > 5 || feedback;
       if (!changed) report(label, 'FAIL', 'noop', 'pressing it did nothing visible');
       // undo what it did
       if (id === 'pLock') { await r.ev(() => { try { document.getElementById('pLock').click(); } catch (e) { /* none */ } }); await r.ev(() => { const u = document.querySelector('#pUnlock, .unlock, [data-unlock]'); if (u) u.click(); }); }
@@ -338,12 +383,13 @@ export function featureJourneys({ report, homeTo, openSeed, setJourney }) {
       const b = await seen(r);
       const inner0 = await r.ev((sc) => { const e = document.querySelector(sc); return e ? e.innerHTML.length : 0; }, scope);
       const step = `${name}: ${lab}`.slice(0, 66);
-      const st = await r.step(step, () => r.press(`${scope} [data-jc-b="${j}"]`), { settle: 1100, watch: 900 });
+      const t0 = Date.now();
+      const { state: st, feedback } = await actionStep(r, step, () => r.press(`${scope} [data-jc-b="${j}"]`), { settle: 1100, watch: 900 });
       if (!st) continue;
       const a = await seen(r);
-      const changed = ['view', 'panels', 'floating', 'layers', 'menu', 'url', 'hud', 'head', 'cls', 'ls', 'page', 'top'].some((k) => b[k] !== a[k]) || a.toasts.length;
+      const changed = ['view', 'panels', 'floating', 'layers', 'menu', 'url', 'hud', 'head', 'cls', 'ls', 'page', 'top'].some((k) => b[k] !== a[k]) || feedback;
       const inner = await r.ev((sc) => { const e = document.querySelector(sc); return e ? e.innerHTML.length : 0; }, scope);
-      if (!changed && inner === inner0) report(step, 'FAIL', 'noop', 'pressing it did nothing visible');
+      if (!changed && inner === inner0) report(step, 'FAIL', 'noop', 'pressing it did nothing visible', r.sheet(step, t0));
       if (a.page !== b.page) { await r.p.goBack().catch(() => {}); await r.p.waitForTimeout(3000); continue; }
       if (a.top !== b.top || a.floating !== b.floating || a.hud !== b.hud) {
         await r.backStep(`${step} (back)`.slice(0, 70));
