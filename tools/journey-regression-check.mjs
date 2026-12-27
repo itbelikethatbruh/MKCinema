@@ -59,6 +59,64 @@ try {
   await page.evaluate(() => { D.streams.pop(); D.status.pending = true; });
   assert.equal(await page.evaluate(fixtureSelector, fixture), null, 'wait for a settled source list');
   console.log('PASS fixture-only playback control');
+
+  const journey = readFileSync(new URL('./journey-check.mjs', import.meta.url), 'utf8');
+  const banner = journey.match(/  J\.banner = \(\) => \{[\s\S]*?\n  \};/);
+  assert(banner, 'Banner probe must be present');
+  await page.addScriptTag({content: 'window.J = {};\n'+banner[0]});
+  const banners = await page.evaluate(() => {
+    document.documentElement.classList.add('pv-home');
+    document.body.insertAdjacentHTML('beforeend','<main style="position:fixed;left:0;top:0;width:412px"><div id="hero" style="display:block;visibility:hidden;width:412px;height:66px;margin-left:16px"></div></main>');
+    const hero = document.getElementById('hero');
+    hero.hidden = true; // CSS can retain a box on an intentionally hidden banner
+    const hidden = J.banner();
+    hero.hidden = false;
+    hero.style.visibility = 'visible';
+    const visibleBoxed = J.banner();
+    hero.style.marginLeft = '0';
+    const edgeToEdge = J.banner();
+    hero.parentElement.remove();
+    document.documentElement.classList.remove('pv-home');
+    delete window.J;
+    return {hidden,visibleBoxed,edgeToEdge};
+  });
+  assert.equal(banners.hidden, '', 'An invisible reserved banner box must not trigger a visual failure');
+  assert.match(banners.visibleBoxed, /Home banner spans/, 'A visible boxed banner must still fail');
+  assert.equal(banners.edgeToEdge, '', 'An edge-to-edge visible banner must pass');
+  console.log('PASS hidden banner skeleton and visible edge-to-edge checks');
+
+  await page.evaluate(() => { delete window.__jc; });
+  const probePrefix = journey.slice(journey.indexOf('function probe() {'), journey.indexOf('  J.top ='));
+  const floating = journey.match(/  J\.floating = \(\) => \{[\s\S]*?\n  \};/);
+  assert(probePrefix.startsWith('function probe() {') && floating);
+  await page.addScriptTag({content: probePrefix + floating[0] + '\n}\nprobe();'});
+  const observed = await page.evaluate(() => {
+    // Two half-visible full-screen layers must still be recorded for the double-exposure check.
+    const a = document.createElement('div'), b = document.createElement('div');
+    a.id = 'dialog-a'; b.id = 'menu-b';
+    for (const layer of [a,b]) {
+      layer.style.cssText = 'position:fixed;inset:0;opacity:0.6;z-index:9';
+      layer.innerHTML = '<button>Action</button>';
+      document.body.append(layer);
+    }
+    const hidden = document.createElement('div'); hidden.hidden = true; hidden.id = 'hidden-panel'; hidden.style.cssText = a.style.cssText; document.body.append(hidden);
+    const style = document.createElement('style'); document.body.append(style);
+    const original = window.getComputedStyle, reads = [];
+    window.getComputedStyle = (el,...rest) => { reads.push(el.tagName + ':' + el.id); return original(el,...rest); };
+    const layers = __jc.layers();
+    const layerReads = reads.slice();
+    const panels = __jc.floating();
+    window.getComputedStyle = original;
+    a.remove(); b.remove(); hidden.remove(); style.remove();
+    return {layers, panels, layerReads};
+  });
+  assert.deepEqual(observed.layers.filter(l=>l.id === 'dialog-a'||l.id === 'menu-b'),[
+    {id:'dialog-a',o:0.6,z:9},{id:'menu-b',o:0.6,z:9}
+  ]);
+  assert(observed.panels.some(p=>p.includes('dialog-a')) && observed.panels.some(p=>p.includes('menu-b')));
+  assert(!observed.layers.some(l=>l.id==='hidden-panel'));
+  assert(!observed.layerReads.some(tag=>/^(STYLE|SCRIPT):/.test(tag)), 'Nonvisual markup must not trigger a per-frame style read');
+  console.log('PASS overlapping visible-layer coverage without nonvisual style reads');
   await page.evaluate(() => { delete window.D; delete window.__jc; document.getElementById('detail').remove(); });
 
   const linesSource = readFileSync(new URL('../src/app/js/mkc-235-script-clock-already.js', import.meta.url), 'utf8');
