@@ -40,7 +40,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { featureJourneys } from './journey-features.mjs';
+import { featureJourneys, fixtureSelector } from './journey-features.mjs';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
@@ -408,6 +408,13 @@ class Run {
     if (this.D.input === 'tap') await this.p.touchscreen.tap(x, y); else await this.p.mouse.click(x, y);
     return true;
   }
+  async waitFixture() {
+    await this.p.waitForFunction(fixtureSelector, base, { timeout: 20000 }).catch(() => {});
+  }
+  async pressFixture() {
+    const sel = await this.ev(fixtureSelector, base);
+    return sel ? this.press(sel) : false;
+  }
   async key(k) { await this.p.keyboard.press(k); }
   // Back, the way the device does it. Returns what happened: 'page' (the app handled it), 'history', 'exit'
   async back() {
@@ -647,14 +654,11 @@ const J = {
     if (!(await openSeed(r, 'tt0111161', 'movie'))) return report('play', 'SKIP', '', 'catalog did not load');
     await r.p.waitForTimeout(1200);
     if (!(await r.step('open film', () => r.press('#jcRow [data-card]')))) return;
-    // the sources from the test addon
-    await r.p.waitForFunction(() => [...document.querySelectorAll('#detail .stream[data-si], #detail [data-src]')].some((b) => /Test 1080p/i.test(b.textContent) && b.getClientRects().length), null, { timeout: 20000 }).catch(() => {});
+    // Select by verified fixture URL, not display name or visibility of the source list.
+    await r.waitFixture();
     await r.remoteSweep('sources');
-    const play = await r.step('play', async () => {
-      const ok = await r.ev(() => { const b = [...document.querySelectorAll('#detail .stream[data-si], #detail [data-src]')].find((x) => /Test 1080p/i.test(x.textContent) && x.getClientRects().length); if (!b) return false; b.setAttribute('data-jc-src', '1'); return true; });
-      return ok ? r.press('[data-jc-src]') : false;
-    }, { settle: 2500, watch: 6000, video: true });
-    if (!play) return;
+    const play = await r.step('play', () => r.pressFixture(), { settle: 2500, watch: 6000, video: true });
+    if (!play) { report('play', 'FAIL', 'fixture', 'no verified fixture-only playback control', r.sheet('fixture-unavailable', Date.now() - 20000)); return; }
     const v = await r.ev(() => __jc.video());
     if (!play.player) { report('play', 'FAIL', 'picture', `the player did not open (${await r.ev(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent.trim()).join(' | ').slice(0, 120))})`, r.sheet('play-not-open', Date.now() - 9000)); return; }
     if (!v || v.t < 1) report('play', 'FAIL', 'picture', `the film did not start (${v ? `at ${v.t.toFixed(1)} s, ready ${v.rs}` : 'no video'})`);

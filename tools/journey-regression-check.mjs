@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { actionStep } from './journey-features.mjs';
+import { actionStep, fixtureSelector } from './journey-features.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const source = readFileSync(new URL('../src/app/js/mkc-283-music-music-room-home.js', import.meta.url), 'utf8');
 const start = source.indexOf('const PlayInfo =');
@@ -45,6 +45,22 @@ try {
   assert.equal((await actionStep(r, 'file picker', () => page.click('#file'), {})).feedback, true, 'A native file chooser counts');
   assert.equal((await actionStep(r, 'no-op after file picker', async () => {}, {})).feedback, false, 'Picker feedback must not leak into subsequent steps');
   console.log('PASS short toast, native picker, and true no-op detection');
+  const fixture = 'http://localhost:12345';
+  await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<div id="detail"><button data-si="0" hidden>Fixture</button><button id="dSmart">Smart Play</button></div>'));
+  await page.evaluate((base) => {
+    window.D = {status:{pending:false},streams:[{url:base+'/media/film.webm'}]};
+    window.__jc = {op: () => 1};
+  }, fixture);
+  assert.equal(await page.evaluate(fixtureSelector, fixture), '#dSmart', 'hidden row may use Smart Play only for the known fixture');
+  await page.evaluate(() => document.querySelector('[data-si]').hidden = false);
+  assert.equal(await page.evaluate(fixtureSelector, fixture), '[data-jc-src]');
+  await page.evaluate(() => D.streams.push({url:'https://unrelated.invalid/video.mp4'}));
+  assert.equal(await page.evaluate(fixtureSelector, fixture), null, 'unexpected sources must never be played');
+  await page.evaluate(() => { D.streams.pop(); D.status.pending = true; });
+  assert.equal(await page.evaluate(fixtureSelector, fixture), null, 'wait for a settled source list');
+  console.log('PASS fixture-only playback control');
+  await page.evaluate(() => { delete window.D; delete window.__jc; document.getElementById('detail').remove(); });
+
   const linesSource = readFileSync(new URL('../src/app/js/mkc-235-script-clock-already.js', import.meta.url), 'utf8');
   const linesStart = linesSource.indexOf('const Lines =');
   const linesEnd = linesSource.indexOf('/* ---------------- 4 Phone subtitles', linesStart);

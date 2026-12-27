@@ -17,6 +17,20 @@ export const CMD_SKIP = /^(Install MKCinema as an app)$/;
 // commands that only switch something on or off (no page or panel opens): checked for errors and a visible answer only
 export const CMD_TOGGLE = /^(Toggle curved IMAX wall|Toggle sound|Effects: (High|Balanced|Low)|Cel look on or off|Sensory-friendly on or off|Live TV: go back to the last channel|Check for updates|Copy my setup code)$/;
 
+// A source row is hidden in some layouts. Smart Play is safe only after the stream lookup
+// settled and every non-trailer candidate is the runner's own synthetic test media.
+export function fixtureSelector(origin) {
+  if (typeof D === 'undefined' || !D.status || D.status.pending || !Array.isArray(D.streams)) return null;
+  const valid = s => s && (s.url === origin + '/media/film.webm' || s.url === origin + '/media/film.webm?b=720');
+  const film = D.streams.filter(s => s && !(s.ytId || (s._tel && s._tel.isTrailer)));
+  if (!film.length || film.some(s => !valid(s))) return null;
+  const visible = el => el && !el.hidden && el.getClientRects().length && __jc.op(el) > .3;
+  for (const el of document.querySelectorAll('[data-jc-src]')) el.removeAttribute('data-jc-src');
+  const row = [...document.querySelectorAll('#detail [data-si]')].find(el => visible(el) && valid(D.streams[Number(el.dataset.si)]));
+  if (row) { row.setAttribute('data-jc-src', '1'); return '[data-jc-src]'; }
+  return visible(document.getElementById('dSmart')) ? '#dSmart' : null;
+}
+
 // Brief toasts may disappear before the settle/watch window ends, and a native file picker
 // has no DOM panel. Observe only new feedback from this action, not a pre-existing toast.
 export async function actionStep(r, label, act, timing) {
@@ -218,9 +232,9 @@ export function featureJourneys({ report, homeTo, openSeed, setJourney }) {
     if (!(await openSeed(r, id, type))) { if (process.env.JC_DEBUG) console.log('seed failed'); return false; }
     await r.p.waitForTimeout(1200);
     if (!(await r.press('#jcRow [data-card]'))) { if (process.env.JC_DEBUG) console.log('no card'); return false; }
-    await r.p.waitForFunction(() => [...document.querySelectorAll('#detail .stream[data-si], #detail [data-src]')].some((b) => /Test 1080p/i.test(b.textContent) && b.getClientRects().length && __jc.op(b) > .9), null, { timeout: 20000 }).catch(() => {});
-    const ok = await r.ev(() => { const b = [...document.querySelectorAll('#detail .stream[data-si], #detail [data-src]')].find((x) => /Test 1080p/i.test(x.textContent) && x.getClientRects().length); if (!b) return false; b.setAttribute('data-jc-src', '1'); return true; });
-    if (!ok || !(await r.press('[data-jc-src]'))) { if (process.env.JC_DEBUG) console.log('no play button', ok, await r.ev(() => [...document.querySelectorAll('#detail button, #detail [data-si]')].filter((b) => b.getClientRects().length).map((b) => `${b.id}|${b.className}|${b.textContent.trim().slice(0, 30)}`).slice(0, 40).join('\n'))); return false; }
+    await r.waitFixture();
+    const ok = await r.pressFixture();
+    if (!ok) { report('start synthetic film', 'FAIL', 'fixture', 'no verified fixture-only playback control', r.sheet('fixture-unavailable', Date.now() - 20000)); return false; }
     await r.p.waitForFunction(() => { const v = document.getElementById('video'); return v && v.currentTime > 1; }, null, { timeout: 30000 }).catch(() => {});
     // the test film is 3 minutes long and a resume lands near its end: start each run from the top
     await r.ev(() => { const v = document.getElementById('video'); if (v && v.currentTime > 30) v.currentTime = 2; }).catch(() => {});
@@ -236,7 +250,7 @@ export function featureJourneys({ report, homeTo, openSeed, setJourney }) {
   const closeAll = async (r) => { for (let i = 0; i < 3; i++) { await r.p.waitForTimeout(700); const s = await pstate(r); if (!s.open.length || !s.player) break; await r.back(); await r.p.waitForTimeout(900); } };
 
   async function playerAll(r) {
-    if (!(await startPlay(r))) return report('play the test film', 'SKIP', '', 'the test film did not start');
+    if (!(await startPlay(r))) return report('play the test film', 'FAIL', 'picture', 'the synthetic test film did not start');
     report('play the test film', 'PASS', '', '');
     if (process.env.JC_PROBE) {
       await wake(r);

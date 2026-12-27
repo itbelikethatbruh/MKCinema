@@ -1076,3 +1076,13 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: GitHub Actions logs only. Full network-dependent journey and actual TV device tests not run locally; external service requests were intentionally excluded from offline verification.
 - Risk/rollback: none.
 - New UI text: none.
+
+### 2026-12-27 06:53 UTC · journey coverage · hidden source list skipped phone and desktop playback
+- Status: fixed in harness; full device CI pending
+- Symptom: PR #597 Web checks concluded 150 pass, 0 failures, 2 skipped playback steps; phone and desktop did not expose the explicit source row in their layouts.
+- Root cause: the runner required a visible source row even when the exact synthetic fixture had loaded and Smart Play was available.
+- Fix: wait for a settled list, validate every non-trailer stream against the runner's own local fixture URL, select its visible indexed row or use Smart Play only when the fixture is safe. Fail instead of silently skipping a missing fixture. No real media sources are selected.
+- Files: tools/journey-check.mjs, tools/journey-features.mjs, tools/journey-regression-check.mjs.
+- Verified by: offline fixture regression cases for hidden and visible rows, unexpected stream refusal, and pending state. Local raw phone test started the synthetic film and passed seek, pause, subtitles selection and exit; close subtitles reported a 2.509s frozen frame while the performance profiling job was concurrent. Repeat on a minified build in isolation; do not classify the freeze as repaired yet.
+- Risk/rollback: failures now make the coverage gap visible; rerun all devices.
+- New UI text: none.
