@@ -4640,7 +4640,16 @@ class StremioEngine {
   /* ---------- Subtitles ---------- */
   async fetchSubtitles(type, id, extra) {
     const cands = this.addons.filter((a) => this.supports(a, 'subtitles', type, id));
-    const res = await Promise.allSettled(cands.map(async (a) => { const r = await this.call(a, 'subtitles', type, id, extra); return (Array.isArray(r && r.subtitles) ? r.subtitles : []).filter((s) => s && typeof s === 'object' && typeof s.url === 'string').map((s) => ({ ...s, _addon: a.manifest.name })); }));
+    const ask = async (a) => { const r = await this.call(a, 'subtitles', type, id, extra); return (Array.isArray(r && r.subtitles) ? r.subtitles : []).filter((s) => s && typeof s === 'object' && typeof s.url === 'string').map((s) => ({ ...s, _addon: a.manifest.name })); };
+    const jobs = cands.map(ask);
+    // On an early Play, existing subtitle addons answer in parallel while OpenSubtitles finishes loading.
+    // Re-check the enabled state after it arrives; a disabled or already queried addon is not requested.
+    const pending = this._bootSubs, base = this._bootSubsBase;
+    if (pending && base && this.addons.some((a) => a.baseUrl === base && a.enabled)) jobs.push(pending.then(() => {
+      const a = this.addons.find((x) => x.baseUrl === base);
+      return a && !cands.includes(a) && this.supports(a, 'subtitles', type, id) ? ask(a) : [];
+    }));
+    const res = await Promise.allSettled(jobs);
     return res.filter((r) => r.status === 'fulfilled').flatMap((r) => r.value);
   }
   /* Any supported subtitle text -> WebVTT: SRT, VTT, ASS/SSA, MicroDVD .sub */
@@ -8033,9 +8042,27 @@ async function loadAddons() {
     await engine.install(u, { ...opt, silent: true });
   };
   try {
-  const [cm, os] = await Promise.allSettled([open(CINEMETA, { builtin: true }), open(OPENSUBS, { builtin: true })]);
+  // The built-in subtitle manifest does not supply Home titles. Keep its saved position/enabled state,
+  // but don't hold the whole catalog hostage to a slow subtitle server on a cold start.
+  const subsBase = StremioEngine.normalize(OPENSUBS);
+  if (!ManifestMemo.get(subsBase)) engine.placeholder(subsBase, 'OpenSubtitles v3', null, true);
+  engine._bootSubsBase = subsBase;
+  const subsReady = open(OPENSUBS, { builtin: true }).catch((e) => {
+    const a = engine.addons.find((x) => x.baseUrl === subsBase);
+    if (!a || a.manifest.version === '?') engine.placeholder(subsBase, 'OpenSubtitles v3', e.message, true);
+  });
+  engine._bootSubs = subsReady;
+  subsReady.then(() => {
+    if (engine._bootSubs === subsReady) engine._bootSubs = null;
+    if (!S.booted) return;
+    try {
+      const a = engine.addons.find((x) => x.baseUrl === subsBase);
+      if (a && a.enabled && a.manifest.catalogs && a.manifest.catalogs.length) engine.emit('addons');
+      else if (!$('#addons').hidden) renderAddons();
+    } catch (e) { /* the addon page can redraw later */ }
+  });
+  const [cm] = await Promise.allSettled([open(CINEMETA, { builtin: true })]);
   if (cm.status === 'fulfilled') engine.offline = false; else { engine.offline = true; engine.placeholder(StremioEngine.normalize(CINEMETA), 'Cinemeta', cm.reason.message, true); }
-  if (os.status === 'rejected') engine.placeholder(StremioEngine.normalize(OPENSUBS), 'OpenSubtitles v3', os.reason.message, true);
   // keep Cinemeta first, OpenSubtitles second
   engine.addons.sort((a, b) => (b.baseUrl.includes('v3-cinemeta') - a.baseUrl.includes('v3-cinemeta')) || (b.baseUrl.includes('opensubtitles') - a.baseUrl.includes('opensubtitles')));
   const tr = trailersAddon(engine); engine.mountVirtual(tr.manifest, tr.handlers, { builtin: true });
@@ -14045,10 +14072,22 @@ const AmbientArt = {
   // The screen's width in real pixels, capped so a 4K backdrop never decodes larger than needed on a stick
   px() { return Math.round(Math.min(IS_TV ? 1920 : 2560, Math.max(1280, innerWidth * (devicePixelRatio || 1)))); },
   release(root) { if (root) root.querySelectorAll('img').forEach((i) => i.removeAttribute('src')); },
-  // Top two colours of the backdrop (only for art the browser may read)
+  // Top two colours of the backdrop (only for art the browser may read).
+  // Reuse a small readback canvas and remember only decoded, immutable image sources.
+  // A mutable canvas (e.g. a personal photo frame) is always sampled again.
+  colorCache: new Map(), colorCanvas: null, colorContext: null,
   colors(img) {
+    const src = img && img.tagName === 'IMG' && img.complete && img.naturalWidth && String(img.currentSrc || img.src || '');
+    const key = src && src.length <= 2048 ? src + '|' + (img.crossOrigin || '') + '|' + img.naturalWidth + 'x' + img.naturalHeight : '';
+    if (key && this.colorCache.has(key)) return this.colorCache.get(key).map((c) => c.slice());
     try {
-      const c = document.createElement('canvas'); c.width = 32; c.height = 18; const x = c.getContext('2d'); x.drawImage(img, 0, 0, 32, 18);
+      if (!this.colorCanvas) {
+        const c = document.createElement('canvas'); c.width = 32; c.height = 18; this.colorCanvas = c;
+        try { this.colorContext = c.getContext('2d', { willReadFrequently: true }); } catch (e) { /* old WebView */ }
+        if (!this.colorContext) this.colorContext = c.getContext('2d');
+      }
+      const x = this.colorContext; if (!x) { this.colorCanvas = null; return null; }
+      x.clearRect(0, 0, 32, 18); x.drawImage(img, 0, 0, 32, 18);
       const d = x.getImageData(0, 0, 32, 18).data, bins = new Map();
       for (let i = 0; i < d.length; i += 4) {
         const r = d[i], g = d[i + 1], bl = d[i + 2], mx = Math.max(r, g, bl), mn = Math.min(r, g, bl), l = (mx + mn) / 510;
@@ -14059,8 +14098,17 @@ const AmbientArt = {
       const top = [...bins.values()].sort((a, b) => b.w - a.w).map((o) => [o.r / o.w, o.g / o.w, o.b / o.w].map(Math.round));
       if (!top.length) return null;
       const far = top.find((c2) => Math.hypot(c2[0] - top[0][0], c2[1] - top[0][1], c2[2] - top[0][2]) > 80) || top[0];
-      return [top[0], far];
-    } catch (e) { return null; }
+      const colors = [top[0], far];
+      if (key) {
+        this.colorCache.set(key, colors.map((c) => c.slice()));
+        if (this.colorCache.size > 96) this.colorCache.delete(this.colorCache.keys().next().value);
+      }
+      return colors;
+    } catch (e) {
+      // Drawing cross-origin art can taint the canvas. Reset it so the next readable image is not affected.
+      this.colorCanvas = this.colorContext = null;
+      return null;
+    }
   },
 };
 
@@ -58120,7 +58168,20 @@ html.ezb-bar.mk-pm:not(.tv) #tabs .mk-pm-btn.mk-pm-show{display:flex}
       const cur = list.find(t => t.classList.contains('on'));
       const order = OUT_FIRST.map(v => list.find(t => t.dataset.view === v)).filter(Boolean)
         .concat(list.slice().reverse()).filter((t, i, a) => a.indexOf(t) === i && t !== cur);
-      for (const t of order) { if (fits()) break; t.classList.add('mk-pm-out'); }
+      // Read every candidate's width before hiding any tab. Remove enough in one batch,
+      // then verify against actual overflow (fractional sizing and custom theme margins can differ).
+      const gap = parseFloat(getComputedStyle(tabsEl).columnGap) || 0;
+      let shortage = Math.max(0, tabsEl.scrollWidth - tabsEl.clientWidth - 1), n = 0;
+      const widths = order.map(t => { const c = getComputedStyle(t); return t.getBoundingClientRect().width + (parseFloat(c.marginLeft) || 0) + (parseFloat(c.marginRight) || 0) + gap; });
+      while (n < widths.length && shortage > 0) shortage -= widths[n++];
+      for (let i = 0; i < n; i++) order[i].classList.add('mk-pm-out');
+      while (n < order.length && !fits()) order[n++].classList.add('mk-pm-out');
+      // Restore the last hidden items if our estimate overshot; keep the maximum number that fit.
+      while (n > 0) {
+        order[n - 1].classList.remove('mk-pm-out');
+        if (!fits()) { order[n - 1].classList.add('mk-pm-out'); break; }
+        n--;
+      }
       if (menu) build();
     } finally { watch.takeRecords(); observe(); }
   }
@@ -58178,7 +58239,15 @@ html.ezb-bar.mk-pm:not(.tv) #tabs .mk-pm-btn.mk-pm-show{display:flex}
   }, true);
   addEventListener('resize', () => { close(); schedule(); });
   if (mq.addEventListener) mq.addEventListener('change', schedule);
-  new MutationObserver(schedule).observe(de, { attributes: true, attributeFilter: ['class', 'lang', 'style'] });
+  // The ambient backdrop changes only a paint color; it does not change tab geometry.
+  // Ignore that and our own marker class instead of reflowing the entire pill on each update.
+  const rootLayoutKey = () => JSON.stringify([
+    [...de.classList].filter(k => k !== 'mk-pm').sort(), de.lang,
+    Array.from(de.style).filter(k => k !== '--mk-amb').sort().map(k => [k, de.style.getPropertyValue(k), de.style.getPropertyPriority(k)])
+  ]);
+  let rootKey = rootLayoutKey();
+  new MutationObserver(() => { const key = rootLayoutKey(); if (key !== rootKey) { rootKey = key; schedule(); } })
+    .observe(de, { attributes: true, attributeFilter: ['class', 'lang', 'style'] });
   if (window.ResizeObserver) new ResizeObserver(schedule).observe(tabsEl);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(schedule);
   observe();

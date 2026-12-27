@@ -36,7 +36,20 @@
       const cur = list.find(t => t.classList.contains('on'));
       const order = OUT_FIRST.map(v => list.find(t => t.dataset.view === v)).filter(Boolean)
         .concat(list.slice().reverse()).filter((t, i, a) => a.indexOf(t) === i && t !== cur);
-      for (const t of order) { if (fits()) break; t.classList.add('mk-pm-out'); }
+      // Read every candidate's width before hiding any tab. Remove enough in one batch,
+      // then verify against actual overflow (fractional sizing and custom theme margins can differ).
+      const gap = parseFloat(getComputedStyle(tabsEl).columnGap) || 0;
+      let shortage = Math.max(0, tabsEl.scrollWidth - tabsEl.clientWidth - 1), n = 0;
+      const widths = order.map(t => { const c = getComputedStyle(t); return t.getBoundingClientRect().width + (parseFloat(c.marginLeft) || 0) + (parseFloat(c.marginRight) || 0) + gap; });
+      while (n < widths.length && shortage > 0) shortage -= widths[n++];
+      for (let i = 0; i < n; i++) order[i].classList.add('mk-pm-out');
+      while (n < order.length && !fits()) order[n++].classList.add('mk-pm-out');
+      // Restore the last hidden items if our estimate overshot; keep the maximum number that fit.
+      while (n > 0) {
+        order[n - 1].classList.remove('mk-pm-out');
+        if (!fits()) { order[n - 1].classList.add('mk-pm-out'); break; }
+        n--;
+      }
       if (menu) build();
     } finally { watch.takeRecords(); observe(); }
   }
@@ -94,7 +107,15 @@
   }, true);
   addEventListener('resize', () => { close(); schedule(); });
   if (mq.addEventListener) mq.addEventListener('change', schedule);
-  new MutationObserver(schedule).observe(de, { attributes: true, attributeFilter: ['class', 'lang', 'style'] });
+  // The ambient backdrop changes only a paint color; it does not change tab geometry.
+  // Ignore that and our own marker class instead of reflowing the entire pill on each update.
+  const rootLayoutKey = () => JSON.stringify([
+    [...de.classList].filter(k => k !== 'mk-pm').sort(), de.lang,
+    Array.from(de.style).filter(k => k !== '--mk-amb').sort().map(k => [k, de.style.getPropertyValue(k), de.style.getPropertyPriority(k)])
+  ]);
+  let rootKey = rootLayoutKey();
+  new MutationObserver(() => { const key = rootLayoutKey(); if (key !== rootKey) { rootKey = key; schedule(); } })
+    .observe(de, { attributes: true, attributeFilter: ['class', 'lang', 'style'] });
   if (window.ResizeObserver) new ResizeObserver(schedule).observe(tabsEl);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(schedule);
   observe();

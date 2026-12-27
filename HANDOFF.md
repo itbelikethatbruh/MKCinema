@@ -1086,3 +1086,30 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: offline fixture regression cases for hidden and visible rows, unexpected stream refusal, and pending state. Local raw phone test started the synthetic film and passed seek, pause, subtitles selection and exit; close subtitles reported a 2.509s frozen frame while the performance profiling job was concurrent. Repeat on a minified build in isolation; do not classify the freeze as repaired yet.
 - Risk/rollback: failures now make the coverage gap visible; rerun all devices.
 - New UI text: none.
+
+### 2026-12-27 06:54 UTC · performance · repeated artwork palette readback
+- Status: fixed in code and verified with offline Chromium fixture; full device CI pending
+- Symptom: slow-phone synthetic cold-start CPU profile spent 1.26–4.03s sampling backdrop colors.
+- Root cause: AmbientArt.colors allocated a fresh canvas and performed a GPU readback every call, even for repeat decoded image sources.
+- Fix: reuse a tiny readback-optimized 2D canvas, cache only completed image URLs with bounded size, return copies, and reset after a failed/tainted draw. Mutable canvases are always sampled afresh.
+- Files: src/app/js/wallpapers-banner-parallax-idle-screensaver.js, app/index.html, tools/startup-regression-check.mjs.
+- Verified by: synthetic 32x18 two-color image, 4x CPU: 59ms → 5.4ms cold and 144.5ms → 1.4ms for 40 repeated reads in one run; independent repeat 71.8ms → 8.9ms and 125.8ms → 0.7ms respectively. Palettes identical, mutable canvases change correctly, recovery after invalid draw, bounded cache. These are operation-level results, not full-app speed.
+- Risk/rollback: small in-memory cache only; existing art fallback unchanged. No new UI text or telemetry.
+
+### 2026-12-27 06:54 UTC · performance · optional subtitle manifest delayed Home
+- Status: fixed in code and deterministic regression checked; full device CI pending
+- Symptom: optional OpenSubtitles latency blocked first Home titles on cold start even when the primary catalog was ready.
+- Root cause: loadAddons awaited Cinemeta and OpenSubtitles together; only Cinemeta supplies the built-in Home catalogs.
+- Fix: keep optional addon placeholder/position and enabled state, load its manifest in parallel, let subtitle requests wait for it only when necessary while querying other subtitle addons concurrently; handle failure and duplicate requests.
+- Files: src/app/js/application-views-detail-player-studio.js, src/app/js/core-utilities-storage-audio-stremio.js, app/index.html, tools/startup-regression-check.mjs, tools/startup-bench.cjs.
+- Verified by: deterministic delayed/rejected/disabled manifest tests; controlled 4x CPU synthetic phone, 5s optional-manifest delay, raw source two runs each (with artwork optimization): first-card median 18,650.5ms → 11,733ms; total long-task median 11,382.5ms → 6,107ms; no page errors. This synthetic case is not a production claim.
+- Risk/rollback: other stream/catalog add-ons still finish loading before Home. No new UI text or telemetry.
+
+### 2026-12-27 06:55 UTC · performance · phone navigation repeatedly reflowed for ambient paint
+- Status: fixed in code and offline browser test passed; full device CI pending
+- Symptom: small navigation pill repeatedly forced synchronous width reads, particularly when backdrop colors changed.
+- Root cause: Phone More fit hid one tab at a time with layout reads and reran for unrelated paint-only root style changes.
+- Fix: batch measured widths before hiding items, verify actual overflow and restore excess hidden tabs; ignore only its own marker and verified paint-only --mk-amb custom property, preserving resize, font, label and active-tab changes.
+- Files: src/app/js/mk-phone-more-js-phones-sections-pill.js, app/index.html, tools/nav-fit-regression-check.mjs, .github/workflows/web.yml.
+- Verified by: real Chromium fixture at 320, 375, 412, 600, 800px; before/after visible sets identical; active tab remains shown, menu contains all hidden sections, label/scale changes work. 20 paint-only color updates caused 120 width reads before and zero after.
+- Risk/rollback: test actual application layouts in CI. No new UI text or telemetry.
