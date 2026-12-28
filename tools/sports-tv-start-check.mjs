@@ -48,4 +48,12 @@ await start();
 n.clearStart();
 n.ev({ gen: 2, w: 1920, pic: 150 });
 assert.equal(calls.filter(c => c === 'play').length, 1);
+// Simulate a late error from the old source and an early picture from the new source.
+n.gen = 0;
+const opened = start();
+n.ev({ gen: 2, end: 'error', err: 'previous stream' });
+n.ev({ gen: 3, w: 1920, pic: 50 });
+await opened;
+assert.equal(n.err, null);
+assert.equal(calls.filter(c => c === 'play').length, 2);
 console.log('Sports matching and TV startup checks passed');

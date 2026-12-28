@@ -1212,3 +1212,8 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Fixed string genres dropping catalogue results, event-named playlists without a guide, and added a source retry under the scoreboard. Keep hidden playlists excluded.
 - UnderPlayer on Android TVs with first-picture support now pauses film startup until playback restart and decoded width. Bounded fallback for missing events. Stops, user pauses and stale opens cancel the wait.
 - Checked using node tools/sports-tv-start-check.mjs, source mirror check and Chromium phone/Fire TV bridge simulations. No physical Fire Stick or reporter account available. Restore web 3.29.4 to revert.
+
+### 2026-12-28 · Player · 3.29.6
+- Automatic source failures: stale preflight and sourcing caches survived retries and link refreshes, an older selection could override a manual pick, and the first failed batch could hide later options.
+- Expire checks, clear both caches on retry, isolate asynchronous attempts, treat temporary errors as inconclusive, and prioritize confirmed backups. Queue native events until the new generation is known.
+- Checked node tools/source-retry-check.mjs, node tools/sports-tv-start-check.mjs, source mirror and Chromium regression fixtures. No account-specific stream or physical Fire TV available. Rollback to 3.29.5.

@@ -70,11 +70,18 @@ const MkNative = {
     try { sync = IS_TV && this.bridge().droid && Updater.newer(MKAndroid.version(), '1.19.1') &&
       P.ctx && P.ctx.meta && ['movie', 'series'].includes(P.ctx.meta.type) && !P.ctx.meta._iptv; } catch (e) { /* legacy app */ }
     const hold = sync ? (this.startHold = { stream, timer: 0 }) : null;
-    const request = this.openRequest = {};
+    const request = this.openRequest = { pending: true, events: [] };
     if (hold) hold.request = request;
     this.cmd('open', JSON.stringify({ url: stream.url, headers: h, start: startAt || 0, title: (P.ctx && P.ctx.meta && P.ctx.meta.name) || '', alang: this.alang(), slang: '', ...(this.bridge() && window.MkAudioRx ? MkAudioRx.open() : {}) }))
-      .then((j) => { if (this.openRequest !== request) return; try { this.gen = JSON.parse(j || '{}').gen || 0; request.gen = this.gen; } catch (e) { /* ignore */ } })
-      .catch((e) => { if (this.openRequest === request) { this.clearStart(); this.fail(String((e && e.message) || e)); } });
+      .then((j) => { if (this.openRequest !== request) return; try { this.gen = JSON.parse(j || '{}').gen || 0; request.gen = this.gen; } catch (e) { /* legacy bridge */ }
+        request.pending = false;
+        // A slow bridge can deliver a previous file's error before open returns its generation.
+        for (const event of request.events.splice(0)) {
+          if (this.openRequest !== request) break;
+          if (event.gen === request.gen) this.ev(event);
+        }
+      })
+      .catch((e) => { if (this.openRequest === request) { this.openRequest = null; this.clearStart(); this.fail(String((e && e.message) || e)); } });
     if (hold) {
       this.cmd('pause').catch(() => { if (this.startHold === hold) this.clearStart(); });
       hold.timer = setTimeout(() => this.releaseStart(hold), 12000);
@@ -92,6 +99,12 @@ const MkNative = {
   fail(msg) { try { MKLog.add('play', 'native: failed, ' + msg); } catch (e) { /* ignore */ } this.err = { code: 4, message: msg }; this.fire('error'); },
   /* news from libmpv: {gen, t, dur, paused, buffering, seeking, ended, tracks, loaded, end, err, ...} */
   ev(n) {
+    const request = this.openRequest;
+    if (this.active && n && n.gen && request && request.pending) {
+      if (request.events.length >= 32) request.events.shift();
+      request.events.push(n);
+      return;
+    }
     if (!this.active || !n || (n.gen && this.gen && n.gen !== this.gen)) return;
     const hold = this.startHold;
     if (hold && n.gen && n.gen === hold.request.gen && this.openRequest === hold.request) {
