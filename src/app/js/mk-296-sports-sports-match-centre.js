@@ -116,14 +116,44 @@
     norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/^[a-z]{2,3}\s*[:|\-]\s*/, '').replace(/\b(hd|fhd|uhd|4k|sd|east|west|usa|us|uk)\b/g, '').replace(/[^a-z0-9+]+/g, ' ').trim(); },
     toks(t) { const w = new Set(); [t.name, t.short].forEach((s) => this.norm(s).split(' ').forEach((x) => { if (x.length >= 4 && !STOP.has(x)) w.add(x); })); const s = this.norm(t.short); if (s.length >= 3) w.add(s); return [...w]; },
     hit(title, t) { const n = ` ${this.norm(title)} `; return this.toks(t).some((w) => n.includes(` ${w} `)); },
+    matchTeams(g) {
+      if (this.solo(g)) return () => false;
+      const home = this.toks(g.home), away = this.toks(g.away);
+      // A shared city (New York, Los Angeles) cannot establish both sides.
+      const sides = [home.filter((w) => !away.includes(w)), away.filter((w) => !home.includes(w))];
+      return (name) => {
+        const title = ' ' + this.norm(name) + ' ';
+        return sides.every((words) => words.some((w) => title.includes(' ' + w + ' ')));
+      };
+    },
+    findWatch() {
+      return `<button type="button" class="slv-btn p" data-nav data-k="watch" data-slvfind ${this.finding ? 'disabled' : ''}>${I.play}<span>${this.finding ? 'Checking sources…' : 'Watch · Find sources'}</span></button>`;
+    },
+    async findSources() {
+      const g = this.cur(); if (!g || this.finding || this.kids()) return;
+      this.finding = true; this.paintSoft();
+      try { await SportsHub.refresh(true); } catch (e) { /* use available playlists */ }
+      this.finding = false;
+      if (!this.isOpen() || this.kids()) return;
+      this.paintSoft();
+      const now = this.cur();
+      if (now && now.id === g.id && now.lg === g.lg && !this.watch(now).length)
+        toast('No matching stream found. Check your sports add-ons and playlists.', 'info', 4500);
+    },
     watch(g) {
       const out = [], seen = new Set(), add = (o) => { const k = o.ch.url || o.ch.key || o.ch.name; if (seen.has(k)) return; seen.add(k); out.push(o); };
-      if (!g || typeof Channels === 'undefined' || !Channels.data) return out;
+      if (!g) return out;
+      // Match events by both teams even when there is no playlist or guide.
+      const gameTitle = this.matchTeams(g);
+      this.addonFor(g).forEach((it) => add({ ch: { name: it.source || it.name, logo: it.logo || it.meta.logo || it.meta.poster || '', key: it.key }, how: 'addon', it }));
+      if (typeof Channels === 'undefined' || !Channels.data) return out;
       const sum = this.sum(g), nets = [...new Set([...(g.nets || []), ...((sum && sum.broadcasts) || []).map((b) => b.media && (b.media.shortName || b.media.name)).filter(Boolean)])];
       // slv-seat-lists: only playlists shown on this seat (hidden ones can still be loaded in Channels.data)
       let vis = null; try { vis = new Set((Channels.lists() || []).map((l) => l.id)); } catch (e) { vis = null; }
       const shown = (id) => !vis || vis.has(id);
       let all = []; try { all = (Channels.all() || []).filter((c) => shown(c.list)); } catch (e) { /* no playlists */ }
+      // Event playlists often use the matchup as the channel name, with no EPG.
+      if (!this.solo(g)) all.filter((ch) => gameTitle(ch.name)).slice(0, 6).forEach((ch) => add({ ch, how: 'event', net: this.lgName(g.lg) }));
       for (const n of nets) { const k = this.norm(n); if (!k) continue; all.filter((c) => { const m = this.norm(c.name); return m === k || m.startsWith(`${k} `); }).slice(0, 3).forEach((ch) => add({ ch, how: 'net', net: n })); }
       const t0 = g.date - 45 * 60e3, t1 = g.date + 3.5 * 3600e3;
       try {
@@ -131,12 +161,11 @@
           if (!shown(id) || !d.epg || !d.epg.size) continue;
           for (const ch of d.channels) {
             const progs = d.epg.get(Channels.key(ch)); if (!progs) continue;
-            for (const p of progs) { if (!p.title || p.end < t0 || p.start > t1) continue; if (this.hit(p.title, g.home) && this.hit(p.title, g.away)) { add({ ch, how: 'guide', p }); break; } }
+            for (const p of progs) { if (!p.title || p.end < t0 || p.start > t1) continue; if (gameTitle(p.title)) { add({ ch, how: 'guide', p }); break; } }
             if (out.length >= 12) break;
           }
         }
       } catch (e) { /* guides not loaded */ }
-      this.addonFor(g).forEach((it) => add({ ch: { name: it.source, logo: it.logo || (it.meta && (it.meta.logo || it.meta.poster)) || '', key: it.key }, how: 'addon', it }));
       return out;
     },
     /* 3.30.2: the game in the person's own addons (sports and live catalogs SportsHub reads): an item whose name names
@@ -148,7 +177,7 @@
       const lg = String(g.lg || ''), want = /^football\//.test(lg) ? 'american' : /^soccer\//.test(lg) ? 'football' : /^racing\//.test(lg) ? 'motor' : /^mma\//.test(lg) ? 'fight' : (lg.split('/')[0] || '');
       const ok = (it) => !want || !it.cat || it.cat === want || it.cat === 'channels' || it.cat === 'other';
       let hits;
-      if (!this.solo(g)) hits = items.filter((it) => ok(it) && this.hit(it.name, g.home) && this.hit(it.name, g.away));
+      if (!this.solo(g)) { const matches = this.matchTeams(g); hits = items.filter((it) => ok(it) && matches(it.name)); }
       else {
         const gen = new Set(['grand', 'prix', 'race', 'fight', 'night', 'championship', 'championships', 'open', 'tour', 'main', 'card', 'event', 'round', 'stage', 'week', 'series', 'world', 'final', 'finals', 'qualifying', 'practice', 'sprint']);
         const w = this.norm(g.name).split(' ').filter((x) => x.length >= 4 && !STOP.has(x) && !gen.has(x));
@@ -215,7 +244,7 @@
     hero(g, sum, wt) {
       if (this.solo(g)) {
         const o = wt[0], nar = this.narrow(), lg = this.lgName(g.lg);
-        const acts = `<div class="${nar ? 'slv-pacts' : 'slv-acts'}">${o ? `<button type="button" class="slv-btn p" data-nav data-k="watch" data-slvw="0">${I.play}<span>Watch on ${E(o.ch.name)}</span></button>` : (nar ? '' : `<button type="button" class="slv-btn" disabled>${I.tv}Not in your playlists</button>`)}${o && o.ch.url ? `<button type="button" class="slv-btn${nar ? ' i' : ''}" data-nav data-k="split" data-slvsplit${nar ? ' aria-label="Add to Split Screen"' : ''}>${I.grid}${nar ? '' : 'Add to Split Screen'}</button>` : ''}</div>`;
+        const acts = `<div class="${nar ? 'slv-pacts' : 'slv-acts'}">${o ? `<button type="button" class="slv-btn p" data-nav data-k="watch" data-slvw="0">${I.play}<span>Watch on ${E(o.ch.name)}</span></button>` : (nar ? this.findWatch() : `<button type="button" class="slv-btn" disabled>${I.tv}Not in your playlists</button>`)}${o && o.ch.url ? `<button type="button" class="slv-btn${nar ? ' i' : ''}" data-nav data-k="split" data-slvsplit${nar ? ' aria-label="Add to Split Screen"' : ''}>${I.grid}${nar ? '' : 'Add to Split Screen'}</button>` : ''}</div>`;
         return `<section class="slv-hero slv-pan"><div class="slv-meta"><b translate="no">${E(lg)}</b>${g.venue ? `<span>·</span><span translate="no">${E(g.venue)}</span>` : ''}</div><h2 class="slv-ev" translate="no">${E(g.name)}</h2><div class="slv-st ${g.state === 'in' ? 'live' : ''}" style="justify-content:flex-start">${g.state === 'in' ? I.live : ''}<span translate="no">${E(this.status(g))}</span></div>${nar ? '' : acts}</section>${nar && (o) ? acts : ''}`;
       }
       const sp = SP(), started = g.state !== 'pre', venue = (sum && sum.gameInfo && sum.gameInfo.venue) || null, lg = this.lgName(g.lg);
@@ -225,7 +254,7 @@
       const first = wt[0], nar = this.narrow();
       const team = (t, r) => `<div class="slv-tm${r ? ' r' : ''}">${this.logo(t)}<div style="min-width:0"><h2 translate="no"${!nar && t.short && t.short !== t.name ? ` data-short="${E(t.short)}"` : ''}>${E(nar ? (t.short || t.name) : t.name)}</h2>${nar ? '' : this.form(sum, t.id)}</div></div>`;
       const acts = nar
-        ? `<div class="slv-pacts">${first ? `<button type="button" class="slv-btn p" data-nav data-k="watch" data-slvw="0">${I.play}<span>Watch on ${E(first.ch.name)}</span></button>` : ''}<button type="button" class="slv-btn i${this.bug && this.bug.id === g.id ? ' on' : ''}" data-nav data-k="pin" data-slvpin aria-label="Keep score on screen">${I.pin}</button>${first && first.ch.url ? `<button type="button" class="slv-btn i" data-nav data-k="split" data-slvsplit aria-label="Add to Split Screen">${I.grid}</button>` : ''}</div>`
+        ? `<div class="slv-pacts">${first ? `<button type="button" class="slv-btn p" data-nav data-k="watch" data-slvw="0">${I.play}<span>Watch on ${E(first.ch.name)}</span></button>` : this.findWatch()}<button type="button" class="slv-btn i${this.bug && this.bug.id === g.id ? ' on' : ''}" data-nav data-k="pin" data-slvpin aria-label="Keep score on screen">${I.pin}</button>${first && first.ch.url ? `<button type="button" class="slv-btn i" data-nav data-k="split" data-slvsplit aria-label="Add to Split Screen">${I.grid}</button>` : ''}</div>`
         : `<div class="slv-acts">${first ? `<button type="button" class="slv-btn p" data-nav data-k="watch" data-slvw="0">${I.play}<span>Watch on ${E(first.ch.name)}</span></button>` : `<button type="button" class="slv-btn" disabled>${I.tv}Not in your playlists</button>`}
           <button type="button" class="slv-btn${this.bug && this.bug.id === g.id ? ' on' : ''}" data-nav data-k="pin" data-slvpin>${I.pin}${this.bug && this.bug.id === g.id ? 'Score stays on screen' : 'Keep score on screen'}</button>
           ${first && first.ch.url ? `<button type="button" class="slv-btn" data-nav data-k="split" data-slvsplit>${I.grid}Add to Split Screen</button>` : ''}
@@ -425,8 +454,9 @@
     narrowMatch() {
       const g = this.cur(); if (!g) { this.st.screen = 'list'; return this.narrowList(); }
       const sum = this.sum(g), wt = this.watch(g), c = this.colors(g, sum);
-      return `<div style="--c1:#${c.h};--c2:#${c.a}">${this.hero(g, sum, wt)}${this.tabs(g, sum)}<div class="slv-sec">${this.body(g, sum)}</div>
-        <div class="slv-sec"><h4><span>Watch</span>${wt.length ? ` · <span>${wt.length === 1 ? '1 channel found' : `${wt.length} channels found`}</span>` : ''}</h4>${wt.length ? wt.map((x, i) => this.chRow(x, i)).join('') : `<div class="slv-note" style="padding:0">None of the channels in your playlists or TV guides show this game.</div>`}</div></div>`;
+      return `<div style="--c1:#${c.h};--c2:#${c.a}">${this.hero(g, sum, wt)}
+        ${wt.length > 1 ? `<details class="slv-sec"><summary data-nav style="padding:12px 0;cursor:pointer">All sources (${wt.length})</summary>${wt.map((x, i) => this.chRow(x, i)).join('')}</details>` : ''}
+        ${this.tabs(g, sum)}<div class="slv-sec">${this.body(g, sum)}</div></div>`;
     },
     /* team names break only between words: a name whose longest word does not fit, or that runs past three lines, gets smaller, then the short name */
     fitNames(box) {
@@ -441,12 +471,14 @@
       // keep the remote's place and each column's scroll across repaints
       const act = document.activeElement, k = (act && box.contains(act) && act.dataset && act.dataset.k) || this._k || '';
       if (!box._slvK) { box._slvK = 1; box.addEventListener('focusin', (e) => { const t = e.target.closest && e.target.closest('[data-k]'); if (t) this._k = t.dataset.k; }); }
+      const expanded = !this._jump && q('details.slv-sec[open]', box);
       const scr = {}; qa('[data-scroll]', box).forEach((s) => { scr[s.dataset.scroll] = s.scrollTop; });
       const one = q('.slv-one', box), oneTop = one ? one.scrollTop : 0;
       const g = this.cur(), c = g ? this.colors(g, this.sum(g)) : null;
       box.innerHTML = `<div class="slv-in${nar ? ' nar' : ''}${first ? ' slv-fade' : ''}" ${c ? `style="--c1:#${c.h};--c2:#${c.a}"` : ''}>${this.top(nar)}${nar ? `<div class="slv-one" data-scroll="one">${this.st.screen === 'match' ? this.narrowMatch() : this.narrowList()}</div>` : this.wide()}</div>`;
       qa('[data-scroll]', box).forEach((s) => { if (scr[s.dataset.scroll] != null) s.scrollTop = scr[s.dataset.scroll]; });
       if (one && q('.slv-one', box) && !this._jump) q('.slv-one', box).scrollTop = oneTop; this._jump = false;
+      const more = expanded && q('details.slv-sec', box); if (more) more.open = true;
       this.bind(box);
       try { icons(); } catch (e) { /* plain */ }
       this.fitNames(box);
@@ -471,6 +503,7 @@
       on('[data-slvtab]', (b) => { this.st.tab = b.dataset.slvtab; this.render(); });
       on('[data-slvback]', () => { this.st.screen = 'list'; this.render(); });
       on('[data-slvhide]', () => { setCfg('hideScores', !CFG.hideScores); document.body.classList.toggle('no-scores', !!CFG.hideScores); this.render(); if (this.bug) this.paintBug(); });
+      on('[data-slvfind]', () => this.findSources());
       on('[data-slvw]', (b) => { const g = this.cur(); this.tune(this.watch(g)[Number(b.dataset.slvw)]); });
       on('[data-slvfw]', (b) => { const g = this.games().find((x) => x.id === b.dataset.slvfw); this.tune(this.watch(g)[0]); });
       on('[data-slvsplit]', () => { const g = this.cur(); this.split(this.watch(g)[0]); });

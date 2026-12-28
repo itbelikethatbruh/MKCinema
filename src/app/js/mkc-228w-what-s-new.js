@@ -8,6 +8,7 @@
    Add each release at the top of RELEASES when its version goes out. */
 /* 2.67.1 tv-playback */
 const RELEASES = [
+  { v: '3.29.5', date: '2026-12-28', items: [["fixed","Watch from the scoreboard","Find streams above the stats, including playlists named for both teams. Retry the search without leaving the game."],["fixed","Fire TV playback","The built-in player waits for the picture before starting sound on supported Fire TV devices."]] },
   { v: '3.29.4', date: '2026-12-28', items: [
     ['better', 'New Sports photos', 'Sports on Home now shows action photos for each league. Tap a tile to see games and scores.'],
   ] },

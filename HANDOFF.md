@@ -1206,3 +1206,9 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Shipped a local WebP sheet keyed by league path, added it to the service worker artwork cache and updated What's New.
 - Android bridge simulation checked 23 league targets, image decoding and labels at 320, 412 and 960 CSS pixels. Source mirror check passed.
 - Rollback by restoring web 3.29.3.
+
+### 2026-12-28 · Sports and Fire TV startup · 3.29.5
+- Reports: Bengals vs Chiefs missing from Watch, sources below phone stats, Fire Stick audio before video.
+- Fixed string genres dropping catalogue results, event-named playlists without a guide, and added a source retry under the scoreboard. Keep hidden playlists excluded.
+- UnderPlayer on Android TVs with first-picture support now pauses film startup until playback restart and decoded width. Bounded fallback for missing events. Stops, user pauses and stale opens cancel the wait.
+- Checked using node tools/sports-tv-start-check.mjs, source mirror check and Chromium phone/Fire TV bridge simulations. No physical Fire Stick or reporter account available. Restore web 3.29.4 to revert.
