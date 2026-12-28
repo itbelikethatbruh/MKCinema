@@ -1,7 +1,7 @@
 /* 3.30 Sports row on Home: a row of leagues (NFL, NBA, MLB, NHL, Formula 1, UFC, the big football leagues and more).
    A tile opens the Sports match centre on that league: its games, live scores, tables, and Watch, which finds the
    game on the person's own channels. MKCinema ships no streams; scores come from the public scoreboard feed the
-   match centre already uses. Pictures are drawn here (field lines per sport), no league logos.
+   match centre already uses. Pictures are drawn here (sport-specific illustrations), no league logos.
    - Leagues in season come first; leagues of the viewer's own country come first in that group (cricket first of all
      where cricket is the big sport).
    - A Live tag shows on a league with a game on now (any league shown, in season or not). Checked only while the row is on screen, at most every
@@ -52,19 +52,28 @@
   const WORLD = ['soccer/eng.1', 'soccer/uefa.champions', 'soccer/esp.1', 'racing/f1', 'basketball/nba', 'soccer/ita.1', 'soccer/ger.1', 'soccer/fra.1', 'mma/ufc', 'football/nfl', 'soccer/uefa.europa', 'baseball/mlb', 'hockey/nhl', 'soccer/usa.1', 'soccer/mex.1', 'soccer/ned.1', 'soccer/por.1', 'soccer/eng.2', 'soccer/sco.1', 'basketball/wnba', 'football/college-football', 'basketball/mens-college-basketball'];
   WORLD.splice(WORLD.indexOf('mma/ufc'), 0, 'cricket');
   const SPORT = { af: 'American football', bb: 'Basketball', ih: 'Ice hockey', base: 'Baseball', fb: 'Football', mma: 'Fight sports', mot: 'Motorsport', cr: 'Cricket' };
-  /* field lines, drawn in a 320 x 180 box */
-  const yard = []; for (let x = 40; x <= 280; x += 24) yard.push(`M${x} 20v140`);
-  const hash = []; for (let x = 52; x < 280; x += 24) hash.push(`M${x} 66v6M${x} 108v6`);
-  const ART = {
-    af: `<rect x="10" y="20" width="300" height="140" rx="2"/><path d="${yard.join('')}"/><path d="${hash.join('')}" opacity=".7"/><path d="M10 20h30v140H10zM280 20h30v140h-30z" fill="currentColor" fill-opacity=".07"/>`,
-    bb: '<rect x="10" y="18" width="300" height="144" rx="2"/><path d="M160 18v144"/><circle cx="160" cy="90" r="22"/><circle cx="160" cy="90" r="7"/><path d="M10 64h58v52H10M310 64h-58v52h58"/><circle cx="68" cy="90" r="20"/><circle cx="252" cy="90" r="20"/><path d="M10 30h24a64 64 0 0 1 0 120H10M310 30h-24a64 64 0 0 0 0 120h24"/>',
-    ih: '<rect x="10" y="18" width="300" height="144" rx="46"/><path d="M160 18v144"/><path d="M118 18v144M202 18v144" stroke-width="3" opacity=".8"/><circle cx="160" cy="90" r="20"/><circle cx="62" cy="56" r="15"/><circle cx="62" cy="124" r="15"/><circle cx="258" cy="56" r="15"/><circle cx="258" cy="124" r="15"/><path d="M30 18v144M290 18v144" opacity=".7"/><path d="M30 80a10 10 0 0 1 0 20M290 80a10 10 0 0 0 0 20"/>',
-    base: '<path d="M160 168 98 106l62-62 62 62z"/><path d="M160 168 30 38M160 168 290 38"/><path d="M30 38A184 184 0 0 1 290 38" opacity=".8"/><circle cx="160" cy="112" r="9"/><path d="M155 163h10v10h-10zM93 101h10v10H93zM155 39h10v10h-10zM217 101h10v10h-10z" fill="currentColor" fill-opacity=".35"/>',
-    fb: '<rect x="10" y="18" width="300" height="144" rx="2"/><path d="M160 18v144"/><circle cx="160" cy="90" r="24"/><circle cx="160" cy="90" r="2.5" fill="currentColor"/><path d="M10 48h46v84H10M10 70h16v40H10M310 48h-46v84h46M310 70h-16v40h16"/><path d="M56 76a16 16 0 0 1 0 28M264 76a16 16 0 0 0 0 28"/>',
-    mma: '<path d="M131 20h58l41 41v58l-41 41h-58l-41-41V61z"/><path d="M135 30h50l35 35v50l-35 35h-50l-35-35V65z" opacity=".7"/><path d="M160 20v10M160 150v10M90 90h10M220 90h10" opacity=".7"/>',
-    cr: '<ellipse cx="160" cy="90" rx="150" ry="80"/><ellipse cx="160" cy="90" rx="86" ry="52" stroke-dasharray="5 6" opacity=".7"/><rect x="150" y="62" width="20" height="56" fill="currentColor" fill-opacity=".1"/><path d="M146 70h28M146 110h28"/><path d="M156 64v-6M160 64v-6M164 64v-6M156 116v6M160 116v6M164 116v6" stroke-width="2"/>',
-    mot: '<path d="M-10 150C40 150 60 60 120 60s70 70 120 70 60-80 100-80" stroke-width="16" stroke-opacity=".35" stroke-linecap="round"/><path d="M-10 150C40 150 60 60 120 60s70 70 120 70 60-80 100-80" stroke-dasharray="6 8"/><path d="M262 14h12v12h-12zM286 14h12v12h-12zM274 26h12v12h-12zM298 26h12v12h-12zM262 38h12v12h-12zM286 38h12v12h-12z" fill="currentColor" fill-opacity=".45" stroke="none"/>',
+  /* Cropped, side-lit equipment. Each gradient belongs to one league, including when the row is reordered. */
+  const seam = '<path fill="none" d="M-44-78Q26 0-44 78M44-78Q-26 0 44 78"/>';
+  const art = {
+    bb: '<circle r="90"/><path fill="none" d="M-90 0H90M0-90V90M-60-67Q-8 0-60 67M60-67Q8 0 60 67"/>',
+    base: '<circle r="90"/>' + seam + '<g stroke-dasharray="2 5" stroke-width="12">' + seam + '</g>',
+    cr: '<circle r="90"/><path fill="none" d="M-18-88Q42 0-18 88" stroke-width="18" stroke-dasharray="2 4"/><path fill="none" d="M-18-88Q42 0-18 88"/>',
+    fb: '<circle r="90"/><path fill="currentColor" d="M0-38 36-12 22 30H-22L-36-12ZM-22-87 0-69 22-87Q0-93-22-87M-89-9-66-21-62-48-79-43ZM89-9 66-21 62-48 79-43ZM-72 54-44 57-33 83ZM72 54 44 57 33 83Z"/><path fill="none" d="M0-38V-69M36-12 66-21M-36-12-66-21M22 30 44 57M-22 30-44 57M-62-48-30-79M62-48 30-79M-86 0-72 54M86 0 72 54M-33 83H33"/>',
+    af: '<path d="M-112 0Q-3-118 112 0Q-3 118-112 0Z"/><path fill="none" d="M-112 0Q0-38 112 0M-112 0Q0 46 112 0"/><path fill="none" d="M-73-32Q-60 0-73 32M73-32Q60 0 73 32" stroke="white" stroke-opacity=".66" stroke-width="11"/><path fill="none" d="M-32-17Q0-21 32-17M-27-27V-9M-16-28V-10M-5-28V-10M6-28V-10M17-28V-10M28-27V-9" stroke="white" stroke-width="5" stroke-linecap="round"/>',
+    ih: '<path d="M-89-13V24A89 48 0 0 0 89 24V-13Z"/><path fill="none" d="M-89 12A89 48 0 0 0 89 12" stroke-dasharray="2 3" stroke-width="16"/><ellipse cy="-14" rx="89" ry="48"/><ellipse cy="-14" rx="78" ry="39" fill="none"/>',
+    mma: '<path d="M-84-35-35-84H35L84-35V35L35 84H-35L-84 35Z"/><path fill="none" d="M-73-30-30-73H30L73-30V30L30 73H-30L-73 30Z" fill="none" stroke-width="6"/><path fill="none" d="M-59-24-24-59H24L59-24V24L24 59H-24L-59 24Z" stroke="white" stroke-opacity=".55"/>',
+    mot: '<path d="M-108-60Q-60-86 0-60T108-60V60Q60 86 0 60T-108 60Z"/><path fill="currentColor" stroke="none" d="M-108-60q27-13 54-10v40q-27-3-54 10ZM-54-30q27 0 54 10v40q-27-10-54-10ZM0-60q27 12 54 12v40Q27-8 0-20ZM54-8q27 0 54-12v40q-27 12-54 12ZM0 20q27 12 54 12v40Q27 72 0 60ZM-108 20q27-13 54-10v40q-27-3-54 10Z"/>',
   };
+  function artwork(sp, path) {
+    const id = 'srLight-' + path.replace(/[^a-z0-9]/g, '-');
+    return `<svg class="sr-art" viewBox="0 0 320 180" aria-hidden="true" focusable="false">
+      <defs><radialGradient id="${id}" cx=".26" cy=".12" r=".86">
+        <stop stop-color="white"/><stop offset=".35" stop-color="white" stop-opacity=".43"/>
+        <stop offset=".82" stop-color="white" stop-opacity=".03"/><stop offset="1" stop-color="white" stop-opacity=".27"/>
+      </radialGradient></defs>
+      <g transform="translate(258 83) rotate(${sp === 'af' ? -49 : -26})" stroke="currentColor" stroke-width="4" stroke-linejoin="round" fill="url(#${id})">${art[sp]}</g>
+    </svg>`;
+  }
   const SR = window.MkSportsRow = {
     live: {}, at: 0, busy: false, io: null, seen: false, ioT: 0,
     on() { return typeof Layout === 'undefined' || Layout.shows('sports'); },
@@ -79,11 +88,11 @@
       return L.filter((lg) => hide.indexOf(lg[0]) < 0).sort((a, b) => ((this.inSeason(b, m) ? 1 : 0) - (this.inSeason(a, m) ? 1 : 0)) || (near(a) - near(b)) || (base.indexOf(a[0]) - base.indexOf(b[0])));
     },
     tile(lg, i) {
-      const [path, name, sp, c] = lg, long = name.length > 12;
-      return `<button type="button" class="uni-card br-tile br-word-tile sr-tile sr-${sp}${long ? ' sr-long' : ''}" style="--i:${i};--sr:${c}" data-nav data-srlg="${h(path)}" aria-label="${h(name)}">`
-        + `<svg class="sr-art" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">${ART[sp] || ''}</svg>`
+      const [path, name, sp, c] = lg, size = name.length > 12 ? ' sr-long' : name.length > 4 ? ' sr-medium' : '';
+      return `<button type="button" class="uni-card br-tile sr-tile sr-${sp}" style="--i:${i};--sr:${c}" data-nav data-srlg="${h(path)}">`
+        + artwork(sp, path)
         + `<span class="sr-live${this.live[path] ? ' on' : ''}" aria-hidden="${this.live[path] ? 'false' : 'true'}"><i></i>Live</span>`
-        + `<span class="br-float"><span class="br-word" translate="no">${h(name)}</span></span><span class="br-cap"><i>${h(SPORT[sp] || '')}</i><b translate="no">${h(name)}</b></span></button>`;
+        + `<span class="sr-copy"><span class="sr-name${size}" translate="no">${h(name)}</span>${name === SPORT[sp] ? '' : `<span class="sr-kind">${h(SPORT[sp])}</span>`}</span></button>`;
     },
     section() {
       const sec = document.createElement('section');
@@ -94,29 +103,37 @@
         const t = e.target.closest && e.target.closest('[data-srlg],[data-sr-all],[data-sr-edit]'); if (!t || !sec.contains(t)) return;
         if (t.hasAttribute('data-sr-edit')) this.choose(); else this.open(t.dataset.srlg || '');
       });
-      ok(() => icons());
       if (typeof HomeLazy !== 'undefined' && HomeLazy.park) ok(() => HomeLazy.park(sec));
-      this.watch(sec);
+      if (sec.querySelector('[data-srlg]')) this.watch(sec);
+      else {
+        sec.querySelector('.rail').remove();
+        sec.querySelector('[data-sr-all]').remove();
+        sec.querySelector('[data-sr-edit]').textContent = 'Choose what shows';
+        if (this.io) this.io.disconnect();
+        this.seen = false; clearTimeout(this.ioT);
+      }
       return sec;
     },
     place() {
       const rows = document.getElementById('homeRows'); if (!rows) return;
       let sec = document.getElementById('srRow');
-      if (this.kids() || !this.on() || !this.list().length) { if (sec) sec.remove(); return; }
+      if (this.kids() || !this.on()) { if (sec) sec.remove(); return; }
       if (!sec) sec = this.section();
       if (!sec.isConnected) {
         /* go straight to its own slot (after Universes) without re-sorting every other row */
         const rk = (el) => ok(() => SimpleHome.rank(el, false), 20);
         const at = [...rows.children].find((el) => el !== sec && rk(el) > 3.6);
         rows.insertBefore(sec, at || null);
+        ok(() => icons());
         if (typeof Arrange !== 'undefined') ok(() => Arrange.apply(true));
         if (ok(() => IS_TV, false) && typeof Nav !== 'undefined') ok(() => Nav.settle());
       }
     },
     refresh() {
       const old = document.getElementById('srRow'); if (!old) { this.place(); return; }
-      if (!this.list().length) { old.remove(); return; }
+      if (this.kids() || !this.on()) { old.remove(); return; }
       const sec = this.section(); old.replaceWith(sec);
+      ok(() => icons());
       if (typeof Arrange !== 'undefined') ok(() => Arrange.apply(true));
     },
     /* the match centre is lazy code: wait for it when a tile is pressed early */
@@ -139,7 +156,7 @@
       // only once the row has stayed on screen for a moment and the page is idle: a quick scroll past, or a tap that opens
       // a title, never starts the calls
       this.io = new IntersectionObserver((es) => {
-        this.seen = es.some((e) => e.isIntersecting); clearTimeout(this.ioT); if (!this.seen) return;
+        this.seen = sec.isConnected && es.some((e) => e.isIntersecting); clearTimeout(this.ioT); if (!this.seen) return;
         this.ioT = setTimeout(() => { if (!this.seen) return; const go2 = () => { if (this.seen && this.quiet()) this.check(); }; if (window.requestIdleCallback) requestIdleCallback(go2, { timeout: 4000 }); else go2(); }, 2500);
       });
       this.io.observe(sec);
@@ -149,13 +166,22 @@
     check() {
       if (lite() || this.busy || Date.now() - this.at < 300000 || document.hidden) return;
       const run = () => {
+        if (!this.seen || !this.quiet() || document.hidden || lite() || this.kids() || !this.on()) return;
         if (typeof SportsPlus === 'undefined' || !SportsPlus.j || !SportsPlus.API || this.busy || Date.now() - this.at < 300000) return;
         this.busy = true; this.at = Date.now();
         const want = this.list();
         // no date asked: the feed answers with each league's current game day, so a late game still counts after midnight
         // three at a time, the tags filling in as answers come; stops early if a title opens over Home
-        const one = (lg) => (lg[0] === 'cricket' && SportsPlus.cricket ? SportsPlus.cricket(0).then((gs) => ({ events: gs.map((g) => ({ status: { type: { state: g.state } } })) })) : SportsPlus.j(`${SportsPlus.API}${lg[0]}/scoreboard`)).then((d) => { this.live[lg[0]] = (d.events || []).some((e) => e && e.status && e.status.type && e.status.type.state === 'in'); this.paint(); }, () => { /* this league keeps its tag */ });
-        let i = 0; const lane = () => (i < want.length && this.quiet() ? one(want[i++]).then(lane) : Promise.resolve());
+        const one = async (lg) => {
+          try {
+            const path = lg[0], cricket = path === 'cricket' && SportsPlus.cricket;
+            const events = cricket ? await SportsPlus.cricket(0) : (await SportsPlus.j(`${SportsPlus.API}${path}/scoreboard`)).events;
+            if (!Array.isArray(events)) return;
+            this.live[path] = events.some((e) => e && (cricket ? e.state : e.status && e.status.type && e.status.type.state) === 'in');
+            this.paint();
+          } catch (e) { /* keep this league's last tag and continue the lane */ }
+        };
+        let i = 0; const lane = () => (i < want.length && this.seen && !document.hidden && this.quiet() ? one(want[i++]).then(lane) : Promise.resolve());
         Promise.all([lane(), lane(), lane()]).then(() => { this.busy = false; if (i < want.length) this.at = 0; });
       };
       if (typeof SportsPlus !== 'undefined') run(); else addEventListener('mkc:lazy', run, { once: true });

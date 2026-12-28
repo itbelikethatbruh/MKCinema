@@ -8,6 +8,10 @@
    Add each release at the top of RELEASES when its version goes out. */
 /* 2.67.1 tv-playback */
 const RELEASES = [
+  { v: '3.29.1', date: '2026-12-27', revision: 'sports-home', items: [
+    ['better', 'Sports on Home', 'Each sport has its own artwork. League names stay clear of the Live badge, even with larger text.'],
+    ['fixed', 'Bring back hidden leagues', 'If you hide every league, use Choose what shows in the Sports row to bring them back.'],
+  ] },
   { v: '3.29.1', date: '2026-12-13', items: [
     ['new', 'Cricket in Sports', "Cricket joins the Sports row on Home and the Sports page: every match on now, from Tests to T20 leagues, with each side's innings. Where cricket is the big sport, it comes first."],
   ] },
@@ -1271,12 +1275,16 @@ const WhatsNew = {
   KEY: 'seenVer', OFF: 'whatsNewOff',
   newer: (a, b) => (typeof Updater !== 'undefined' ? Updater.newer(a, b) : String(a) > String(b)),
   KINDS: { new: ['sparkles', 'New'], better: ['trending-up', 'Improved'], fixed: ['wrench', 'Fixed'] },
-  since(prev) { return RELEASES.filter((r) => this.newer(r.v, prev) && !this.newer(r.v, APP_VERSION)); },
+  since(prev) {
+    if (String(prev).indexOf('note:') === 0) return RELEASES.filter((r) => r.revision && prev === 'note:' + r.v + ':' + r.revision);
+    return RELEASES.filter((r) => this.newer(r.v, prev) && !this.newer(r.v, APP_VERSION));
+  },
   when(d) { if (!d) return ''; try { return new Date(`${d}T12:00:00Z`).toLocaleDateString(appLocale(), { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return d; } },
   list(rels) {
     return rels.map((r) => `<section class="wn-rel"><div class="wn-v"><b>${esc(r.v)}</b><small>${esc(this.when(r.date))}</small></div><ul class="wn-items">${r.items.map(([k, t, d]) => {
-      const [ic, label] = this.KINDS[k] || this.KINDS.new;
-      return `<li class="wn-${esc(k)}"><span class="wn-tag"><i data-lucide="${ic}"></i>${label}</span><div><b>${esc(t)}</b><small>${esc(d)}</small></div></li>`;
+      const kind = k === 'improved' ? 'better' : k === 'fix' ? 'fixed' : k;
+      const [ic, label] = this.KINDS[kind] || this.KINDS.new;
+      return `<li class="wn-${esc(kind)}"><span class="wn-tag"><i data-lucide="${ic}"></i>${label}</span><div><b>${esc(t)}</b><small>${esc(d)}</small></div></li>`;
     }).join('')}</ul></section>`).join('');
   },
   open(prev) { return this.card(prev); },
@@ -1323,12 +1331,22 @@ const WhatsNew = {
     COMMANDS.push({ label: 'What’s new in MKCinema', icon: 'sparkles', run: () => openSettings('whatsnew') });
     let prev = Store.raw.get(this.KEY, '');
     // someone who set MKCinema up before this card existed sees the newest release once; a first visit sees nothing
-    if (!prev) prev = Store.get('toured', false) ? (RELEASES[1] && RELEASES[1].v) || '' : APP_VERSION;
+    // A Home update can ship between numbered releases. Remember it separately from the installed version.
+    const latest = RELEASES[0];
+    const noteId = latest.v === APP_VERSION && latest.revision ? 'note:' + latest.v + ':' + latest.revision : '';
+    const revision = noteId && prev === APP_VERSION && Store.raw.get('wnRevision', '') !== noteId;
+    if (noteId) Store.raw.set('wnRevision', noteId);
+    if (!prev) {
+      if (!Store.get('toured', false)) { Store.raw.set(this.KEY, APP_VERSION); return; }
+      const older = RELEASES.find((r) => r.v !== APP_VERSION);
+      prev = older ? older.v : '';
+    }
     Store.raw.set(this.KEY, APP_VERSION);
-    if (!this.newer(APP_VERSION, prev) || Store.raw.get(this.OFF, false)) return;
+    if ((!revision && !this.newer(APP_VERSION, prev)) || Store.raw.get(this.OFF, false)) return;
+    if (revision) prev = noteId;
     if (!this.since(prev).some((r) => !r.auto)) return; // 3.26.3 nothing written for this update: no empty note
     // 3.26.2 a note in Notifications instead of a card over the page (the bell's code is read later in the page)
-    const note = () => { if (window.MkNt && MkNt.take({ key: `wn:${APP_VERSION}`, ic: 'sparkles', tag: 'What’s new', text: `What’s new in MKCinema ${APP_VERSION}`, go: { a: 'wn', p: prev } })) return; this.later(prev); };
+    const note = () => { if (window.MkNt && MkNt.take({ key: noteId || `wn:${APP_VERSION}`, ic: 'sparkles', tag: 'What’s new', text: `What’s new in MKCinema ${APP_VERSION}`, go: { a: 'wn', p: prev } })) return; this.later(prev); };
     if (document.readyState === 'loading') addEventListener('DOMContentLoaded', note, { once: true }); else note();
   },
 };

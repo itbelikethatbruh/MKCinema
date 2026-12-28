@@ -1,12 +1,27 @@
-/* 3.30 Sports row: league tiles, same size and caption as the Browse word tiles (Genres) */
-.uni-card.sr-tile{background:radial-gradient(130% 110% at 18% 8%,var(--sr,#333) 0%,rgba(var(--k0b0b0d-c,11,11,13),1) 78%);color:var(--kffffff,#fff)}
-.sr-tile .sr-art{position:absolute;inset:0;width:100%;height:100%;z-index:0;color:rgba(var(--kffffff-c,255,255,255),.2);pointer-events:none}
-.sr-tile.sr-mot .sr-art,.sr-tile.sr-mma .sr-art{color:rgba(var(--kffffff-c,255,255,255),.24)}
-.br-tile.sr-tile .br-word{font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:calc(34px * var(--ts,1))}
-.br-tile.sr-tile.sr-long .br-word{font-size:calc(25px * var(--ts,1));white-space:normal;line-height:1.02;max-width:100%}
-.sr-tile .sr-live{position:absolute;left:12px;top:11px;z-index:3;display:none;align-items:center;gap:6px;padding:3px 9px 3px 8px;border-radius:999px;background:rgba(var(--k000000-c,0,0,0),.55);color:var(--kffffff,#fff);font-size:calc(11px * var(--ts,1));font-weight:700;letter-spacing:.08em;text-transform:uppercase;line-height:1.4}
+/* Home sports: side-lit equipment, independent title and Live bands. */
+.uni-card.br-tile.sr-tile{height:169px;color:var(--kffffff,#fff);
+  background:radial-gradient(ellipse 80% 130% at 88% 8%,rgba(var(--kffffff-c,255,255,255),.25),transparent 64%),linear-gradient(115deg,var(--k0b0b0d,#0b0b0d),var(--sr) 78%)}
+.uni-card.br-tile.sr-tile::after{top:0;right:0;bottom:0;left:0;border-radius:inherit;pointer-events:none;
+  box-shadow:inset 0 0 0 1px rgba(var(--kffffff-c,255,255,255),.18);
+  background:linear-gradient(90deg,rgba(var(--k000000-c,0,0,0),.38),transparent 90%),linear-gradient(0deg,rgba(var(--k000000-c,0,0,0),.85),transparent 72%)}
+.sr-tile .sr-art{position:absolute;top:0;left:0;width:100%;height:100%;color:var(--sr);pointer-events:none}
+.sr-tile .sr-copy{position:absolute;bottom:11%;left:7%;right:6%;z-index:2;text-align:left;text-shadow:0 2px 6px rgba(var(--k000000-c,0,0,0),.55)}
+.sr-tile .sr-name{display:block;font:800 calc(44px * var(--ts,1))/1 var(--f-display,sans-serif);letter-spacing:-.035em}
+.sr-tile .sr-medium{font-size:calc(28px * var(--ts,1))}
+.sr-tile .sr-long{font-size:calc(23px * var(--ts,1));max-width:8em}
+.sr-tile .sr-kind{display:block;margin-top:7px;font-size:calc(11px * var(--ts,1));font-weight:650;text-transform:uppercase;letter-spacing:.14em;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sr-tile .sr-live{position:absolute;left:7%;top:10%;z-index:3;display:none;align-items:center;padding:4px 8px;border-radius:5px;background:var(--kbe123c,#be123c);color:var(--kffffff,#fff);font-size:calc(11px * var(--ts,1));font-weight:700;letter-spacing:.08em;text-transform:uppercase;line-height:1.2}
 .sr-tile .sr-live.on{display:inline-flex}
-.sr-tile .sr-live i{width:7px;height:7px;border-radius:50%;background:var(--kff4d5e,#ff4d5e);box-shadow:0 0 0 3px rgba(255,77,94,.25)}
-html:not(.tv):not(.lite) .sr-tile .sr-art{transition:transform .9s cubic-bezier(.2,.7,.2,1)}
-html:not(.tv):not(.lite) .sr-tile:hover .sr-art{transform:scale(1.06) translate(calc(var(--px,0) * -.6),calc(var(--py,0) * -.6))}
-@media (max-width:600px){.br-tile.sr-tile .br-word{font-size:calc(27px * var(--ts,1))}.br-tile.sr-tile.sr-long .br-word{font-size:calc(20px * var(--ts,1))}}
+.sr-tile .sr-live i{width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:6px}
+.uni-card.sr-tile:focus,.uni-card.sr-tile.nav-focus{outline:3px solid var(--ink,#fff);outline-offset:3px}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){
+  html:not(.tv):not(.lite) body:not(.reduce-motion) .sr-tile .sr-art{transition:transform .35s ease}
+  html:not(.tv):not(.lite) body:not(.reduce-motion) .sr-tile:hover .sr-art{transform:scale(1.05) translateX(-2%)}
+}
+@media(max-width:600px){
+  .uni-card.br-tile.sr-tile{height:133px}
+  .sr-tile .sr-name{font-size:calc(34px * var(--ts,1))}
+  .sr-tile .sr-medium{font-size:calc(22px * var(--ts,1))}
+  .sr-tile .sr-long{font-size:calc(18px * var(--ts,1))}
+  .sr-tile .sr-kind{font-size:calc(10px * var(--ts,1));margin-top:5px}
+}
