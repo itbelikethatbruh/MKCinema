@@ -1,24 +1,16 @@
-name: Package web 3.29.2
+name: Verify large Pages asset
 on:
   push:
     branches: [build/pages-3.29.2]
 permissions:
-  contents: write
+  contents: read
 jobs:
-  package:
-    if: github.sha == github.event.after && github.event.created
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Compile static pages on this packaging branch
-        run: |
-          set -eu
-          node tools/web-src.mjs check
-          node tools/minify-web.mjs app
-          node tools/csp-hash.mjs app
-          node tools/csp-hash.mjs app --check
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- app/*.html
-          git commit -m "Package static pages for Cloudflare 3.29.2"
-          git push origin HEAD:refs/heads/build/pages-3.29.2
+        with:
+          persist-credentials: false
+      - run: |
+          npm install --ignore-scripts --no-audit --no-fund --no-save hash-wasm@4.12.0
+          node -e "require('hash-wasm').blake3(require('fs').readFileSync('app/captions/vendor/ort-wasm-simd-threaded.jsep.wasm','base64')+'wasm').then(h=>console.log('asset-key='+h.slice(0,32)))"
