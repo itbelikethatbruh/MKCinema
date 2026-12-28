@@ -1,0 +1,22 @@
+name: Package MKCinema 3.29.3
+on:
+  push:
+    branches: [build/pages-3.29.3]
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    if: github.event.created
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: |
+          node tools/web-src.mjs check
+          node tools/minify-web.mjs app
+          node tools/csp-hash.mjs app
+          node tools/csp-hash.mjs app --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/index.html
+          git commit -m "Package Discover web update"
+          git push origin HEAD:refs/heads/build/pages-3.29.3
