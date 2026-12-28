@@ -62541,9 +62541,11 @@ Browse.init();
         const t = e.target.closest && e.target.closest('[data-srlg],[data-sr-all],[data-sr-edit]'); if (!t || !sec.contains(t)) return;
         if (t.hasAttribute('data-sr-edit')) this.choose(); else this.open(t.dataset.srlg || '');
       });
-      if (typeof HomeLazy !== 'undefined' && HomeLazy.park) ok(() => HomeLazy.park(sec));
-      if (sec.querySelector('[data-srlg]')) this.watch(sec);
-      else {
+      if (sec.querySelector('[data-srlg]')) {
+        // park replaces real buttons with skeletons until the row approaches the viewport.
+        if (typeof HomeLazy !== 'undefined' && HomeLazy.park) ok(() => HomeLazy.park(sec));
+        this.watch(sec);
+      } else {
         sec.querySelector('.rail').remove();
         sec.querySelector('[data-sr-all]').remove();
         sec.querySelector('[data-sr-edit]').textContent = 'Choose what shows';

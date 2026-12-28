@@ -1182,3 +1182,11 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: node tools/web-src.mjs build and check passed. Node VM verified both labels.
 - Risk/rollback: check themes and TV focus on device. mkc:sportsRowOff=1 disables the row. Revert the notes file and rebuild to undo notes.
 - New UI text: none
+
+### 2026-12-27 · Sports · Keep lazy tiles attached
+- Status: fixed+verified in desktop and phone Chrome with external requests blocked.
+- Symptom: isolated tests passed but the first patch left zero league buttons in the full page.
+- Cause and fix: section() must inspect the rail before HomeLazy.park replaces its children with skeletons.
+- Files: src/app/js/mk-330-sports-row-sports-leagues-home.js, app/index.html. Corrects 945d77f0.
+- Verified by: node tools/web-src.mjs build and check. Local smoke fixture loaded the app, confirmed all 23 tiles and edit icon, hid all and recovered 23 via save on both viewports.
+- Risk/rollback: check actual TV hardware. mkc:sportsRowOff=1. New UI text: none.
