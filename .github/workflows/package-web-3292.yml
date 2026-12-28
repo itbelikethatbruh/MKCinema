@@ -1,0 +1,24 @@
+name: Package web 3.29.2
+on:
+  push:
+    branches: [build/pages-3.29.2]
+permissions:
+  contents: write
+jobs:
+  package:
+    if: github.sha == github.event.after && github.event.created
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Compile static pages on this packaging branch
+        run: |
+          set -eu
+          node tools/web-src.mjs check
+          node tools/minify-web.mjs app
+          node tools/csp-hash.mjs app
+          node tools/csp-hash.mjs app --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- app/*.html
+          git commit -m "Package static pages for Cloudflare 3.29.2"
+          git push origin HEAD:refs/heads/build/pages-3.29.2
