@@ -1,4 +1,4 @@
-name: Check public web assets
+name: Verify release assets
 on:
   push:
     branches: [build/pages-3.29.2]
@@ -7,20 +7,19 @@ jobs:
   compare:
     runs-on: ubuntu-latest
     steps:
-      - name: Compare hosted static responses
+      - name: Inspect published app dependencies
         run: |
+          npm install --ignore-scripts --no-audit --no-fund --no-save hash-wasm@4.12.0
           node <<'JS'
           (async()=>{
-          for(let base of ['https://mkcinema.pages.dev','https://554caf77.mkcinema.pages.dev','https://app.mkcinema.app']){
-            for(let path of ['/','/version.json','/sw.js','/engine/mkv-engine.js','/captions/vendor/ort-wasm-simd-threaded.jsep.wasm']){
-              const r=await fetch(base+path);
-              console.log('REPORT',base,path,r.status,r.headers.get('content-type'),r.headers.get('cache-control'),r.headers.get('content-security-policy')?.length);
-              if(path==='/'){
-                const s=await r.text();
-                console.log('REPORT',s.length,'inline CSP',s.includes('data-mkc-csp'),'sports',s.includes('sr-name'),'scripts',s.match(/<script /g)?.length,Array.from(r.headers.keys()).join(','));
-                console.log('REPORT', [...new Set([...s.matchAll(/(?:src|href)="(?!https:|data:|#)([^"]{1,80})"/g)].map(x=>x[1]).filter(x=>/^[a-z0-9_./-]+\.(js|json|ico|svg|webp|png|woff2|webmanifest)/i.test(x)))].slice(0,25).join(','))
-              }else if(path.endsWith('.wasm'))console.log('REPORT',require('crypto').createHash('sha256').update(Buffer.from(await r.arrayBuffer())).digest('hex'))
-            }
-          }
+          const base='https://e59d05b9.mkcinema.pages.dev/';
+          const s=await (await fetch(base)).text();
+          const log=(...args)=>console.log('RESULT',...args);
+          const info=async path=>{const r=await fetch(base+path), b=Buffer.from(await r.arrayBuffer());log('FILE',path,r.headers.get('content-type'),b.length,(await require('hash-wasm').blake3(b.toString('base64')+path.split('.').pop())).slice(0,32));return b.toString()};
+          let k=await info("vendor/kokoro-1.2.1/miko-voice-2.js");
+          log('voice',k.slice(0,145),[...new Set(k.match(/[a-zA-Z0-9._-]+\.(?:m?js|wasm|onnx|bin|json)\b/g))].slice(0,30).join(','));
+          log('lazy',s.slice(s.indexOf('lz/'),s.indexOf('lz/')+340));
+          log('files',Array.from(new Set(s.match(/lz\/[a-zA-Z0-9._-]+\.js/g))).slice(0,50).join(','));
+          log('links',(await fetch(base)).headers.get('link'))
           })()
           JS
