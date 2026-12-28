@@ -1,7 +1,7 @@
 /* 3.30 Sports row on Home: a row of leagues (NFL, NBA, MLB, NHL, Formula 1, UFC, the big football leagues and more).
    A tile opens the Sports match centre on that league: its games, live scores, tables, and Watch, which finds the
    game on the person's own channels. MKCinema ships no streams; scores come from the public scoreboard feed the
-   match centre already uses. Pictures are drawn here (sport-specific illustrations), no league logos.
+   match centre already uses. The Home photos are bundled locally.
    - Leagues in season come first; leagues of the viewer's own country come first in that group (cricket first of all
      where cricket is the big sport).
    - A Live tag shows on a league with a game on now (any league shown, in season or not). Checked only while the row is on screen, at most every
@@ -52,27 +52,36 @@
   const WORLD = ['soccer/eng.1', 'soccer/uefa.champions', 'soccer/esp.1', 'racing/f1', 'basketball/nba', 'soccer/ita.1', 'soccer/ger.1', 'soccer/fra.1', 'mma/ufc', 'football/nfl', 'soccer/uefa.europa', 'baseball/mlb', 'hockey/nhl', 'soccer/usa.1', 'soccer/mex.1', 'soccer/ned.1', 'soccer/por.1', 'soccer/eng.2', 'soccer/sco.1', 'basketball/wnba', 'football/college-football', 'basketball/mens-college-basketball'];
   WORLD.splice(WORLD.indexOf('mma/ufc'), 0, 'cricket');
   const SPORT = { af: 'American football', bb: 'Basketball', ih: 'Ice hockey', base: 'Baseball', fb: 'Football', mma: 'Fight sports', mot: 'Motorsport', cr: 'Cricket' };
-  /* Cropped, side-lit equipment. Each gradient belongs to one league, including when the row is reordered. */
-  const seam = '<path fill="none" d="M-44-78Q26 0-44 78M44-78Q-26 0 44 78"/>';
-  const art = {
-    bb: '<circle r="90"/><path fill="none" d="M-90 0H90M0-90V90M-60-67Q-8 0-60 67M60-67Q8 0 60 67"/>',
-    base: '<circle r="90"/>' + seam + '<g stroke-dasharray="2 5" stroke-width="12">' + seam + '</g>',
-    cr: '<circle r="90"/><path fill="none" d="M-18-88Q42 0-18 88" stroke-width="18" stroke-dasharray="2 4"/><path fill="none" d="M-18-88Q42 0-18 88"/>',
-    fb: '<circle r="90"/><path fill="currentColor" d="M0-38 36-12 22 30H-22L-36-12ZM-22-87 0-69 22-87Q0-93-22-87M-89-9-66-21-62-48-79-43ZM89-9 66-21 62-48 79-43ZM-72 54-44 57-33 83ZM72 54 44 57 33 83Z"/><path fill="none" d="M0-38V-69M36-12 66-21M-36-12-66-21M22 30 44 57M-22 30-44 57M-62-48-30-79M62-48 30-79M-86 0-72 54M86 0 72 54M-33 83H33"/>',
-    af: '<path d="M-112 0Q-3-118 112 0Q-3 118-112 0Z"/><path fill="none" d="M-112 0Q0-38 112 0M-112 0Q0 46 112 0"/><path fill="none" d="M-73-32Q-60 0-73 32M73-32Q60 0 73 32" stroke="white" stroke-opacity=".66" stroke-width="11"/><path fill="none" d="M-32-17Q0-21 32-17M-27-27V-9M-16-28V-10M-5-28V-10M6-28V-10M17-28V-10M28-27V-9" stroke="white" stroke-width="5" stroke-linecap="round"/>',
-    ih: '<path d="M-89-13V24A89 48 0 0 0 89 24V-13Z"/><path fill="none" d="M-89 12A89 48 0 0 0 89 12" stroke-dasharray="2 3" stroke-width="16"/><ellipse cy="-14" rx="89" ry="48"/><ellipse cy="-14" rx="78" ry="39" fill="none"/>',
-    mma: '<path d="M-84-35-35-84H35L84-35V35L35 84H-35L-84 35Z"/><path fill="none" d="M-73-30-30-73H30L73-30V30L30 73H-30L-73 30Z" fill="none" stroke-width="6"/><path fill="none" d="M-59-24-24-59H24L59-24V24L24 59H-24L-59 24Z" stroke="white" stroke-opacity=".55"/>',
-    mot: '<path d="M-108-60Q-60-86 0-60T108-60V60Q60 86 0 60T-108 60Z"/><path fill="currentColor" stroke="none" d="M-108-60q27-13 54-10v40q-27-3-54 10ZM-54-30q27 0 54 10v40q-27-10-54-10ZM0-60q27 12 54 12v40Q27-8 0-20ZM54-8q27 0 54-12v40q-27 12-54 12ZM0 20q27 12 54 12v40Q27 72 0 60ZM-108 20q27-13 54-10v40q-27-3-54 10Z"/>',
+  // Four columns by six rows. Key by league so sorting and hidden rows never move the photos.
+  const photos = {
+    'football/nfl': 0,
+    'basketball/nba': 1,
+    'baseball/mlb': 4,
+    'hockey/nhl': 2,
+    'racing/f1': 3,
+    'mma/ufc': 6,
+    'soccer/eng.1': 11,
+    'soccer/uefa.champions': 12,
+    'soccer/esp.1': 13,
+    'soccer/ita.1': 14,
+    'soccer/ger.1': 15,
+    'soccer/fra.1': 16,
+    'soccer/usa.1': 17,
+    'soccer/mex.1': 18,
+    'soccer/uefa.europa': 19,
+    'basketball/wnba': 8,
+    'football/college-football': 9,
+    'basketball/mens-college-basketball': 10,
+    'soccer/eng.2': 12,
+    'soccer/ned.1': 20,
+    'soccer/por.1': 5,
+    'soccer/sco.1': 21,
+    'cricket': 7,
   };
-  function artwork(sp, path) {
-    const id = 'srLight-' + path.replace(/[^a-z0-9]/g, '-');
-    return `<svg class="sr-art" viewBox="0 0 320 180" aria-hidden="true" focusable="false">
-      <defs><radialGradient id="${id}" cx=".26" cy=".12" r=".86">
-        <stop stop-color="white"/><stop offset=".35" stop-color="white" stop-opacity=".43"/>
-        <stop offset=".82" stop-color="white" stop-opacity=".03"/><stop offset="1" stop-color="white" stop-opacity=".27"/>
-      </radialGradient></defs>
-      <g transform="translate(258 83) rotate(${sp === 'af' ? -49 : -26})" stroke="currentColor" stroke-width="4" stroke-linejoin="round" fill="url(#${id})">${art[sp]}</g>
-    </svg>`;
+  function artwork(path) {
+    const cell = photos[path];
+    if (cell == null) return '';
+    return `<span class="sr-art" aria-hidden="true" style="background-position:${cell % 4 * 100 / 3}% ${Math.floor(cell / 4) * 20}%"></span>`;
   }
   const SR = window.MkSportsRow = {
     live: {}, at: 0, busy: false, io: null, seen: false, ioT: 0,
@@ -90,7 +99,7 @@
     tile(lg, i) {
       const [path, name, sp, c] = lg, size = name.length > 12 ? ' sr-long' : name.length > 4 ? ' sr-medium' : '';
       return `<button type="button" class="uni-card br-tile sr-tile sr-${sp}" style="--i:${i};--sr:${c}" data-nav data-srlg="${h(path)}">`
-        + artwork(sp, path)
+        + artwork(path)
         + `<span class="sr-live${this.live[path] ? ' on' : ''}" aria-hidden="${this.live[path] ? 'false' : 'true'}"><i></i>Live</span>`
         + `<span class="sr-copy"><span class="sr-name${size}" translate="no">${h(name)}</span>${name === SPORT[sp] ? '' : `<span class="sr-kind">${h(SPORT[sp])}</span>`}</span></button>`;
     },

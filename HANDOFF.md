@@ -1200,3 +1200,9 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Verified by: local Android bridge simulation with delayed data, zero cards before, 14 after. Offline retry screen rendered.
 - Risk/rollback: first ready row takes priority for duplicates. Restore 3.29.2 deployment if necessary.
 - New UI text: Discover loads when you return. Discover now shows titles as they arrive. Leaving while it loads no longer leaves you with empty rows when you come back.
+
+### 2026-12-28 · Home Sports · 3.29.4
+- Owner requested the photographic tiles from the design preview. Kept Home layout, existing league order, live status and navigation.
+- Shipped a local WebP sheet keyed by league path, added it to the service worker artwork cache and updated What's New.
+- Android bridge simulation checked 23 league targets, image decoding and labels at 320, 412 and 960 CSS pixels. Source mirror check passed.
+- Rollback by restoring web 3.29.3.
