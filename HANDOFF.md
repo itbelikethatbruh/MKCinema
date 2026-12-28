@@ -1132,3 +1132,53 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Fix: the watchdog compares video clock at arm to its clock at expiry. If the video is not seeking, has readyState >= 3 and advanced >50ms, it is not a failed startup; real nonadvancing/metadata-only startup, new stream, pause and seek conditions retain the prior behavior. Later stalls still use the existing stall watchdog. Deterministic test exercises actual arm source, including rearm while advancing and true stall. No new UI or telemetry.
 - Independent fixture defects found in diagnosis: TV Premiere intentionally hides rows above focus via .pv-away; a test-inserted seeded row can be hidden. Test uses production Nav.focus, then requires the actual seeded card to be focused and visible before pressing OK. Does not permit selecting arbitrary hidden controls. HTTP fixture server previously claimed an end beyond EOF (request bytes=12077783-12143318 for 12079555-byte film) and streamed bodies for HEAD. Constrain single-range response to available bytes, handle suffix and unsatisfiable ranges, return 416 for invalid ranges, no HEAD body. Range correction alone did not resolve the startup watchdog failure.
 - Verified: startup/asset/watchdog/range regression checks pass; source mirror checked. Solo minified TV playback recheck underway. Phone and desktop previously passed the separate offline diagnostic; real TV hardware is not tested.
+
+### 2026-12-27 · Home sports and What's New · Baseline
+- Main 73000db5. GitHub connector snapshot, reconstructed using tools/web-src.mjs split and the exact tracked template. Both index hashes match main. node tools/web-src.mjs check passed. Isolated Chrome fixture with app styles and sports script, all leagues marked live. 3 title collisions at 520px, 15 at 390px with 1.3 text. Hiding all removed Choose.
+- Local clone unavailable (DNS), no local esbuild. Full minified, native, link and journey checks not run locally.
+
+### 2026-12-27 · Sports title overlap
+- Status: fixed, not verified on device
+- Symptom, cause and fix: Shared floating captions duplicated titles on hover and hit Live at phone widths. Separate copy and badge, use per-sport SVGs and visible focus.
+- Files: src/app/js/mk-330-sports-row-sports-leagues-home.js, src/app/css/mk-330-sports-row-css-sports-leagues-home.css, app/index.html
+- Commit: 945d77f0
+- Verified by: node tools/web-src.mjs build and check passed. Chrome fixture checked 23 leagues at 1300, 520 and 390px (last at 1.3 text), zero collisions. All 23 clicks opened the correct league in a mock.
+- Risk/rollback: check themes and TV focus on device. mkc:sportsRowOff=1 disables the row. Revert the notes file and rebuild to undo notes.
+- New UI text: none
+
+### 2026-12-27 · Hidden leagues could not be restored
+- Status: fixed, not verified on device
+- Symptom, cause and fix: place/refresh removed the whole section at zero leagues. Keep Choose in that case and initialize icons after insertion.
+- Files: src/app/js/mk-330-sports-row-sports-leagues-home.js, src/app/css/mk-330-sports-row-css-sports-leagues-home.css, app/index.html
+- Commit: 945d77f0
+- Verified by: node tools/web-src.mjs build and check passed. Chrome hide all, restore 23, kids exclusion passed.
+- Risk/rollback: check themes and TV focus on device. mkc:sportsRowOff=1 disables the row. Revert the notes file and rebuild to undo notes.
+- New UI text: none
+
+### 2026-12-27 · Score refresh could stay busy
+- Status: fixed, not verified on device
+- Symptom, cause and fix: Null feed responses rejected all three lanes. Catch per league and check visibility before continuing or starting after lazy load.
+- Files: src/app/js/mk-330-sports-row-sports-leagues-home.js, src/app/css/mk-330-sports-row-css-sports-leagues-home.css, app/index.html
+- Commit: 945d77f0
+- Verified by: node tools/web-src.mjs build and check passed. Chrome mock returning null went from 3 calls and busy to 23 calls and idle.
+- Risk/rollback: check themes and TV focus on device. mkc:sportsRowOff=1 disables the row. Revert the notes file and rebuild to undo notes.
+- New UI text: none
+
+### 2026-12-27 · Same-version notes skipped
+- Status: fixed, not verified on device
+- Symptom, cause and fix: Version-only gate skipped updated notes. Add a dated sports entry with a separate revision marker and notification key.
+- Files: src/app/js/mkc-228w-what-s-new.js, app/index.html
+- Commit: 945d77f0
+- Verified by: node tools/web-src.mjs build and check passed. Node VM, two launches per scenario, current, older, opted out, first visit and toured without version passed.
+- Risk/rollback: check themes and TV focus on device. mkc:sportsRowOff=1 disables the row. Revert the notes file and rebuild to undo notes.
+- New UI text: ['better', 'Sports on Home', 'Each sport has its own artwork. League names stay clear of the Live badge, even with larger text.'],
+    ['fixed', 'Bring back hidden leagues', 'If you hide every league, use Choose what shows in the Sports row to bring them back.'],
+
+### 2026-12-27 · Historical note labels
+- Status: fixed, not verified on device
+- Symptom, cause and fix: list treated improved and fix as new. Normalize these to better and fixed.
+- Files: src/app/js/mkc-228w-what-s-new.js, app/index.html
+- Commit: 945d77f0
+- Verified by: node tools/web-src.mjs build and check passed. Node VM verified both labels.
+- Risk/rollback: check themes and TV focus on device. mkc:sportsRowOff=1 disables the row. Revert the notes file and rebuild to undo notes.
+- New UI text: none
