@@ -8,7 +8,7 @@
    Add each release at the top of RELEASES when its version goes out. */
 /* 2.67.1 tv-playback */
 const RELEASES = [
-  { v: '3.29.1', date: '2026-12-27', revision: 'sports-home', items: [
+  { v: '3.29.2', date: '2026-12-27', revision: 'sports-home', items: [
     ['better', 'Sports on Home', 'Each sport has its own artwork. League names stay clear of the Live badge, even with larger text.'],
     ['fixed', 'Bring back hidden leagues', 'If you hide every league, use Choose what shows in the Sports row to bring them back.'],
   ] },
