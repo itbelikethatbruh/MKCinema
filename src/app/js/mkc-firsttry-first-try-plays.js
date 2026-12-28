@@ -56,7 +56,7 @@
         const s = pickBest(ctx.streams || []);
         if (s) {
           try { MKLog.add('info', 'sources were slow to start; trying the best one again'); } catch (e) { /* no log */ }
-          (ctx.streams || []).forEach((x) => this.res.delete(x));
+          this.resetChecks(ctx.streams);
           Failover.tried = new Set(); Failover.hops = 0; Failover.key = ''; Start.allSlow = true;
           this.tok++; clearTimeout(Failover.t); clearTimeout(Failover.stallT);
           toast('The sources are getting ready. Starting again…', 'info', 3600, 'failover');

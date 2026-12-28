@@ -86,7 +86,12 @@
 
   /* ---------- 2) checking copies before one plays ---------- */
   const engineWants = (s) => { try { return typeof MkEngine !== 'undefined' && MkEngine.ok && MkEngine.wants(s); } catch (e) { return false; } };
-  Sx.ok = (s) => { const r = Sx.res.get(s); return !!r && r.st === 'ok' && Date.now() - r.at < Sx.TTL; };
+  Sx.read = (s) => {
+    const r = Sx.res.get(s);
+    if (r && (Date.now() - r.at >= Sx.TTL || (r.url !== undefined && r.url !== s.url))) { Sx.res.delete(s); return null; }
+    return r;
+  };
+  Sx.ok = (s) => { const r = Sx.read(s); return !!r && r.st === 'ok' && Date.now() - r.at < Sx.TTL; };
   const weak = (s) => {
     const bh = s.behaviorHints || {}, T = [s.name, s.title, s.description, bh.filename].filter(Boolean).join(' ').toLowerCase();
     return /truehd|\bdts|atmos|e-?ac-?3|\bddp|\bac-?3\b|dd[\s.]?5[\s.]?1/.test(T) && !engineWants(s) && !(BrowserPlay.can('audio/mp4; codecs="ec-3"') && !/truehd|\bdts/.test(T)) && !BrowserPlay.rescue();
@@ -109,11 +114,11 @@
     };
     const tm = setTimeout(() => end('slow', 'no answer in time'), 8500);
     v.muted = true; v.preload = 'auto'; v.playsInline = true; v.setAttribute('playsinline', '');
-    v.addEventListener('error', () => end('bad', (v.error && ({ 1: 'aborted', 2: 'network error', 3: 'decode error', 4: 'format not supported or blocked' })[v.error.code]) || 'error'));
+    v.addEventListener('error', () => end(v.error && (v.error.code === 1 || v.error.code === 2) ? 'unknown' : 'bad', (v.error && ({ 1: 'aborted', 2: 'network error', 3: 'decode error', 4: 'format not supported or blocked' })[v.error.code]) || 'error'));
     v.addEventListener('loadedmetadata', () => {
       const d = v.duration;
       if (isFinite(d) && d > 0 && d < 100) return end('bad', 'short notice clip');
-      if (!v.videoWidth && !v.videoHeight) return end('bad', 'no picture this device can show');
+      if (!v.videoWidth && !v.videoHeight) return end('unknown', 'picture dimensions pending');
       const wk = 'webkitAudioDecodedByteCount' in v, mz = 'mozHasAudio' in v;
       if (!wk && !mz) return end('ok');
       v.play().catch(() => {});
@@ -140,6 +145,7 @@
     return MkEngine.peek(s).then((info) => {
       if (!info && Date.now() - t0 > 5000) return ['slow', 'no answer in time']; // no second wait on a host that never answered
       // the host answered with an error (gone, refused): no hidden player needed to know this copy is bad
+      if (!info && /the host answered (408|429|5[0-9][0-9])/.test(s._peekWhy || '')) return ['unknown', s._peekWhy];
       if (!info && /the host answered [45]\d\d/.test(s._peekWhy || '')) return ['bad', s._peekWhy];
       if (!info) return media(url).then(async ([st, why]) => (st === 'bad' ? ((await peek(url)) ? ['unknown', 'the engine can take it'] : ['bad', `${why}; the engine can't read this host`]) : [st, why]));
       let r = null; try { r = MkEngine.route(info, false); } catch (e) { r = null; }
@@ -149,7 +155,7 @@
     });
   };
   Sx.probe = (s) => {
-    const prev = Sx.res.get(s);
+    const prev = Sx.read(s);
     if (prev && prev.st !== 'checking' && Date.now() - prev.at < Sx.TTL) return Promise.resolve(prev.st);
     if (prev && prev.p) return prev.p;
     const url = Preflight.src(s);
@@ -161,11 +167,12 @@
       // the MKCinema engine converts what the browser can't, if it can read the file
       p = media(url).then(async ([st, why]) => (st === 'bad' ? ((await peek(url)) ? ['unknown', 'the engine can take it'] : ['bad', `${why}; the engine can't read this host`]) : [st, why]));
     } else p = media(url);
-    const rec = { st: 'checking', at: Date.now(), p };
+    const rec = { st: 'checking', at: Date.now(), p, url: s.url };
     Sx.res.set(s, rec);
     const t1 = performance.now();
     // every caller of a check that is still running gets the same finished status, never the raw [status, why] pair
-    return (rec.p = p.then(([st, why]) => {
+    return (rec.p = p.catch(() => ['unknown', 'check interrupted']).then(([st, why]) => {
+      if (Sx.res.get(s) !== rec || rec.url !== s.url) return 'unknown';
       if (Sx.res.get(s) === rec) { rec.st = st; rec.at = Date.now(); rec.why = why; rec.p = null; }
       try { if (st === 'ok') Preflight.mark(s, 'ok'); else if (st === 'bad') Preflight.mark(s, 'bad', why); } catch (e) { /* no memory */ }
       try { MKLog.add('info', `sourcing ${MKLog.describe(s)}: ${st}${why ? ` (${why})` : ''} in ${Math.round(performance.now() - t1)} ms`); } catch (e) { /* no log */ }
@@ -179,6 +186,7 @@
     } catch (e) { return false; }
   };
   const wants = (ctx, s, hop) => {
+    if (window.MkKeepPick && MkKeepPick.on() && Date.now() - MkKeepPick.at < 2500) return false;
     if (hop || !ctx || !s || !s.url || s._local || s._handoff || s.ytId || P.force || CFG.failover === false) return false;
     if (!ctx.streams || ctx.streams.length < 2) return false;
     if (!Preflight.on() || !Preflight.canProbe()) return false;
@@ -217,12 +225,13 @@
     if (H && hn) H.native = myHeal;
     Failover.next = myNext;
     const wasMuted = video.muted;
+    let cancelCheck;
     const end = () => {
-      held = false; testing = false; video.removeEventListener('play', stop); if (sw && sw.go === mine) sw.go = sg; Loader.hold = false;
+      held = false; if (cancelCheck) cancelCheck(); testing = false; video.removeEventListener('play', stop); if (sw && sw.go === mine) sw.go = sg; Loader.hold = false;
       if (H && H.native === myHeal) H.native = hn; if (Failover.next === myNext) Failover.next = fnx;
     };
     const mark = (st, why) => {
-      try { Sx.res.set(s, { st, at: Date.now(), why, p: null }); if (st === 'ok') Preflight.mark(s, 'ok'); else if (st === 'bad') Preflight.mark(s, 'bad', why); } catch (e) { /* no memory */ }
+      try { Sx.res.set(s, { st, at: Date.now(), why, p: null, url: s.url }); if (st === 'ok') Preflight.mark(s, 'ok'); else if (st === 'bad') Preflight.mark(s, 'bad', why); } catch (e) { /* no memory */ }
       try { MKLog.add('info', `sourcing ${MKLog.describe(s)} in the player: ${st}${why ? ` (${why})` : ''} in ${Math.round(performance.now() - t1)} ms`); } catch (e) { /* no log */ }
     };
     const t1 = performance.now();
@@ -232,15 +241,18 @@
           let over = false, poll = 0, tm = 0;
           const fin = (st, why) => {
             if (over) return; over = true; clearInterval(poll); clearTimeout(tm);
+            video.removeEventListener('resize', onMeta);
             video.removeEventListener('error', onErr); video.removeEventListener('loadedmetadata', onMeta);
-            testing = false; mark(st, why); res(st);
+            testing = false; if (!held || !live() || P.stream !== s) return res('gone'); mark(st, why); res(st);
           };
-          const onErr = () => fin('bad', (video.error && ({ 1: 'aborted', 2: 'network error', 3: 'decode error', 4: 'format not supported or blocked' })[video.error.code]) || 'error');
+          cancelCheck = () => fin('gone');
+          const onErr = () => fin(video.error && (video.error.code === 1 || video.error.code === 2) ? 'unknown' : 'bad', (video.error && ({ 1: 'aborted', 2: 'network error', 3: 'decode error', 4: 'format not supported or blocked' })[video.error.code]) || 'error');
           const onMeta = () => {
-            if (P.stream !== s || !live()) return fin('gone');
+            if (!held || P.stream !== s || !live()) return fin('gone');
             const d = video.duration;
             if (isFinite(d) && d > 0 && d < 100) return fin('bad', 'short notice clip');
-            if (!video.videoWidth && !video.videoHeight) return fin('bad', 'no picture this device can show');
+            if (!video.videoWidth && !video.videoHeight) { video.addEventListener('resize', onMeta, { once: true }); return; }
+            if (testing) return;
             const wk = 'webkitAudioDecodedByteCount' in video;
             if (!wk) return fin('ok');
             clearInterval(poll); testing = true; video.muted = true;
@@ -251,7 +263,7 @@
               n++;
               if (P.stream !== s || !live()) return fin('gone');
               if (video.webkitAudioDecodedByteCount > 0) return fin('ok');
-              if ((q ? n >= 12 : video.currentTime > (P.mkWant || 0) + 1.2) && video.webkitVideoDecodedByteCount > 0) return fin('bad', 'sound this device cannot play');
+              if (!video.seeking && video.readyState >= 3 && video.currentTime > (P.mkWant || 0) + 1.2 && video.webkitVideoDecodedByteCount > 0) return fin('bad', 'sound this device cannot play');
               if (n >= 30) fin('ok', 'could not tell');
             }, 100);
           };
@@ -266,19 +278,19 @@
         });
       },
       open() {
-        end();
+        if (!held) return; end();
         try { Failover.arm(s); } catch (e) { /* no timer */ }
         if (window.__mkPF && __mkPF.quarter && video.playbackRate === 0.25) video.playbackRate = CFG.speed || 1; // mk-321-play-fast
         // back to where the film was asked to start, then the sound
         const want = P.mkWant || 0;
-        const go = () => { video.muted = wasMuted; if (video.paused) video.play().catch(() => { try { wakeHud(true); } catch (e) { /* none */ } }); try { if (!video.paused) Loader.hide(); } catch (e) { /* none */ } };
+        const go = () => { if (P.stream !== s || $('#player').hidden) return; video.muted = wasMuted; if (video.paused) video.play().catch(() => { try { wakeHud(true); } catch (e) { /* none */ } }); try { if (!video.paused) Loader.hide(); } catch (e) { /* none */ } };
         if (video.currentTime > want + 0.25) {
           let done = false; const fin = () => { if (done) return; done = true; video.removeEventListener('seeked', fin); go(); };
           video.addEventListener('seeked', fin); setTimeout(fin, 1500);
           try { video.currentTime = want; } catch (e) { fin(); }
         } else go();
       },
-      drop() { end(); video.muted = wasMuted; if (window.__mkPF && __mkPF.quarter && video.playbackRate === 0.25) video.playbackRate = CFG.speed || 1; },
+      drop() { if (!held) return; end(); video.muted = wasMuted; if (window.__mkPF && __mkPF.quarter && video.playbackRate === 0.25) video.playbackRate = CFG.speed || 1; },
     };
   };
   // test hook: the same ranking and checks, no UI
@@ -290,7 +302,7 @@
     try { rest = Failover.candidates(first); } catch (e) { rest = []; } finally { P.ctx = keep; }
     const list = [first, ...rest.filter((x) => !seen.has(x) && seen.add(x))].filter((x) => x.url && !x._local && !x.ytId).slice(0, Sx.N);
     if (Sx.ok(first)) return first;
-    const st = list.map((x) => { const r = Sx.res.get(x); return r && r.st !== 'checking' && Date.now() - r.at < Sx.TTL ? r.st : 'checking'; });
+    const st = list.map((x) => { const r = Sx.read(x); return r && r.st !== 'checking' && Date.now() - r.at < Sx.TTL ? r.st : 'checking'; });
     return new Promise((resolve) => {
       let over = false, i = 0;
       const decide = (final) => {
@@ -319,6 +331,9 @@
   const ps = playStream;
   playStream = async function (ctx, stream, opts) {
     opts = Object.assign({}, opts);
+    // Invalidate old work even when this start bypasses automatic selection.
+    Sx.tok++; Sx.busy = false;
+    if (Sx.gate) { Sx.gate.drop(); Sx.gate = null; }
     const hop = Date.now() < Sx.hopUntil; Sx.hopUntil = 0;
     const key = keyOf(ctx);
     if (opts.startAt == null) { const pr = CFG.resume && S.progress[key]; opts.startAt = pr && pr.t > 20 && pr.t < pr.d * 0.95 ? pr.t : 0; }
@@ -327,7 +342,7 @@
     const pr = S.progress[key];
     setClock(opts.startAt, pr && pr.d);
     if (!wants(ctx, stream, hop)) { if (hop) note(true); return ps.call(this, ctx, stream, opts); }
-    const tok = ++Sx.tok, live = () => tok === Sx.tok && !$('#player').hidden;
+    const tok = Sx.tok, live = () => tok === Sx.tok && !$('#player').hidden;
     // show the player and the loading screen first; the sourcing line says what is happening
     if ($('#player').hidden) openLayer('player'); else { try { video.pause(); } catch (e) { /* none */ } }
     try { $('#pTitle').textContent = ctx.meta.name || ''; $('#pSub').textContent = ''; Loader.show(ctx.meta); } catch (e) { /* the player still opens */ }
@@ -335,10 +350,13 @@
     let pick = stream;
     /* 3.11 parallel */ const gate = Sx.par && Sx.par(stream) ? Sx.hold(stream) : null;
     if (gate) {
+      Sx.gate = gate;
       try { await ps.call(this, ctx, stream, opts); } catch (e) { /* checked below */ }
+      if (!live() || Sx.gate !== gate) { if (Sx.gate === gate) { Sx.gate = null; Sx.busy = false; } gate.drop(); return undefined; }
       try { clearTimeout(Failover.t); } catch (e) { /* none */ }
       const st = P.stream === stream && live() ? await gate.check(live) : 'gone';
-      if (tok !== Sx.tok || !live() || P.stream !== stream) { gate.drop(); return undefined; }
+      if (Sx.gate === gate) Sx.gate = null;
+      if (tok !== Sx.tok || !live() || P.stream !== stream) { if (tok === Sx.tok) Sx.busy = false; gate.drop(); return undefined; }
       if (st === 'ok') { if (tok === Sx.tok) Sx.busy = false; gate.open(); return undefined; }
       gate.drop(); try { video.pause(); } catch (e) { /* none */ }
     }
@@ -350,6 +368,6 @@
   };
   if (typeof closePlayer === 'function') {
     const cp = closePlayer;
-    closePlayer = function () { Sx.tok++; Sx.busy = false; note(false); return cp.apply(this, arguments); };
+    closePlayer = function () { Sx.tok++; Sx.busy = false; if (Sx.gate) { Sx.gate.drop(); Sx.gate = null; } note(false); return cp.apply(this, arguments); };
   }
 })();

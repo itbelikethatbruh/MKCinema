@@ -18,10 +18,22 @@ const Preflight = {
     return true;
   },
   canProbe() { return !this.WK; },
-  state(s) { const r = s && this.res.get(s); return r ? r.st : ''; },
+  state(s) {
+    const r = s && this.res.get(s);
+    if (!r) return '';
+    if (Date.now() - r.at >= 600000 || (r.url !== undefined && r.url !== s.url)) { this.res.delete(s); return ''; }
+    return r.st;
+  },
+  resetChecks(streams) {
+    this.tok++; this.busy = 0;
+    for (const s of streams || []) {
+      this.res.delete(s);
+      if (window.MkSourcing) MkSourcing.res.delete(s);
+    }
+  },
   good(s) { return this.state(s) === 'ok'; },
   bad(s) { return this.state(s) === 'bad'; },
-  mark(s, st, why) { if (s && typeof s === 'object') this.res.set(s, { st, why: why || '', at: Date.now() }); },
+  mark(s, st, why) { if (s && typeof s === 'object') this.res.set(s, { st, why: why || '', at: Date.now(), url: s.url }); },
   addonHost(s) {
     const a = (engine.addons || []).find((x) => x.manifest && x.manifest.id === s._addonId && !x.virtual);
     try { return !!a && new URL(s.url).host === new URL(a.baseUrl).host; } catch (e) { return false; }
@@ -37,6 +49,7 @@ const Preflight = {
     return (bh.proxyHeaders || CFG.alwaysProxy) ? proxify(s.url, headers || {}) : s.url;
   },
   probe(s) {
+    this.state(s);
     const prev = this.res.get(s);
     if (prev && (prev.st === 'ok' || prev.st === 'bad') && Date.now() - prev.at < 10 * 60e3) return Promise.resolve(prev.st);
     if (prev && prev.p) return prev.p;
@@ -45,9 +58,10 @@ const Preflight = {
     const t0 = performance.now();
     const p = /\.m3u8(\?|$)/i.test(s.url) ? this.hls(url) : this.media(url);
     // every caller of a check still running gets the same finished status (not the raw [status, reason] pair)
-    const rec = { st: 'checking', at: Date.now(), p: null };
+    const rec = { st: 'checking', at: Date.now(), p: null, url: s.url };
     this.res.set(s, rec);
-    return (rec.p = p.then(([st, why]) => {
+    return (rec.p = p.catch(() => ['unknown', 'check interrupted']).then(([st, why]) => {
+      if (rec.url !== s.url || this.res.get(s) !== rec) return this.state(s) || 'unknown';
       if (this.res.get(s) === rec) this.mark(s, st, why);
       try { MKLog.add('info', `checked ${MKLog.describe(s)}: ${st}${why ? ` (${why})` : ''} in ${Math.round(performance.now() - t0)} ms`); } catch (e) { /* no log */ }
       return st;
@@ -56,7 +70,7 @@ const Preflight = {
   async hls(url) {
     try {
       const r = await fetchT(url, {}, this.T);
-      if (!r.ok) return ['bad', `HTTP ${r.status}`];
+      if (!r.ok) return [r.status === 408 || r.status === 429 || r.status >= 500 ? 'unknown' : 'bad', `HTTP ${r.status}`];
       const txt = await r.text();
       return /#EXTM3U/.test(txt.slice(0, 2048)) ? ['ok', ''] : ['bad', 'not a playlist'];
     } catch (e) { return ['unknown', 'host does not allow a check']; }
@@ -76,10 +90,10 @@ const Preflight = {
       v.addEventListener('loadedmetadata', () => {
         const d = v.duration;
         if (isFinite(d) && d > 0 && d < 100) end('bad', 'short notice clip');
-        else if (!v.videoWidth && !v.videoHeight) end('bad', 'no picture this device can show');
+        else if (!v.videoWidth && !v.videoHeight) end('unknown', 'picture dimensions pending');
         else end('ok', '');
       });
-      v.addEventListener('error', () => end('bad', (v.error && ({ 1: 'aborted', 2: 'network error', 3: 'decode error', 4: 'format not supported or blocked' })[v.error.code]) || 'error'));
+      v.addEventListener('error', () => end(v.error && (v.error.code === 1 || v.error.code === 2) ? 'unknown' : 'bad', (v.error && ({ 1: 'aborted', 2: 'network error', 3: 'decode error', 4: 'format not supported or blocked' })[v.error.code]) || 'error'));
       v.src = url;
       try { v.load(); } catch (e) { end('bad', 'could not open'); }
     });
@@ -110,14 +124,14 @@ const Preflight = {
         if (over) return;
         for (let i = 0; i < top.length; i++) {
           if (st[i] === 'ok') { over = true; return res(top[i]); }
-          if (st[i] === 'unknown') { over = true; return res(top[i]); }
+          // An unverified result must not outrank a confirmed playable backup.
           if (st[i] === 'checking' && !final) return; // a better ranked one may still pass
         }
         if (final || st.every((x) => x !== 'checking')) {
           over = true;
           // nothing confirmed: a slow one still gets a chance, a broken one never does
           const slow = top.find((s, i) => st[i] === 'slow' || st[i] === 'checking');
-          res(slow || null);
+          res(top.find((s, i) => st[i] === 'unknown') || slow || list.slice(top.length).find(s => !this.bad(s)) || null);
         }
       };
       ps.forEach((p, i) => p.then((v) => { st[i] = v; if (!live()) { over = true; return res(null); } decide(false); }));
@@ -140,7 +154,7 @@ const Preflight = {
       `<button class="btn btn-prime" type="button" data-act="sources"><i data-lucide="layers"></i>Sources</button><button class="btn btn-ghost" type="button" id="pfRetry"><i data-lucide="refresh-cw"></i>Try again</button>${stream ? handoffHTML(stream) : ''}${vlcButtons()}`);
     const b = $('#pfRetry');
     if (b) b.addEventListener('click', () => {
-      (ctx.streams || []).forEach((s) => this.res.delete(s));
+      this.resetChecks(ctx.streams);
       Failover.tried = new Set(); Failover.hops = 0; Failover.key = '';
       const s = pickBest(ctx.streams || []); if (s) playStream(ctx, s, { startAt: P.startAt || 0 });
     }, { once: true });
@@ -149,6 +163,7 @@ const Preflight = {
     // working sources first, broken ones never
     const cands = Failover.candidates.bind(Failover);
     Failover.candidates = function (failed) {
+      if (!Preflight.on()) return cands(failed);
       const list = cands(failed).filter((s) => !Preflight.bad(s));
       return list.map((s, i) => [s, i]).sort((a, b) => (Preflight.good(b[0]) - Preflight.good(a[0])) || a[1] - b[1]).map((x) => x[0]);
     };
@@ -179,7 +194,8 @@ const Preflight = {
       clearTimeout(this.t); clearTimeout(this.stallT);
       video.pause(); Loader.show(ctx.meta);
       Preflight.pick(list, () => tok === Preflight.tok && P.ctx === ctx && !$('#player').hidden).then((n) => {
-        if (tok !== Preflight.tok || P.ctx !== ctx || $('#player').hidden) { Preflight.busy = 0; return; }
+        if (tok !== Preflight.tok) return;
+        if (P.stream !== failed || P.ctx !== ctx || $('#player').hidden) { Preflight.busy = 0; return; }
         go(n);
       });
       return true;
@@ -187,7 +203,7 @@ const Preflight = {
     // every in-app start, picked automatically or by hand, scouts its backups
     const ps = playStream;
     playStream = async function (ctx, stream, opts) {
-      Preflight.busy = 0;
+      Preflight.tok++; Preflight.busy = 0;
       const r = await ps.apply(this, arguments);
       try { if (stream && P.stream === stream && !$('#player').hidden && !stream.ytId && !stream._local) Preflight.scout(stream); } catch (e) { /* the source plays without backups */ }
       return r;
@@ -198,10 +214,10 @@ const Preflight = {
       if (!s || !Preflight.on() || P.remux || s._local || $('#player').hidden) return;
       if (video.videoWidth || video.videoHeight) { Preflight.mark(s, 'ok'); return; }
       setTimeout(() => {
-        if (P.stream !== s || video.videoWidth || video.videoHeight || Rescue.active) return;
+        if (P.stream !== s || !Preflight.on() || $('#player').hidden || video.videoWidth || video.videoHeight || Rescue.active || video.paused || video.seeking || video.readyState < 3) return;
         const alt = Failover.candidates(s).find((x) => Preflight.good(x));
         if (alt) Failover.next(s, 'no picture this device can show', pNow());
-      }, 1500);
+      }, 5500);
     });
     const cp = closePlayer;
     closePlayer = function () { Preflight.tok++; Preflight.busy = 0; return cp.apply(this, arguments); };
