@@ -1,16 +1,26 @@
-name: Verify large Pages asset
+name: Check public web assets
 on:
   push:
     branches: [build/pages-3.29.2]
-permissions:
-  contents: read
+permissions: {}
 jobs:
-  verify:
+  compare:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          npm install --ignore-scripts --no-audit --no-fund --no-save hash-wasm@4.12.0
-          node -e "require('hash-wasm').blake3(require('fs').readFileSync('app/captions/vendor/ort-wasm-simd-threaded.jsep.wasm','base64')+'wasm').then(h=>console.log('asset-key='+h.slice(0,32)))"
+      - name: Compare hosted static responses
+        run: |
+          node <<'JS'
+          (async()=>{
+          for(let base of ['https://mkcinema.pages.dev','https://554caf77.mkcinema.pages.dev','https://app.mkcinema.app']){
+            for(let path of ['/','/version.json','/sw.js','/engine/mkv-engine.js','/captions/vendor/ort-wasm-simd-threaded.jsep.wasm']){
+              const r=await fetch(base+path);
+              console.log('REPORT',base,path,r.status,r.headers.get('content-type'),r.headers.get('cache-control'),r.headers.get('content-security-policy')?.length);
+              if(path==='/'){
+                const s=await r.text();
+                console.log('REPORT',s.length,'inline CSP',s.includes('data-mkc-csp'),'sports',s.includes('sr-name'),'scripts',s.match(/<script /g)?.length,Array.from(r.headers.keys()).join(','));
+                console.log('REPORT', [...new Set([...s.matchAll(/(?:src|href)="(?!https:|data:|#)([^"]{1,80})"/g)].map(x=>x[1]).filter(x=>/^[a-z0-9_./-]+\.(js|json|ico|svg|webp|png|woff2|webmanifest)/i.test(x)))].slice(0,25).join(','))
+              }else if(path.endsWith('.wasm'))console.log('REPORT',require('crypto').createHash('sha256').update(Buffer.from(await r.arrayBuffer())).digest('hex'))
+            }
+          }
+          })()
+          JS
