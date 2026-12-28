@@ -16,10 +16,10 @@ jobs:
           const s=await (await fetch(base)).text();
           const log=(...args)=>console.log('RESULT',...args);
           const info=async path=>{const r=await fetch(base+path), b=Buffer.from(await r.arrayBuffer());log('FILE',path,r.headers.get('content-type'),b.length,(await require('hash-wasm').blake3(b.toString('base64')+path.split('.').pop())).slice(0,32));return b.toString()};
-          const k=await info("vendor/kokoro-1.2.1/kokoro.web.js");
-          log('deps',[...new Set(k.match(/[a-zA-Z0-9._-]+\.(?:m?js|wasm|onnx|bin|json)\b/g))].filter(x=>x.length<100).slice(0,50).join(','));
-          let v=await info('vendor/kokoro-1.2.1/miko-voice-2.js');log("imports",v.split('\n').filter(x=>x.includes('import')||x.includes('Path')).join(' ').slice(0,340));
-          const files=[...new Set(s.match(/lz\/[a-zA-Z0-9._-]+\.js/g))];for(const f of files)await info(f);
-          let p=s.indexOf('lz/');log("wrapper",s.slice(p-190,p),s.slice(s.indexOf('</script>',p)-160,s.indexOf('</script>',p)+12));
+          for(const p of ['vendor/kokoro-1.2.1/ort-wasm-simd-threaded.jsep.wasm','vendor/kokoro-1.2.1/ort-wasm-simd-threaded.jsep.mjs']){
+          let b=await info(p);log('checks',p,require('crypto').createHash('sha256').update(Buffer.from(await (await fetch(base+p)).arrayBuffer())).digest('hex'))}
+          let k=await info('vendor/kokoro-1.2.1/kokoro.web.js');
+          log("voices",[...new Set(k.match(/.{0,50}voices\/.{0,75}/g))].slice(-3).join(' '));
+          for(const p of ['vendor/kokoro-1.2.1/miko-voice-2.js','vendor/kokoro-1.2.1/kokoro.web.js','lz/mkc-228w.49529af2b1.js']){let r=await fetch('https://6670aede.mkcinema.pages.dev/'+p);log('check',p,r.status,r.headers.get('content-type'),(await r.arrayBuffer()).byteLength)}
           })()
           JS
