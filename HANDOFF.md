@@ -1217,3 +1217,21 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Automatic source failures: stale preflight and sourcing caches survived retries and link refreshes, an older selection could override a manual pick, and the first failed batch could hide later options.
 - Expire checks, clear both caches on retry, isolate asynchronous attempts, treat temporary errors as inconclusive, and prioritize confirmed backups. Queue native events until the new generation is known.
 - Checked node tools/source-retry-check.mjs, node tools/sports-tv-start-check.mjs, source mirror and Chromium regression fixtures. No account-specific stream or physical Fire TV available. Rollback to 3.29.5.
+
+### 2026-12-28 · audio preflight · Baseline
+- Main a697d9d2 (3.29.6); source mirror, 437 relative links, startup and source-retry regression tests passed. New virtual-clock regression reproduced the existing quarter-speed no-audio failure: automatic selection accepted the silent original, never started its confirmed backup. No account-specific or external media used.
+
+### 2026-12-28 · audio preflight · quarter-speed silence falsely confirmed good
+- Status: fixed+verified in synthetic browser and deterministic fixtures; physical Android/TV unverified.
+- Symptom: an unsupported audio track can start a silent copy instead of choosing a confirmed backup.
+- Root cause: Sx.hold's in-player check required 1.2 seconds of media progress but ended after 30 x 100ms wall-clock polls. At 0.25x it could advance only 0.75 seconds and returned 'ok' on timeout.
+- Fix: allow 60 polls for quarter speed (normal speed remains 30, absolute 8.5s startup deadline unchanged); classify an exhausted sound check as unknown rather than confirmed good. Preserve progress/seek/readyState evidence before rejecting a copy, and existing fallback preference/manual picks.
+- Files: src/app/js/mkc-sourcing-sourcing-working-copy.js, app/index.html, tools/audio-preflight-check.mjs, .github/workflows/web.yml.
+- Verified by: test fails before patch; node tools/audio-preflight-check.mjs passes after patch (silent quarter-speed source selects confirmed backup, late audio at 4.2s stays, normal speed at resume point, stall/seek inconclusive, no backup retries original, manual choice bypasses). Existing source retry, sports/TV startup, startup regression, links and source mirror checks pass. Added both source retry and new test to Web checks. Minify+csp-hash and ES2019 passed (0 failures), minified desktop/phone index+remote smoke passed. Real local Chromium using exact minified blocks, a synthetic VP9 video-only source and a real synthetic Opus-audio backup: switched at 4.822s, restored speed/mute hold and backup decoded audio.
+- Risk/rollback: an inconclusive quarter-speed check can wait up to 6s after metadata, still bounded by existing 8.5s deadline. Ordinary successful audio resolves immediately; no confirmed backup leaves inconclusive source available. No changes to release metadata, native binaries or services. No new UI text.
+
+### 2026-12-28 · phone playback journey · timing recheck
+- First minified offline phone journey: 8 pass, 1 failure, 0 skips (closing audio/subtitles took a 1,046ms task at 4x simulated CPU while smoke/browser checks also ran). Isolated repeat on identical candidate and synthetic fixture: 9 pass, 0 problems, 0 skips. No claim that the timing variance is fixed or caused by the audio gate.
+
+### 2026-12-28 · Summary
+- One targeted regression fixed on fix/quarter-speed-audio-preflight; targeted offline, minified smoke and isolated phone playback recheck pass. Full Web and Docker checks required before merge; no publication or version change in this patch.
