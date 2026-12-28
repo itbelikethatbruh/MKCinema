@@ -19,8 +19,14 @@ jobs:
           const p=await c.newPage();
           p.on('pageerror',e=>console.log('DISC error',e.name,e.message.slice(0,110)));
           p.on('response',r=>{if(r.url().includes('/tmdb-person?'))console.log('DISC relay',r.status(),new URL(r.url()).searchParams.get('a'))});
-          await p.goto('https://mkcinema.pages.dev/',{waitUntil:'domcontentloaded'});await p.waitForTimeout(2500);
-          await p.evaluate(()=>go('explore'));
+          await p.goto('https://9a325dca.mkcinema.pages.dev/',{waitUntil:'domcontentloaded'});await p.waitForTimeout(2500);
+          await p.evaluate(()=>{go('explore');go('home')});await p.waitForTimeout(2000);await p.evaluate(()=>go('explore'));
           for(let n of [1000,4000,12000,16000]){await p.waitForTimeout(n);const s=await p.evaluate(()=>[APP_VERSION,S.view,document.querySelectorAll('#dxRows .card').length,document.querySelectorAll('#dxRows .row').length,!!document.querySelector('#dxRetry'),!!Curate.cinemeta(),!!Account.config(),document.querySelector('#dxBody')?.innerText.slice(0,65)]);console.log('DISC screen',JSON.stringify(s));if(s[2]>0||s[4])break}
+          for(const kind of ['movie','series','all']){
+          await p.evaluate(k=>document.querySelector('[data-dxk="'+k+'"]').click(),kind);
+          await p.waitForFunction(()=>document.querySelector('#dxRows .card'),null,{timeout:21000});
+          const row=await p.evaluate(()=>[APP_VERSION,DiscoverPage.kind(),document.querySelectorAll('#dxRows .card').length,document.querySelector('#dxRows .card').getBoundingClientRect().width]);console.log('DISC verified',JSON.stringify(row));
+          if(row[0]!=='3.29.3'||row[1]!==kind||row[2]===0||!row[3])throw Error('Discover test failed')
+          }
           }finally{await b.close()}})()
           JS
