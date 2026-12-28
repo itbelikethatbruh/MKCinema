@@ -22,7 +22,9 @@ const DiscoverPage = {
     const key = `${X8.dayKey()}|${a}|${JSON.stringify(params)}`;
     if (this.memo.has(key)) return this.memo.get(key);
     const p = MetaBackup.relay(a, params).then((j) => ((j && j.results) || []).map((x) => Recs.fromTmdb(x)).filter((m) => m && m.id));
-    this.memo.set(key, p); p.catch(() => this.memo.delete(key));
+    this.memo.set(key, p);
+    const forget = () => { if (this.memo.get(key) === p) this.memo.delete(key); };
+    p.then((items) => { if (!items.length) forget(); }, forget);
     if (this.memo.size > 80) this.memo.delete(this.memo.keys().next().value);
     return p;
   },
@@ -80,36 +82,60 @@ const DiscoverPage = {
     Store.set('dxKind', k); this.drawn = ''; this.render();
     if (IS_TV) { const b = $(`[data-dxk="${k}"]`); if (b) Nav.focus(b, true); }
   },
+  async bounded(load, ms) {
+    let timer;
+    try {
+      return await Promise.race([Promise.resolve().then(load), new Promise((resolve) => {
+        timer = setTimeout(() => resolve([]), ms);
+      })]);
+    } catch (e) { return []; }
+    finally { clearTimeout(timer); }
+  },
   async render(force) {
     if (S.view !== 'explore') return;
     const kind = this.kind(), key = `${kind}|${X8.dayKey()}|${this.kids()}|${typeof SEAT === 'undefined' ? '' : SEAT}`;
     if (!force && this.drawn === key && $('#dxRows') && $('#dxRows').children.length) { if (IS_TV) Nav.settle(); return; }
-    this.drawn = key; const tok = ++this.tok;
+    // Placeholder rows are not a completed view. If the user navigates away,
+    // only a fully populated visit may use the fast return above.
+    this.drawn = ''; const tok = ++this.tok;
     if (!this.shell()) return;
     const rows = $('#dxRows'), specs = this.specs(kind), kids = this.kids();
     const secs = specs.map((sp) => { const s = rowShell(sp.title, ''); s.dataset.dx = sp.key; rows.appendChild(s); return s; });
     icons();
-    const loads = specs.map((sp) => sp.load().catch(() => []));
+    const current = () => tok === this.tok && S.view === 'explore' && rows.isConnected;
     const seen = new Set(), home = this.homeGems();
     const keep = (m) => m && m.id && !seen.has(m.id) && !isWatched(m.id) && !home.has(m.id) && (!kids || Seats.kidSafe(m)) && (kind === 'all' || m.type === kind);
     let shown = 0;
-    for (let i = 0; i < specs.length; i++) {
-      let got = await loads[i];
-      if (tok !== this.tok || S.view !== 'explore') return;
+    // Keep the editorial order, but let each ready row draw independently.
+    await Promise.all(specs.map(async (spec, i) => {
+      const got = await this.bounded(() => spec.load(), 10000);
+      if (!current()) return;
       const s = secs[i], title = got && !Array.isArray(got) ? got.title : '';
       const list = [], ids = new Set();
       for (const m of ((got && !Array.isArray(got) ? got.list : got) || [])) { if (list.length < 24 && keep(m) && !ids.has(m.id)) { ids.add(m.id); list.push(m); } }
-      if (list.length < 6) { s.remove(); continue; }
+      if (!list.length) { s.remove(); return; }
       if (title) { const h = s.querySelector('.row-title'); if (h) h.textContent = title; }
       list.forEach((m) => seen.add(m.id));
-      if (!shown) this.spotlight(list.find((m) => m.background && m.description) || null);
+      if (!shown) {
+        secs.forEach((sec) => { if (sec !== s) sec.style.display = 'none'; });
+        this.spotlight(list.find((m) => m.background && m.description) || null);
+      }
+      s.style.display = '';
       fillRail(s, list.map((m) => cardHTML(m)).join(''));
       shown++;
       if (IS_TV) Nav.settle();
-    }
+    }));
+    if (!current()) return;
     { const sp = $('#dxSpot'); if (sp) delete sp.dataset.wait; }
-    if (!shown) { CriticsPick.waitDrop(); await this.fallback(tok, kind); }
-    else CriticsPick.place();
+    if (!shown) {
+      CriticsPick.waitDrop();
+      this.memo.clear();
+      await this.fallback(tok, kind);
+      if (!current()) return;
+    } else {
+      this.drawn = key;
+      CriticsPick.place();
+    }
     if (IS_TV) Nav.settle();
   },
   /* no TMDB answer (offline, or a self-hosted copy without MKCinema's functions): this year's titles from Cinemeta */
@@ -117,12 +143,12 @@ const DiscoverPage = {
     const y = String(new Date().getFullYear()), rows = $('#dxRows'); if (!rows) return;
     const want = (kind === 'all' ? ['movie', 'series'] : [kind]).map((t) => [t, t === 'series' ? 'New series' : 'New films']);
     let shown = 0;
-    for (const [t, title] of want) {
-      let list = [];
-      try { list = await Curate.cat(t, 'year', { genre: y }); } catch (e) { list = []; }
-      if (tok !== this.tok) return;
+    const lists = await Promise.all(want.map(([t]) => this.bounded(() => Curate.cat(t, 'year', { genre: y }), 6000)));
+    if (tok !== this.tok || S.view !== 'explore' || !rows.isConnected) return;
+    for (const [i, [t, title]] of want.entries()) {
+      let list = Array.isArray(lists[i]) ? lists[i] : [];
       list = list.filter((m) => m && m.id && !isWatched(m.id) && (!this.kids() || Seats.kidSafe(m))).slice(0, 24);
-      if (list.length < 6) continue;
+      if (!list.length) continue;
       const s = rowShell(title, ''); s.dataset.dx = `cm-${t}`; rows.appendChild(s); fillRail(s, list.map((m) => cardHTML(m)).join('')); shown++;
     }
     if (shown) return;

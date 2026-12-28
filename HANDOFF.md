@@ -1190,3 +1190,13 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 - Files: src/app/js/mk-330-sports-row-sports-leagues-home.js, app/index.html. Corrects 945d77f0.
 - Verified by: node tools/web-src.mjs build and check. Local smoke fixture loaded the app, confirmed all 23 tiles and edit icon, hid all and recovered 23 via save on both viewports.
 - Risk/rollback: check actual TV hardware. mkc:sportsRowOff=1. New UI text: none.
+
+### 2026-12-28 · Discover · Interrupted loads and delayed rows
+- Status: fixed in Chrome mobile simulation, not verified on physical hardware.
+- Symptom: leaving before results arrive and returning shows seven placeholder rows with no cards. Slow trending blocks all other results.
+- Root cause: DiscoverPage.render marked the shell complete before data arrived and awaited results in order.
+- Fix: mark only populated views complete, guard stale async results, fill available rows independently, allow small lists, bound waits and forget empty results. Keep the existing filters and retry action.
+- Files: src/app/js/mkc-269dx-discover-films-series.js, app/index.html, version and release note files for 3.29.3.
+- Verified by: local Android bridge simulation with delayed data, zero cards before, 14 after. Offline retry screen rendered.
+- Risk/rollback: first ready row takes priority for duplicates. Restore 3.29.2 deployment if necessary.
+- New UI text: Discover loads when you return. Discover now shows titles as they arrive. Leaving while it loads no longer leaves you with empty rows when you come back.
