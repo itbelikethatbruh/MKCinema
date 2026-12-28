@@ -65,7 +65,7 @@ const SportsHub = {
       const live = c.type === 'tv' || c.type === 'channel' || c.type === 'events';
       const named = this.sporty(`${c.type} ${c.id} ${c.name}`);
       if (!live && !named) continue;
-      const genres = (c.genres || []).filter((g) => this.sporty(g) || this.classify(g, '', '')).slice(0, 8);
+      const genres = [].concat(c.genres || []).filter((g) => this.sporty(g) || this.classify(g, '', '')).slice(0, 8);
       if (c.genreRequired && !genres.length) continue;
       const reqs = [];
       if (!c.genreRequired) reqs.push({ extra: {}, tag: '' });
@@ -81,8 +81,9 @@ const SportsHub = {
     for (const { c, named, reqs } of this.sources()) {
       for (const r of reqs.slice(0, 9)) {
         jobs.push(engine.fetchCatalog(c, r.extra).then((metas) => {
-          metas.slice(0, 200).forEach((m) => {
-            const tags = genresOf(m).join(' '), from = `${r.tag} ${c.name}`;
+          metas.slice(0, 500).forEach((m) => {
+            if (!m || !m.id) return;
+            const tags = [].concat(m.genres || m.genre || []).filter(Boolean).join(' '), from = `${r.tag} ${c.name}`;
             let cat = this.classify(m.name, tags, from);
             // a plain tv catalog only gives what is about sport; a sport catalog gives everything it lists
             if (!cat && (named || r.tag)) cat = 'other';

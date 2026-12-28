@@ -42,6 +42,18 @@ const MkNative = {
   },
   fire(n) { try { video.dispatchEvent(new Event(n)); } catch (e) { /* ignore */ } },
   subClear() { this._subT = ''; if (this._sub) { this._sub.textContent = ''; this._sub.hidden = true; } },
+  // UnderPlayer 1.19.2+ reports pic on the first PLAYBACK_RESTART.
+  // Pause the media clock while the TV prepares its surface, preserving the opening dialogue.
+  clearStart() {
+    const hold = this.startHold; if (!hold) return;
+    clearTimeout(hold.timer); this.startHold = null;
+  },
+  releaseStart(hold) {
+    if (!hold || this.startHold !== hold) return;
+    this.clearStart();
+    if (!this.active || this.cur !== hold.stream || document.hidden || this.err || this.st.ended) return;
+    this.cmd('play').catch(() => wakeHud(true));
+  },
   /* ---- open a film natively ---- */
   open(stream, startAt) {
     const bh = stream.behaviorHints || {}, h = (bh.proxyHeaders && bh.proxyHeaders.request) || {};
@@ -53,9 +65,20 @@ const MkNative = {
     document.documentElement.classList.add('mk-native-on');
     this.cmd('show', '1').catch(() => {});
     Failover.arm(stream);
+    this.clearStart();
+    let sync = false;
+    try { sync = IS_TV && this.bridge().droid && Updater.newer(MKAndroid.version(), '1.19.1') &&
+      P.ctx && P.ctx.meta && ['movie', 'series'].includes(P.ctx.meta.type) && !P.ctx.meta._iptv; } catch (e) { /* legacy app */ }
+    const hold = sync ? (this.startHold = { stream, timer: 0 }) : null;
+    const request = this.openRequest = {};
+    if (hold) hold.request = request;
     this.cmd('open', JSON.stringify({ url: stream.url, headers: h, start: startAt || 0, title: (P.ctx && P.ctx.meta && P.ctx.meta.name) || '', alang: this.alang(), slang: '', ...(this.bridge() && window.MkAudioRx ? MkAudioRx.open() : {}) }))
-      .then((j) => { try { this.gen = JSON.parse(j || '{}').gen || 0; } catch (e) { /* ignore */ } })
-      .catch((e) => this.fail(String((e && e.message) || e)));
+      .then((j) => { if (this.openRequest !== request) return; try { this.gen = JSON.parse(j || '{}').gen || 0; request.gen = this.gen; } catch (e) { /* ignore */ } })
+      .catch((e) => { if (this.openRequest === request) { this.clearStart(); this.fail(String((e && e.message) || e)); } });
+    if (hold) {
+      this.cmd('pause').catch(() => { if (this.startHold === hold) this.clearStart(); });
+      hold.timer = setTimeout(() => this.releaseStart(hold), 12000);
+    }
     this.vol(); this.cmd('speed', CFG.speed || 1).catch(() => {}); this.cmd('tonemap', CFG.hdrMap === 'sdr' ? 'sdr' : 'auto').catch(() => {});
     this.vadLvl = 0; this.vadEv = null; this.picture(); this.sound(); styleCues();
     this.fire('loadstart');
@@ -70,6 +93,16 @@ const MkNative = {
   /* news from libmpv: {gen, t, dur, paused, buffering, seeking, ended, tracks, loaded, end, err, ...} */
   ev(n) {
     if (!this.active || !n || (n.gen && this.gen && n.gen !== this.gen)) return;
+    const hold = this.startHold;
+    if (hold && n.gen && n.gen === hold.request.gen && this.openRequest === hold.request) {
+      if (n.end) this.clearStart();
+      else if ((n.pic != null || this.st.pic != null) && Number(n.w == null ? this.st.w : n.w) > 0) this.releaseStart(hold);
+      else if (n.loaded) {
+        clearTimeout(hold.timer);
+        hold.timer = setTimeout(() => this.releaseStart(hold), 6000);
+      }
+    }
+    if (this.startHold && n.gen && n.gen !== this.startHold.request.gen) return; if (this.startHold && n.paused === false) n = Object.assign({}, n, { paused: true });
     if (n.log) { try { MKLog.add('play', 'native: ' + n.log); } catch (e) { /* ignore */ } }
     const was = this.st, st = this.st = Object.assign({}, was, n);
     if ('t' in n) this.tAt = performance.now();
@@ -241,14 +274,15 @@ const MkNative = {
     const ranges = (end) => ({ length: end > 0 ? 1 : 0, start: () => 0, end: () => end });
     def('buffered', () => ranges(Math.max(N.now(), Number(N.st.cached) > 0 ? N.now() + Number(N.st.cached) : 0)));
     def('seekable', () => ranges(N.st.dur || 0));
-    video.play = () => { N.pSeen = true; N.st.paused = false; N.tAt = performance.now(); N.cmd('play').catch(() => {}); N.fire('play'); return Promise.resolve(); };
-    video.pause = () => { N.pSeen = true; if (N.st.paused) return; N.st.t = N.now(); N.st.paused = true; N.cmd('pause').catch(() => {}); N.fire('pause'); };
+    video.play = () => { N.clearStart(); N.pSeen = true; N.st.paused = false; N.tAt = performance.now(); N.cmd('play').catch(() => {}); N.fire('play'); return Promise.resolve(); };
+    video.pause = () => { N.clearStart(); N.pSeen = true; if (N.st.paused) return; N.st.t = N.now(); N.st.paused = true; N.cmd('pause').catch(() => {}); N.fire('pause'); };
     video.load = () => {};
     video.removeAttribute = function (a) { if (a !== 'src') HTMLMediaElement.prototype.removeAttribute.call(this, a); };
   },
   /* back to the web player's own element (teardown) */
   stop() {
     if (!this.active) return;
+    this.openRequest = null; this.clearStart();
     this.subIds = []; this.cmd('stop').catch(() => {}); this.cmd('show', '0').catch(() => {});
     const v = this.v, m = this.m;
     ['currentTime', 'duration', 'paused', 'ended', 'seeking', 'readyState', 'networkState', 'videoWidth', 'videoHeight', 'volume', 'muted', 'playbackRate', 'defaultPlaybackRate', 'currentSrc', 'src', 'error', 'audioTracks', 'buffered', 'seekable', 'play', 'pause', 'load', 'removeAttribute'].forEach((k) => { try { delete video[k]; } catch (e) { /* ignore */ } });
