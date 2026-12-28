@@ -725,7 +725,27 @@ const J = {
       await r.step('pick a subtitle', async () => { const ok = await r.ev(() => { const b = [...document.querySelectorAll('#subMenu button, #subMenu [data-sub], .drawer.open button')].find((x) => /English|Spanish|eng|spa/i.test(x.textContent) && x.getClientRects().length); if (!b) return false; b.setAttribute('data-jc-sub', '1'); return true; }); return ok ? r.press('[data-jc-sub]') : false; }, { video: true });
       await r.backStep('close audio and subtitles');
     }
-    await r.backStep('leave player', { expectPanel: 'player' });
+    // TV Back hides focused playback controls before it exits. The controls may
+    // already have timed out by the time the subtitle panel finishes closing.
+    const controlsFocused = r.tv && await r.ev(() => {
+      const hud = document.getElementById('hud');
+      return !!hud && hud.contains(document.activeElement) && !hud.classList.contains('idle');
+    });
+    let leftPlayer = false;
+    if (controlsFocused) {
+      const start = Date.now();
+      const state = await r.step('hide playback controls', async () => {
+        const how = await r.back();
+        if (how === 'exit') throw new Error('Back would exit the app with playback controls focused');
+        return true;
+      }, { settle: 500, watch: 800 });
+      // If auto-hide won the race with Back, the player itself must have closed.
+      leftPlayer = !!state && !state.player && !state.panels.includes('player');
+      if (!leftPlayer && !await r.ev(() => !!document.querySelector('#hud.idle'))) {
+        await r.finish('hide playback controls (Back)', [['back', 'Back left playback controls visible']], start);
+      }
+    }
+    if (!leftPlayer) await r.backStep('leave player', { expectPanel: 'player' });
     await r.backStep('leave film after playing', { expectPanel: 'detail' });
   },
   async search(r) {
