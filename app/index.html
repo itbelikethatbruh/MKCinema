@@ -66271,7 +66271,7 @@ html.lite .slv-fade,html.tv .slv-fade{animation:none}
     favorite(g, favorites) {
       return !!g && [g.home, g.away].some(t => t && t.id && favorites.has(g.lg + ':' + t.id));
     },
-    savedTeams() { return new Set((SP()?.follows?.() || []).map(t => t.lg + ':' + t.id)); },
+    savedTeams() { return new Set((SP() && SP().follows ? SP().follows() : []).map(t => t.lg + ':' + t.id)); },
     teamLeagues() { return SP().LEAGUES.filter(([lg]) => !/^(mma|racing)\//.test(lg)); },
     openTeams() {
       const sp = SP(), box = X8.body('sportsPlus'), leagues = this.teamLeagues();
@@ -66285,7 +66285,7 @@ html.lite .slv-fade,html.tv .slv-fade{animation:none}
         <input type="search" data-nav aria-label="Search teams" placeholder="Search teams" autocomplete="off"></div>
         <div class="slv-hint">Star teams to see their games first.</div>
         <div class="slv-team-status" aria-live="polite"></div><div class="slv-team-list slv-scroll"></div></div>`;
-      box.replaceChildren(panel);
+      box.textContent = ''; box.appendChild(panel);
       const select = q('select', panel), input = q('input', panel), list = q('.slv-team-list', panel), status = q('.slv-team-status', panel);
       select.value = initial[0];
       let teams, loading, incomplete, request = 0;
@@ -66319,11 +66319,11 @@ html.lite .slv-fade,html.tv .slv-fade{animation:none}
         try {
           if (lg === 'cricket') {
             const data = await sp.j(sp.CRICKET);
-            for (const league of data.sports?.[0]?.leagues || []) for (const event of league.events || [])
+            for (const league of data.sports && data.sports[0] && data.sports[0].leagues || []) for (const event of league.events || [])
               for (const c of event.competitors || []) roster.push(sp.team({ team: c }));
           } else {
             const data = await sp.j(sp.API + lg + '/teams?limit=1000');
-            for (const league of data.sports?.[0]?.leagues || []) for (const entry of league.teams || []) roster.push(sp.team(entry));
+            for (const league of data.sports && data.sports[0] && data.sports[0].leagues || []) for (const entry of league.teams || []) roster.push(sp.team(entry));
           }
         } catch (e) { /* use standings or loaded games */ }
         if (!valid()) return;
@@ -66609,7 +66609,7 @@ html.lite .slv-fade,html.tv .slv-fade{animation:none}
       if (gi.weather && gi.weather.temperature != null) f.push(['Weather', `${gi.weather.temperature}°${gi.weather.displayValue ? ` · ${gi.weather.displayValue}` : ''}`]);
       const refs = (gi.officials || []).map((o) => o.displayName || o.fullName).filter(Boolean); if (refs.length) f.push(['Referee', refs[0]]);
       if ((g.nets || []).length) f.push(['On TV', g.nets.slice(0, 4).join(', ')]);
-      const sp = SP(), card = (t, side) => `<div class="slv-fact"><small>Recent form</small><b translate="no">${E(t.name)}</b>${this.form(sum, t.id) || '<span class="slv-note" style="padding:0">Not listed</span>'}${nar ? `<button type="button" class="slv-btn${sp.isF(t.id) ? ' on' : ''}" data-nav data-k="f${side}" data-slvf="${side}">${sp.isF(t.id) ? I.starOn : I.star}${sp.isF(t.id) ? 'Following' : 'Follow'}</button>` : ''}</div>`;
+      const sp = SP(), card = (t, side) => `<div class="slv-fact"><small>Recent form</small><b translate="no">${E(t.name)}</b>${this.form(sum, t.id) || '<span class="slv-note" style="padding:0">Not listed</span>'}${nar ? `<button type="button" class="slv-btn${sp.isF(t.id, g.lg) ? ' on' : ''}" data-nav data-k="f${side}" data-slvf="${side}">${sp.isF(t.id, g.lg) ? I.starOn : I.star}${sp.isF(t.id, g.lg) ? 'Following' : 'Follow'}</button>` : ''}</div>`;
       return `<div class="slv-facts">${f.map(([k, val]) => `<div class="slv-fact"><small>${E(k)}</small><b translate="no">${E(val)}</b></div>`).join('')}${this.solo(g) ? '' : card(g.home, 'home') + card(g.away, 'away')}</div>`;
     },
     lineups(g, sum) {

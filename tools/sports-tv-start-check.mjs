@@ -66,6 +66,13 @@ const fixtures = [
 sl.days[0] = { games:fixtures };
 sl.st.day = 0;
 assert.deepEqual(Array.from(sl.games()), [fixtures[1],fixtures[3],fixtures[0],fixtures[2]]);
+ctx.IS_TV = false;
+ctx.innerWidth = 390;
+ctx.SportsPlus.isF = (id, lg) => preferred.some(t => t.id === id && t.lg === lg);
+sl.st.tab = 'facts';
+const facts = { ...game, date:0, home:{...game.home,id:'1'}, away:{...game.away,id:'2'} };
+assert.equal((sl.body(facts, {}).match(/Following/g) || []).length, 1);
+assert.doesNotMatch(sl.body({...facts,lg:'basketball/nba'}, {}), /Following/);
 preferred.length = 0;
 assert.deepEqual(Array.from(sl.games()), fixtures);
 
