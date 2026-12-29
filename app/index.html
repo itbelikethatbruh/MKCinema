@@ -42409,13 +42409,16 @@ body.reduce-motion .p-load .mk-src i,.p-load.flat .mk-src i{animation:none;opaci
             clearInterval(poll); testing = true; video.muted = true;
             const q = !!(window.__mkPF && __mkPF.quarter); if (q) video.playbackRate = 0.25; // mk-321-play-fast
             video.play().catch(() => {});
+            // At quarter speed, 1.2 seconds of media needs at least 4.8 seconds of wall time.
+            // Keep the hard startup deadline, but never cache an inconclusive check as good.
+            const limit = q ? 60 : 30;
             let n = 0;
             poll = setInterval(() => {
               n++;
               if (P.stream !== s || !live()) return fin('gone');
               if (video.webkitAudioDecodedByteCount > 0) return fin('ok');
               if (!video.seeking && video.readyState >= 3 && video.currentTime > (P.mkWant || 0) + 1.2 && video.webkitVideoDecodedByteCount > 0) return fin('bad', 'sound this device cannot play');
-              if (n >= 30) fin('ok', 'could not tell');
+              if (n >= limit) fin('unknown', 'could not tell');
             }, 100);
           };
           video.addEventListener('error', onErr); video.addEventListener('loadedmetadata', onMeta);

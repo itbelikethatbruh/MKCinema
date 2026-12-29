@@ -34,6 +34,10 @@ jobs:
           done
       - name: Startup and artwork regressions (offline)
         run: node tools/startup-regression-check.mjs
+      - name: Source retry and audio preflight regressions (offline)
+        run: |
+          node tools/source-retry-check.mjs
+          node tools/audio-preflight-check.mjs
       - name: Relative links
         run: node tools/check-links.mjs
       - name: src/app matches app/index.html
