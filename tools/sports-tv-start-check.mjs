@@ -56,4 +56,17 @@ n.ev({ gen: 3, w: 1920, pic: 50 });
 await opened;
 assert.equal(n.err, null);
 assert.equal(calls.filter(c => c === 'play').length, 2);
+// Prioritize both home and away favorites within a league, preserving feed order.
+const preferred = [{lg:'football/nfl', id:'1'}];
+ctx.SportsPlus = { follows: () => preferred };
+const fixtures = [
+  {lg:'basketball/nba', home:{id:'1'}}, {lg:'football/nfl', away:{id:'1'}},
+  {lg:'football/nfl', home:{id:'2'}}, {lg:'football/nfl', home:{id:'1'}}
+];
+sl.days[0] = { games:fixtures };
+sl.st.day = 0;
+assert.deepEqual(Array.from(sl.games()), [fixtures[1],fixtures[3],fixtures[0],fixtures[2]]);
+preferred.length = 0;
+assert.deepEqual(Array.from(sl.games()), fixtures);
+
 console.log('Sports matching and TV startup checks passed');

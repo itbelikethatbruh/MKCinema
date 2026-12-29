@@ -38,6 +38,7 @@
     sc(x) { return this.hide() ? '•' : E(x == null ? '' : x); },
     narrow() { return !tv() && (innerWidth < 900 || (innerWidth < 1100 && innerHeight > innerWidth)); },
     open(arg) {
+      this.teamPanel = null;
       this._k = '';
       if (this.kids()) { toast('Not on the kids seat', 'err', 2400); return; }
       try { Usage.add('feat', 'sportsLive'); } catch (e) { /* counts off */ }
@@ -46,7 +47,7 @@
       X8.layer('sportsPlus', { label: 'Sports', full: true });
       const el = q('#sportsPlus'); el.classList.remove('spx'); el.classList.add('slv');
       X8.open('sportsPlus');
-      if (!this._back) { this._back = 1; X8.backHook.sportsPlus = () => { if (this.narrow() && this.st.screen === 'match') { this.st.screen = 'list'; this.render(); return true; } return false; }; }
+      if (!this._back) { this._back = 1; X8.backHook.sportsPlus = () => { if (this.teamPanel) { this.closeTeams(); return true; } if (this.narrow() && this.st.screen === 'match') { this.st.screen = 'list'; this.render(); return true; } return false; }; }
       this.render(true); this.load();
       try { if (typeof SportsHub !== 'undefined') SportsHub.refresh().then(() => this.paintSoft()).catch(() => {}); } catch (e) { /* no hub */ }
       clearInterval(this.tick); this.tick = setInterval(() => this.beat(), 30000);
@@ -70,7 +71,13 @@
       this.days[off] = { ...(c || { at: 0, games: [] }), busy };
       try { return await busy; } finally { if (this.days[off]) delete this.days[off].busy; }
     },
-    games() { const c = this.days[this.st.day]; return c ? c.games : []; },
+    games() {
+      const c = this.days[this.st.day], games = c ? c.games : [], saved = this.savedTeams();
+      if (!saved.size) return games;
+      const first = [], rest = [];
+      for (const g of games) (this.favorite(g, saved) ? first : rest).push(g);
+      return first.concat(rest);
+    },
     aheadOfUs() { try { const et = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).replace(/\D/g, ''); return /^\d{8}$/.test(et) && SP().ymd(0) > et; } catch (e) { return false; } },
     async load(force) {
       const tok = this.tok = (this.tok || 0) + 1;
@@ -91,11 +98,97 @@
     failed(g) { const c = g && this.sums[g.id]; return !!(c && c.fail && !c.d); },
     /* a race or other event without two teams */
     solo(g) { return !!g && !(g.home && g.away && g.home.name && g.away.name); },
+    favorite(g, favorites) {
+      return !!g && [g.home, g.away].some(t => t && t.id && favorites.has(g.lg + ':' + t.id));
+    },
+    savedTeams() { return new Set((SP()?.follows?.() || []).map(t => t.lg + ':' + t.id)); },
+    teamLeagues() { return SP().LEAGUES.filter(([lg]) => !/^(mma|racing)\//.test(lg)); },
+    openTeams() {
+      const sp = SP(), box = X8.body('sportsPlus'), leagues = this.teamLeagues();
+      if (!box || this.kids() || !leagues.length) return;
+      const current = this.st.screen === 'match' && this.cur() ? this.cur().lg : this.st.pick;
+      const initial = leagues.find(([lg]) => lg === current) || leagues.find(([lg]) => sp.follows().some(t => t.lg === lg)) || leagues[0];
+      const panel = this.teamPanel = document.createElement('section');
+      panel.className = 'slv-teams slv-in' + (this.narrow() ? ' nar' : '');
+      panel.innerHTML = `<div class="slv-top"><button class="slv-ib" type="button" data-nav data-back-teams aria-label="Back">${I.back}</button><h1>Favorite teams</h1><span class="sp"></span><button type="button" class="slv-btn p" data-nav data-done-teams>Done</button></div>
+        <div class="slv-pick"><div class="slv-fields"><select aria-label="League" data-nav>${leagues.map(([lg,name]) => `<option value="${E(lg)}">${E(name)}</option>`).join('')}</select>
+        <input type="search" data-nav aria-label="Search teams" placeholder="Search teams" autocomplete="off"></div>
+        <div class="slv-hint">Star teams to see their games first.</div>
+        <div class="slv-team-status" aria-live="polite"></div><div class="slv-team-list slv-scroll"></div></div>`;
+      box.replaceChildren(panel);
+      const select = q('select', panel), input = q('input', panel), list = q('.slv-team-list', panel), status = q('.slv-team-status', panel);
+      select.value = initial[0];
+      let teams, loading, incomplete, request = 0;
+      const add = t => { if (t && t.id && t.name) teams.set(String(t.id), { id: String(t.id), name: t.name, logo: t.logo || '', abbr: t.abbr || '', lg: select.value }); };
+      const draw = () => {
+        const saved = this.savedTeams(), query = this.norm(input.value), lg = select.value;
+        const chosen = t => saved.has(lg + ':' + t.id);
+        const rows = [...teams.values()].filter(t => this.norm(t.name + ' ' + t.abbr).includes(query))
+          .sort((a,b) => Number(chosen(b)) - Number(chosen(a)) || a.name.localeCompare(b.name));
+        const active = document.activeElement, focusId = active && active.dataset.team;
+        const count = [...teams.values()].filter(chosen).length;
+        status.innerHTML = `<span>${count} selected${loading ? ' &middot; Loading teams…' : incomplete ? ' &middot; Limited list' : ''}</span>${incomplete ? '<button type="button" data-nav data-retry-teams>Retry</button>' : ''}`;
+        list.innerHTML = rows.map(t => `<button type="button" data-nav data-team="${E(t.id)}" aria-pressed="${chosen(t)}">
+          <span class="slv-team-logo">${/^https:\/\//i.test(t.logo) ? `<img src="${E(t.logo)}" loading="lazy" referrerpolicy="no-referrer" alt="">` : E(t.abbr || t.name.slice(0, 2))}</span>
+          <span translate="no">${E(t.name)}</span>${chosen(t) ? I.starOn : I.star}</button>`).join('') ||
+          `<div class="slv-empty">${loading ? 'Loading teams…' : query ? 'No matching teams' : 'No teams available yet. Try another league or retry.'}</div>`;
+        if (focusId) {
+          const target = qa('[data-team]', list).find(b => b.dataset.team === focusId);
+          if (target) { target.focus({ preventScroll: true }); target.scrollIntoView({ block: 'nearest' }); }
+        }
+        if (tv()) try { Nav.settle(); } catch (e) {}
+      };
+      const load = async () => {
+        const lg = select.value, token = ++request;
+        teams = new Map(); loading = true; incomplete = false;
+        sp.follows().filter(t => t.lg === lg).forEach(add);
+        for (const d of Object.values(this.days)) for (const g of d.games || []) if (g.lg === lg) { add(g.home); add(g.away); }
+        list.scrollTop = 0; draw();
+        const valid = () => this.teamPanel === panel && panel.isConnected && token === request;
+        let roster = [];
+        try {
+          if (lg === 'cricket') {
+            const data = await sp.j(sp.CRICKET);
+            for (const league of data.sports?.[0]?.leagues || []) for (const event of league.events || [])
+              for (const c of event.competitors || []) roster.push(sp.team({ team: c }));
+          } else {
+            const data = await sp.j(sp.API + lg + '/teams?limit=1000');
+            for (const league of data.sports?.[0]?.leagues || []) for (const entry of league.teams || []) roster.push(sp.team(entry));
+          }
+        } catch (e) { /* use standings or loaded games */ }
+        if (!valid()) return;
+        if (!roster.some(t => t.id && t.name) && lg !== 'cricket') {
+          try { for (const group of await sp.standings(lg)) for (const row of group.rows) roster.push(row.t); } catch (e) {}
+        }
+        if (!valid()) return;
+        roster.forEach(add); incomplete = !roster.some(t => t.id && t.name); loading = false; draw();
+      };
+      input.addEventListener('input', () => { list.scrollTop = 0; draw(); });
+      select.addEventListener('change', () => { input.value = ''; load(); });
+      panel.addEventListener('click', e => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.matches('[data-back-teams],[data-done-teams]')) return this.closeTeams();
+        if (b.hasAttribute('data-retry-teams')) return load();
+        const t = teams.get(b.dataset.team);
+        if (t && !this.kids()) { sp.follow({ id:t.id, name:t.name, logo:t.logo, lg:t.lg }); draw(); }
+      });
+      load();
+      if (tv()) { try { Nav.focus(select, true); } catch (e) { select.focus(); } }
+    },
+    closeTeams() {
+      this.teamPanel = null;
+      if (this.st.pick === 'mine' && !SP().follows().length) this.st.pick = 'today';
+      if (!this.narrow() && !this.st.pick.startsWith('ch:')) {
+        const first = this.list()[0];
+        if (first) { this.st.game = { id:first.id, lg:first.lg, g:first }; this.summary(first).then(() => this.paintSoft()); }
+      }
+      this.render();
+    },
     list() {
       const all = this.games(), p = this.st.pick, sp = SP();
       if (p === 'live') { const l = all.filter((g) => g.state === 'in'); return l.length ? l : all.filter((g) => g.state === 'pre').slice(0, 20); }
       if (p === 'today') return all;
-      if (p === 'mine') return all.filter((g) => sp.isF(g.home.id) || sp.isF(g.away.id));
+      if (p === 'mine') return all.filter((g) => sp.isF(g.home.id, g.lg) || sp.isF(g.away.id, g.lg));
       if (p.startsWith('ch:')) return [];
       return all.filter((g) => g.lg === p);
     },
@@ -258,8 +351,8 @@
         : `<div class="slv-acts">${first ? `<button type="button" class="slv-btn p" data-nav data-k="watch" data-slvw="0">${I.play}<span>Watch on ${E(first.ch.name)}</span></button>` : `<button type="button" class="slv-btn" disabled>${I.tv}Not in your playlists</button>`}
           <button type="button" class="slv-btn${this.bug && this.bug.id === g.id ? ' on' : ''}" data-nav data-k="pin" data-slvpin>${I.pin}${this.bug && this.bug.id === g.id ? 'Score stays on screen' : 'Keep score on screen'}</button>
           ${first && first.ch.url ? `<button type="button" class="slv-btn" data-nav data-k="split" data-slvsplit>${I.grid}Add to Split Screen</button>` : ''}
-          <button type="button" class="slv-btn${sp.isF(g.home.id) ? ' on' : ''}" data-nav data-k="fh" data-slvf="home">${sp.isF(g.home.id) ? I.starOn : I.star}<span translate="no">${E(g.home.short || g.home.name)}</span></button>
-          <button type="button" class="slv-btn${sp.isF(g.away.id) ? ' on' : ''}" data-nav data-k="fa" data-slvf="away">${sp.isF(g.away.id) ? I.starOn : I.star}<span translate="no">${E(g.away.short || g.away.name)}</span></button></div>`;
+          <button type="button" class="slv-btn${sp.isF(g.home.id, g.lg) ? ' on' : ''}" data-nav data-k="fh" data-slvf="home">${sp.isF(g.home.id, g.lg) ? I.starOn : I.star}<span translate="no">${E(g.home.short || g.home.name)}</span></button>
+          <button type="button" class="slv-btn${sp.isF(g.away.id, g.lg) ? ' on' : ''}" data-nav data-k="fa" data-slvf="away">${sp.isF(g.away.id, g.lg) ? I.starOn : I.star}<span translate="no">${E(g.away.short || g.away.name)}</span></button></div>`;
       return `<section class="slv-hero slv-pan"><div class="slv-meta"><b translate="no">${E(lg)}</b>${venue && venue.fullName ? `<span>·</span><span translate="no">${E(venue.fullName)}</span>` : ''}${!nar && sum && sum.gameInfo && sum.gameInfo.attendance ? `<span>·</span><span>${Number(sum.gameInfo.attendance).toLocaleString(loc())}</span>` : ''}</div>
         <div class="slv-hrow">${team(g.home)}<div class="slv-sc">${started ? `<div class="slv-big" data-slv-score>${this.sc(g.home.score)}<span>–</span>${this.sc(g.away.score)}</div>` : `<div class="slv-big sm">${E(hm(g.date))}</div>`}<div class="slv-st ${g.state === 'in' ? 'live' : ''}">${g.state === 'in' ? I.live : ''}<span translate="no">${E(this.status(g))}</span></div>${nar ? '' : this.periods(g, sum)}</div>${team(g.away, 1)}</div>${nar ? this.periods(g, sum) : ''}
         ${goals.length || reds.length ? `<div class="slv-goals"><div translate="no">${E(side(g.home.id))}</div><div translate="no">${E(side(g.away.id))}</div></div>` : ''}
@@ -394,11 +487,11 @@
     /* ---------------- screens ---------------- */
     top(nar) {
       const back = nar && this.st.screen === 'match';
-      return `<div class="slv-top"><button type="button" class="slv-ib" data-nav data-k="close" ${back ? 'data-slvback' : 'data-x8close'} aria-label="${back ? 'Back' : 'Close'}">${I.back}</button><h1>${back ? `<span translate="no">${E(this.lgName((this.cur() || {}).lg) || 'Sports')}</span>` : 'Sports'}</h1><span class="sp"></span>
+      return `<div class="slv-top"><button type="button" class="slv-ib" data-nav data-k="close" ${back ? 'data-slvback' : 'data-x8close'} aria-label="${back ? 'Back' : 'Close'}">${I.back}</button><h1>${back ? `<span translate="no">${E(this.lgName((this.cur() || {}).lg) || 'Sports')}</span>` : 'Sports'}</h1><span class="sp"></span><button type="button" data-nav data-k="teams" data-teams class="slv-btn">${I.star}Favorite teams</button>
         <button type="button" class="slv-ib${this.hide() ? ' on' : ''}" data-nav data-k="hide" data-slvhide aria-label="${this.hide() ? 'Show scores' : 'Hide scores'}" title="${this.hide() ? 'Show scores' : 'Hide scores'}">${this.hide() ? I.eyeOff : I.eye}</button></div>`;
     },
     rail() {
-      const all = this.games(), sp = SP(), p = this.st.pick, live = all.filter((g) => g.state === 'in').length, mine = all.filter((g) => sp.isF(g.home.id) || sp.isF(g.away.id)).length;
+      const all = this.games(), sp = SP(), p = this.st.pick, live = all.filter((g) => g.state === 'in').length, mine = all.filter((g) => sp.isF(g.home.id, g.lg) || sp.isF(g.away.id, g.lg)).length;
       const ri = (k, ic, label, n, liveN) => `<button type="button" class="slv-ri${p === k ? ' on' : ''}" data-nav data-k="r${E(k)}" data-slvpick="${E(k)}"><span class="slv-ic">${ic}</span><span translate="${/^(soccer|football|basketball|hockey|baseball|mma|racing)\//.test(k) ? 'no' : 'yes'}">${label}</span><span class="n">${liveN ? I.live : ''}${n == null ? '' : n}</span></button>`;
       const lgs = sp.LEAGUES.map(([lg, n]) => { const gs = all.filter((g) => g.lg === lg); return [lg, n, gs.length, gs.filter((g) => g.state === 'in').length]; }).filter((x) => x[2] || x[0] === p).sort((a, b) => b[3] - a[3]);
       const cats = this.hubCats();
@@ -436,7 +529,7 @@
       const chips = `<div class="slv-chips">${chip('live', 'Live', live.length, 1)}${chip('today', this.st.day === 0 ? 'Today' : 'All games', all.length)}${sp.follows().length ? chip('mine', 'My teams', null) : ''}${lgs.map(([lg, n]) => chip(lg, `<span translate="no">${E(n)}</span>`, all.filter((x) => x.lg === lg).length)).join('')}${this.hubCats().map(([id, l, c]) => chip(`ch:${id}`, E(l), c)).join('')}</div>`;
       const days = `<div class="slv-chips" style="padding-top:0">${[[-1, 'Yesterday'], [0, 'Today'], [1, 'Tomorrow']].map(([o, l]) => `<button type="button" class="slv-chip${this.st.day === o ? ' on' : ''}" data-nav data-k="d${o}" data-slvday="${o}" style="padding:6px 12px">${l}</button>`).join('')}</div>`;
       if (p.startsWith('ch:')) return chips + `<div style="padding:4px 14px">${this.chTiles(p.slice(3))}</div>`;
-      const list = this.list(), feat = list.filter((x) => !this.solo(x)).find((x) => x.state === 'in') || list.find((x) => !this.solo(x));
+      const list = this.list(), saved = this.savedTeams(), feat = list.find(x => this.favorite(x, saved) && !this.solo(x)) || list.filter((x) => !this.solo(x)).find((x) => x.state === 'in') || list.find((x) => !this.solo(x));
       let html = chips + days;
       if (!this.days[this.st.day]) return html + '<div class="slv-empty"><span class="spin"></span> Loading games…</div>';
       if (feat) {
@@ -448,8 +541,8 @@
       const onNow = this.hub().filter((x) => x.ev && x.ev.start <= Date.now() && x.ev.end > Date.now()).slice(0, 14);
       if (onNow.length) html += `<div class="slv-secT">On your channels now<small>From your guide</small></div><div class="slv-chrow">${onNow.map((it) => { const i = this.hub().indexOf(it); return `<button type="button" class="slv-chc" data-nav data-k="h${i}" data-slvhub="${i}"><span class="slv-cl">${it.logo ? `<img src="${E(it.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-gone>` : E(String(it.ev.ch).slice(0, 4))}</span><b translate="no">${E(it.ev.ch)}</b><small translate="no">${E(it.name)}</small><div class="slv-prog"><i style="transform:scaleX(${((Date.now() - it.ev.start) / (it.ev.end - it.ev.start)).toFixed(3)})"></i></div></button>`; }).join('')}</div>`;
       if (!list.length) return html + `<div class="slv-empty"><b>No games here</b>${p === 'live' ? 'Nothing is live right now.' : 'Try another day or league.'}</div>`;
-      const by = []; list.forEach((x) => { let gr = by.find((b) => b.lg === x.lg); if (!gr) { gr = { lg: x.lg, gs: [] }; by.push(gr); } gr.gs.push(x); });
-      return html + by.map((gr) => `<div class="slv-secT"><span translate="no">${E(this.lgName(gr.lg))}</span><small>${gr.gs.length === 1 ? '1 game' : `${gr.gs.length} games`}</small></div>${gr.gs.map((x, i) => this.gameRow(x, i)).join('')}`).join('');
+      const by = []; list.forEach((x) => { const mine = this.favorite(x, saved); let gr = by.find((b) => b.lg === x.lg && b.mine === mine); if (!gr) { gr = { mine, lg: x.lg, gs: [] }; by.push(gr); } gr.gs.push(x); });
+      return html + by.map((gr) => `<div class="slv-secT"><span translate="no">${gr.mine ? '&#9733; ' : ''}${E(this.lgName(gr.lg))}</span><small>${gr.gs.length === 1 ? '1 game' : `${gr.gs.length} games`}</small></div>${gr.gs.map((x, i) => this.gameRow(x, i)).join('')}`).join('');
     },
     narrowMatch() {
       const g = this.cur(); if (!g) { this.st.screen = 'list'; return this.narrowList(); }
@@ -466,6 +559,7 @@
       });
     },
     render(first) {
+      if (this.teamPanel && this.teamPanel.isConnected) return;
       const box = X8.body('sportsPlus'); if (!box) return;
       const nar = this._nar = this.narrow();
       // keep the remote's place and each column's scroll across repaints
@@ -497,6 +591,7 @@
     },
     bind(box) {
       const on = (sel, fn) => qa(sel, box).forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); fn(b); }));
+      on('[data-teams]', () => this.openTeams());
       on('[data-slvpick]', (b) => { this.st.pick = b.dataset.slvpick; const l = this.list(); if (!this.narrow() && l[0] && !(this.cur() && l.some((x) => x.id === this.cur().id))) { this.st.game = { id: l[0].id, lg: l[0].lg }; this.summary(l[0]).then(() => this.paintSoft()); } this.render(); });
       on('[data-slvday]', (b) => { this.st.day = Number(b.dataset.slvday); this.st.game = null; this.render(); this.load(); });
       on('[data-slvg]', (b) => this.pickGame(b.dataset.slvg));

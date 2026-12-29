@@ -1235,3 +1235,7 @@ Start the log with one **Baseline** entry (results of 4.1 before any change) and
 
 ### 2026-12-28 · Summary
 - One targeted regression fixed on fix/quarter-speed-audio-preflight; targeted offline, minified smoke and isolated phone playback recheck pass. Full Web and Docker checks required before merge; no publication or version change in this patch.
+
+### 2026-12-28 · Sports favorite teams, web 3.29.8
+- Requested feature. Sports now offers a searchable team selector using the existing seat's sportsFollow list. Prioritize favorite games and isolate team IDs by league. Cricket uses active events. No changes to the native shells.
+- Checked web-src, sports-tv-start-check, source-retry-check and audio-preflight-check. Local release in Chrome with Android WebView emulation and fixture data passed search, priority, ID isolation, reload and offline removal. Physical devices and live roster availability unverified.

@@ -740,8 +740,8 @@ const SportsPlus = {
     ['mma/ufc', 'UFC'], ['racing/f1', 'Formula 1'], ['cricket', 'Cricket']],
   st: { lg: 'football/nfl', tab: 'games', day: 0 }, games: [], at: 0, seen: {},
   follows() { return Store.get('sportsFollow', []) || []; },
-  follow(t) { const l = this.follows(), on = l.some((x) => x.id === t.id); Store.set('sportsFollow', on ? l.filter((x) => x.id !== t.id) : [...l, t].slice(0, 40)); toast(on ? `${t.name} unfollowed` : `Following ${t.name}. You'll get score alerts while MKCinema is open.`, 'ok', 3200, 'spf'); if (!on && !IS_TV) { try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); } catch (e) { /* no notifications */ } } this.watch(); return !on; },
-  isF(id) { return this.follows().some((x) => x.id === id); },
+  follow(t) { const l = this.follows(), same = x => x.id === t.id && x.lg === t.lg, on = l.some(same); if (!on && l.length >= 40) { toast("Remove a team before adding another. You can save 40 teams.", "err"); return false; } Store.set('sportsFollow', on ? l.filter(x => !same(x)) : [...l, t].slice(0, 40)); toast(on ? `${t.name} unfollowed` : `Following ${t.name}. You'll get score alerts while MKCinema is open.`, 'ok', 3200, 'spf'); if (!on && !IS_TV) { try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); } catch (e) { /* no notifications */ } } this.watch(); return !on; },
+  isF(id, lg) { return this.follows().some((x) => x.id === id && x.lg === lg); },
   hide() { return !!CFG.hideScores; },
   sc(x) { return this.hide() ? '•' : esc(x == null ? '' : x); },
   async j(u) { const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000); try { const r = await fetch(u, { signal: ctl.signal, credentials: 'omit' }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return await r.json(); } finally { clearTimeout(t); } },
@@ -800,36 +800,36 @@ const SportsPlus = {
     $('.spx-body', box).innerHTML = html; this.bind($('.spx-body', box)); icons(); if (IS_TV) Nav.settle();
   },
   card(g, i) {
-    const live = g.state === 'in', post = g.state === 'post', mine = this.isF(g.home.id) || this.isF(g.away.id);
-    const side = (t) => `<span class="spx-tm${post && t.win ? ' win' : ''}">${t.logo ? `<img src="${esc(t.logo)}" alt="" loading="lazy">` : `<i class="spx-nl">${esc(t.abbr || t.short.slice(0, 3))}</i>`}<b>${esc(t.short || t.name)}</b>${this.isF(t.id) ? '<i data-lucide="star" class="spx-fs"></i>' : ''}<em>${live || post ? this.sc(t.score) : esc(t.rec)}</em></span>`;
+    const live = g.state === 'in', post = g.state === 'post', mine = this.isF(g.home.id, g.lg) || this.isF(g.away.id, g.lg);
+    const side = (t) => `<span class="spx-tm${post && t.win ? ' win' : ''}">${t.logo ? `<img src="${esc(t.logo)}" alt="" loading="lazy">` : `<i class="spx-nl">${esc(t.abbr || t.short.slice(0, 3))}</i>`}<b>${esc(t.short || t.name)}</b>${this.isF(t.id, g.lg) ? '<i data-lucide="star" class="spx-fs"></i>' : ''}<em>${live || post ? this.sc(t.score) : esc(t.rec)}</em></span>`;
     const when = live ? `<span class="spx-live"><i class="lh-dot"></i>${esc(this.hide() ? 'Live' : g.detail)}</span>` : post ? `<span>${this.hide() ? 'Final' : esc(g.detail)}</span>` : `<span>${new Date(g.date).toLocaleTimeString(appLocale(), { hour: 'numeric', minute: '2-digit' })}</span>`;
     return `<button class="spx-g${mine ? ' mine' : ''}" type="button" data-nav data-spxg="${i}" style="--c1:#${esc(g.away.color)};--c2:#${esc(g.home.color)}">${side(g.away)}${side(g.home)}<span class="spx-meta">${when}${g.nets.length ? `<small>${esc(g.nets.slice(0, 2).join(', '))}</small>` : ''}</span></button>`;
   },
   async day() {
     const off = this.st.day, list = await this.scoreboard(this.st.lg, off); this.games = list;
-    list.sort((a, b) => ((this.isF(b.home.id) || this.isF(b.away.id)) - (this.isF(a.home.id) || this.isF(a.away.id))) || ((a.state === 'in' ? 0 : 1) - (b.state === 'in' ? 0 : 1)) || a.date - b.date);
+    list.sort((a, b) => ((this.isF(b.home.id, b.lg) || this.isF(b.away.id, b.lg)) - (this.isF(a.home.id, a.lg) || this.isF(a.away.id, a.lg))) || ((a.state === 'in' ? 0 : 1) - (b.state === 'in' ? 0 : 1)) || a.date - b.date);
     const days = [-1, 0, 1, 2, 3].map((d) => { const x = new Date(); x.setDate(x.getDate() + d); return [d, d === 0 ? 'Today' : d === -1 ? 'Yesterday' : d === 1 ? 'Tomorrow' : x.toLocaleDateString(appLocale(), { weekday: 'short' })]; });
     return `<div class="spx-days">${days.map(([d, l]) => `<button class="chip${d === off ? ' on' : ''}" type="button" data-nav data-spxday="${d}">${esc(l)}</button>`).join('')}</div>${list.length ? `<div class="spx-grid">${list.map((g, i) => this.card(g, i)).join('')}</div>` : '<p class="tour-note">No games that day.</p>'}`;
   },
   async mine() {
     const f = this.follows(), lgs = [...new Set(f.map((x) => x.lg))], out = [];
-    await Promise.all(lgs.map(async (lg) => { for (const off of [0, 1]) { try { (await this.scoreboard(lg, off)).forEach((g) => { if ((this.isF(g.home.id) || this.isF(g.away.id)) && !out.some((x) => x.id === g.id)) out.push(g); }); } catch (e) { /* that league stays out */ } } }));
+    await Promise.all(lgs.map(async (lg) => { for (const off of [0, 1]) { try { (await this.scoreboard(lg, off)).forEach((g) => { if ((this.isF(g.home.id, g.lg) || this.isF(g.away.id, g.lg)) && !out.some((x) => x.id === g.id)) out.push(g); }); } catch (e) { /* that league stays out */ } } }));
     out.sort((a, b) => ((a.state === 'in' ? 0 : 1) - (b.state === 'in' ? 0 : 1)) || a.date - b.date); this.games = out;
-    return `<div class="spx-follow">${f.map((t) => `<span class="chip">${t.logo ? `<img src="${esc(t.logo)}" alt="">` : ''}${esc(t.name)}<button type="button" data-nav data-spxunf="${esc(t.id)}" aria-label="Unfollow ${esc(t.name)}"><i data-lucide="x"></i></button></span>`).join('')}</div>
+    return `<div class="spx-follow">${f.map((t) => `<span class="chip">${t.logo ? `<img src="${esc(t.logo)}" alt="">` : ''}${esc(t.name)}<button type="button" data-nav data-league="${esc(t.lg)}" data-spxunf="${esc(t.id)}" aria-label="Unfollow ${esc(t.name)}"><i data-lucide="x"></i></button></span>`).join('')}</div>
       ${out.length ? `<h3 class="spx-sub">Live now and coming up</h3><div class="spx-grid">${out.map((g, i) => this.card(g, i)).join('')}</div>` : '<p class="tour-note">None of your teams play today or tomorrow.</p>'}`;
   },
   async table() {
     const groups = await this.standings(this.st.lg), soccer = /^soccer\//.test(this.st.lg);
     const cols = soccer ? [['gamesPlayed', 'P'], ['wins', 'W'], ['ties', 'D'], ['losses', 'L'], ['pointDifferential', 'GD'], ['points', 'Pts']] : [['wins', 'W'], ['losses', 'L'], ...(/hockey/.test(this.st.lg) ? [['otLosses', 'OTL'], ['points', 'Pts']] : [['winPercent', 'PCT'], ['gamesBehind', 'GB']]), ['streak', 'Strk']];
     if (!groups.length || !groups.some((g) => g.rows.length)) return '<p class="tour-note">No table for this one.</p>';
-    return groups.map((g) => `<section class="spx-tab"><h3 class="spx-sub">${esc(g.name)}</h3><table><thead><tr><th>#</th><th class="l">Team</th>${cols.map(([, l]) => `<th>${l}</th>`).join('')}<th></th></tr></thead><tbody>${g.rows.map((r, i) => `<tr class="${this.isF(r.t.id) ? 'mine' : ''}"><td>${i + 1}</td><td class="l"><span class="spx-tn">${r.t.logo ? `<img src="${esc(r.t.logo)}" alt="" loading="lazy">` : ''}${esc(r.t.name)}</span></td>${cols.map(([k]) => `<td>${esc(r.s[k] == null ? '' : r.s[k])}</td>`).join('')}<td><button class="ibtn spx-star${this.isF(r.t.id) ? ' on' : ''}" type="button" data-nav data-spxf="${esc(JSON.stringify({ id: r.t.id, name: r.t.name, logo: r.t.logo, lg: this.st.lg }))}" aria-label="Follow ${esc(r.t.name)}"><i data-lucide="star"></i></button></td></tr>`).join('')}</tbody></table></section>`).join('');
+    return groups.map((g) => `<section class="spx-tab"><h3 class="spx-sub">${esc(g.name)}</h3><table><thead><tr><th>#</th><th class="l">Team</th>${cols.map(([, l]) => `<th>${l}</th>`).join('')}<th></th></tr></thead><tbody>${g.rows.map((r, i) => `<tr class="${this.isF(r.t.id, this.st.lg) ? 'mine' : ''}"><td>${i + 1}</td><td class="l"><span class="spx-tn">${r.t.logo ? `<img src="${esc(r.t.logo)}" alt="" loading="lazy">` : ''}${esc(r.t.name)}</span></td>${cols.map(([k]) => `<td>${esc(r.s[k] == null ? '' : r.s[k])}</td>`).join('')}<td><button class="ibtn spx-star${this.isF(r.t.id, this.st.lg) ? ' on' : ''}" type="button" data-nav data-spxf="${esc(JSON.stringify({ id: r.t.id, name: r.t.name, logo: r.t.logo, lg: this.st.lg }))}" aria-label="Follow ${esc(r.t.name)}"><i data-lucide="star"></i></button></td></tr>`).join('')}</tbody></table></section>`).join('');
   },
   async gamePage(g) {
     const box = X8.body('sportsPlus'); if (!box) return;
     const body = $('.spx-body', box); body.innerHTML = '<div class="status-line"><span class="spin"></span>Loading the game…</div>';
     let d = {}; try { d = await this.j(`${this.API}${g.path || g.lg}/summary?event=${g.id}`); } catch (e) { /* header only */ }
     const live = g.state === 'in', post = g.state === 'post';
-    const fb = (t) => `<button class="chip spx-fb${this.isF(t.id) ? ' on' : ''}" type="button" data-nav data-spxf="${esc(JSON.stringify({ id: t.id, name: t.name, logo: t.logo, lg: g.lg }))}"><i data-lucide="star"></i>${this.isF(t.id) ? 'Following' : 'Follow'}</button>`;
+    const fb = (t) => `<button class="chip spx-fb${this.isF(t.id, g.lg) ? ' on' : ''}" type="button" data-nav data-spxf="${esc(JSON.stringify({ id: t.id, name: t.name, logo: t.logo, lg: g.lg }))}"><i data-lucide="star"></i>${this.isF(t.id, g.lg) ? 'Following' : 'Follow'}</button>`;
     const side = (t) => `<div class="spx-bt">${t.logo ? `<img src="${esc(t.logo)}" alt="">` : ''}<b>${esc(t.name)}</b><small>${esc(t.rec)}</small>${fb(t)}</div>`;
     const plays = (d.scoringPlays || (d.keyEvents || []).filter((k) => k.scoringPlay) || []).slice(-12).reverse();
     const stats = ((d.boxscore && d.boxscore.teams) || []).map((t) => { const m = {}; (t.statistics || []).forEach((s) => { m[s.label || s.name] = s.displayValue; }); return { id: `${(t.team || {}).id}`, m }; });
@@ -856,7 +856,7 @@ const SportsPlus = {
     on('[data-spxg]', (b) => { const g = this.games[Number(b.dataset.spxg)]; if (g) this.gamePage(g); });
     on('[data-spxback]', () => this.render());
     on('[data-spxf]', (b) => { try { const t = JSON.parse(b.dataset.spxf); const now = this.follow(t); b.classList.toggle('on', now); if (b.classList.contains('spx-fb')) b.innerHTML = `<i data-lucide="star"></i>${now ? 'Following' : 'Follow'}`; icons(); } catch (e) { /* bad data */ } });
-    on('[data-spxunf]', (b) => { Store.set('sportsFollow', this.follows().filter((x) => x.id !== b.dataset.spxunf)); if (!this.follows().length) this.st.lg = 'football/nfl'; this.render(); });
+    on('[data-spxunf]', (b) => { Store.set('sportsFollow', this.follows().filter((x) => x.id !== b.dataset.spxunf || x.lg !== b.dataset.league)); if (!this.follows().length) this.st.lg = 'football/nfl'; this.render(); });
   },
   /* score alerts for followed teams while the app is open: every minute while one of their games is on */
   async watch() {
@@ -866,7 +866,7 @@ const SportsPlus = {
       const lgs = [...new Set(f.map((x) => x.lg))];
       for (const lg of lgs) {
         const list = await this.scoreboard(lg, 0).catch(() => []);
-        list.filter((g) => this.isF(g.home.id) || this.isF(g.away.id)).forEach((g) => {
+        list.filter((g) => this.isF(g.home.id, g.lg) || this.isF(g.away.id, g.lg)).forEach((g) => {
           const key = g.id, was = this.seen[key], now = `${g.state}|${g.away.score}|${g.home.score}`;
           if (g.state === 'in') next = 60e3; else if (g.state === 'pre' && g.date - Date.now() < 20 * 60e3) next = Math.min(next, 2 * 60e3);
           if (was && was !== now && !this.hide()) {

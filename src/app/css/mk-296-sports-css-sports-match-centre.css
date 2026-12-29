@@ -260,3 +260,24 @@ html.lite .slv-fade,html.tv .slv-fade{animation:none}
 .slv-in.nar .slv-plays li{grid-template-columns:64px minmax(0,1fr) auto}
 .slv-in.nar .slv-tab-t{font-size:calc(13px * var(--ts,1))}
 .slv-in.nar .slv-tab-t th,.slv-in.nar .slv-tab-t td{padding:6px 5px}
+
+.slv-teams{display:flex;flex-direction:column}
+.slv-top h1{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slv-top [data-teams]{flex-shrink:0;min-height:42px;color:#f6d48a}
+.slv-in.nar .slv-top{gap:8px}
+.slv-pick{flex:1;min-height:0;display:flex;flex-direction:column;width:min(100%,960px);margin:auto;padding:14px 16px calc(16px + env(safe-area-inset-bottom,0px))}
+.slv-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:10px}
+.slv-fields>*{width:100%;min-width:0;border-radius:12px;border:1px solid var(--ln2);background:var(--sf2);color:inherit;font:inherit;padding:12px;min-height:48px}
+.slv-fields option{background:#161619;color:white}
+.slv-hint,.slv-team-status{font-size:14px;color:var(--mu);margin-top:14px}
+.slv-team-status{display:flex;align-items:center;justify-content:space-between;margin:0;min-height:44px}
+.slv-team-status button{color:#f6d48a;padding:12px}
+.slv-team-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));align-content:start;gap:8px;overflow:auto;min-height:0;padding:4px}
+.slv-team-list button{display:flex;align-items:center;gap:12px;min-height:60px;border-radius:14px;padding:10px 14px;background:var(--sf);border:1px solid var(--ln);color:inherit;font-size:15px;font-weight:600;text-align:left}
+.slv-team-list button[aria-pressed=true]{background:#f7c76914;border-color:#f7c76966}
+.slv-team-list svg{flex:none;width:21px;height:21px;margin-left:auto;color:var(--mu)}
+.slv-team-list [aria-pressed=true] svg{color:#f6c569}
+.slv-team-logo{width:36px;height:36px;flex:none;display:grid;place-items:center;font-size:12px}
+.slv-team-logo img{width:100%;height:36px;object-fit:contain}
+.slv-pick :focus-visible{outline:2px solid #f6d48a;outline-offset:1px}
+@media(max-width:370px){.slv-top [data-teams]{padding:9px;font-size:12px}.slv-top [data-teams] svg{display:none}.slv-fields{grid-template-columns:1fr}}
