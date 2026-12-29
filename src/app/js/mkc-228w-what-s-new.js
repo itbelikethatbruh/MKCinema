@@ -8,6 +8,7 @@
    Add each release at the top of RELEASES when its version goes out. */
 /* 2.67.1 tv-playback */
 const RELEASES = [
+  { v: '3.29.7', date: '2026-12-28', items: [['fixed', 'Playback audio checks', 'Automatic playback gives sound more time to start and tries a checked backup when the first copy has unsupported audio. Your manual source choices stay yours.']] },
   { v: '3.29.6', date: '2026-12-28', items: [["fixed","Source retries","Try Again checks your sources afresh. Older checks can no longer replace a source you just selected."],["fixed","Playback startup","Slow video headers and temporary network errors get another chance before a source is ruled out."]] },
   { v: '3.29.5', date: '2026-12-28', items: [["fixed","Watch from the scoreboard","Find streams above the stats, including playlists named for both teams. Retry the search without leaving the game."],["fixed","Fire TV playback","The built-in player waits for the picture before starting sound on supported Fire TV devices."]] },
   { v: '3.29.4', date: '2026-12-28', items: [
